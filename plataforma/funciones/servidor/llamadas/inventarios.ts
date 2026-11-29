@@ -141,6 +141,24 @@ async function limitarBusquedaSerie(c: Contexto): Promise<void> {
   }
 }
 
+/** Tope de resúmenes y reportes de período: 30 por minuto por usuario de cada comercio (cada uno lee hasta miles de documentos). */
+export const MAXIMO_REPORTES_POR_MINUTO = 30;
+const limitesReportes = new WeakMap<object, LimiteTasa>();
+
+/** Límite de tasa de los resúmenes y reportes de período (clave `reportes:{tenant}:{uid}`), global entre instancias. */
+async function limitarReportes(c: Contexto): Promise<void> {
+  let limite = limitesReportes.get(c.e.firestore);
+  if (limite === undefined) {
+    limite = crearLimiteTasa(c.e.firestore, { maximo: MAXIMO_REPORTES_POR_MINUTO, ventanaMs: 60_000, sal: 'reportes-inventario-v1' });
+    limitesReportes.set(c.e.firestore, limite);
+  }
+  const r = await limite.intentar(`reportes:${c.tenantId}:${c.sesion.uid}`, c.e.ahora());
+  if (!r.permitido) {
+    logger.warn('reportes de inventario limitados', { alerta: 'reportes-inventario', tenantId: c.tenantId });
+    throw new HttpsError('resource-exhausted', 'Pidió demasiados reportes seguidos. Intente de nuevo en un minuto.', { codigo: 'limite-reportes', reintentarEnSeg: r.reintentarEnSeg });
+  }
+}
+
 export const MAXIMO_EXPORTACIONES_TOTALES_POR_HORA = 5;
 const VENTANA_EXPORTACION_TOTAL_MS = 3_600_000;
 const limitesExportacion = new WeakMap<object, LimiteTasa>();
@@ -256,7 +274,8 @@ function periodoValido(d: unknown, comercial: ConfiguracionComercial): { desdeMs
   if (!r.ok) throw new HttpsError('invalid-argument', r.error);
   // La zona no se cree a ciegas: debe ser la del mercado principal del tenant (D7), la misma con que el panel resolvió el período.
   const zona = zonaPrincipal(comercial);
-  if (zona !== undefined && zona !== r.valor.zona) throw new HttpsError('invalid-argument', 'periodo: la zona horaria no es la del negocio');
+  if (zona === undefined) throw new HttpsError('failed-precondition', 'El negocio no tiene zona horaria configurada.');
+  if (zona !== r.valor.zona) throw new HttpsError('invalid-argument', 'periodo: la zona horaria no es la del negocio');
   return r.valor;
 }
 
@@ -1001,6 +1020,7 @@ export const accionesInventarios: TablaImplementaciones = {
     ejecutar: async (c, d) => {
       const comercial = await c.e.comercialDelTenant(c.tenantId);
       const p = periodoValido(d, comercial);
+      await limitarReportes(c);
       const [movs, pedidos, { conteos }] = await Promise.all([delPeriodo(c, 'movimientos', 'fecha', p), pedidosDelPeriodo(c, p), conteosAbiertos(c)]);
       const rechazados = new Set(pedidos.rechazos.map((r) => r.pedidoId)).size;
       const oculto = marcaOcultamiento(c.rol, conteos) !== undefined;
@@ -1023,6 +1043,9 @@ export const accionesInventarios: TablaImplementaciones = {
    */
   reporte: accion({
     esquema: REPORTE,
-    ejecutar: (c, d) => reporteInventario(c, d),
+    ejecutar: async (c, d) => {
+      await limitarReportes(c);
+      return reporteInventario(c, d);
+    },
   }),
 };
