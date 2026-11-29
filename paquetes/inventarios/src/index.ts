@@ -58,3 +58,7 @@ export type { ConteoAbierto, Conteos, FaltantesVisibles, MarcaOcultamiento, Prod
 // Reportes (Tablero, página de Reportes y CSV): funciones puras, una definición por cifra.
 export { esAnulacionPedido, esConfirmacionPedido, leerValorLista, pedidoDeOperacion, resumirPeriodoInventario } from './reportes.js';
 export type { AlertasInventario, EntradaResumenInventario, MontoPorMoneda, MovimientoReporte, OperacionPedidoReporte, ResumenInventario } from './reportes.js';
+
+// Valor a precio de lista de los pedidos de WhatsApp (D1).
+export { valorarPedido } from './valor-lista.js';
+export type { LineaValorLista, MotivoSinValor, OpcionesValorLista, ValorLista } from './valor-lista.js';
