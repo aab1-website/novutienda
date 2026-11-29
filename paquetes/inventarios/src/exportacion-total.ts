@@ -165,7 +165,8 @@ export const ACCION_DESCARGA_TOTAL = 'inventarios.descarga-total';
 
 /**
  * Registra en la auditoría una descarga total ya armada: quién, cuándo y cuántas filas tenía cada hoja (sin datos de las filas).
- * Va en su propia transacción, después de armar el libro y antes de devolverlo: si la auditoría falla, la descarga no se entrega.
+ * Va en su propia transacción, después de reunir las filas y antes de devolverlas (el .xlsx lo escribe el panel): si la auditoría
+ * falla, la descarga no se entrega. Registra lo que el servidor entregó, no si el archivo llegó a guardarse.
  */
 export function registrarDescargaTotal(
   tx: TransaccionAuditoria,
