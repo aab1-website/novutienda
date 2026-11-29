@@ -150,15 +150,16 @@ function Cuadre(): JSX.Element {
       <p class="texto-suave">
         Revisa todo el historial del negocio: que cada venta y cada pedido de WhatsApp hayan descontado el inventario que corresponde (y lo
         hayan devuelto si se anularon), que cada existencia sea la suma de sus movimientos y que la caja de cada turno cerrado salga de sus
-        ventas, cobros y movimientos. Puede tardar unos segundos.
+        ventas, cobros y movimientos. Puede tardar unos segundos y se puede usar hasta 3 veces por hora.
       </p>
       <div class="fila">
         <Boton onClick={revisar} ocupado={accion.ocupado}>Revisar ahora</Boton>
       </div>
       {r !== null && (
         <>
-          {!r.completo && <Alerta tipo="info">El negocio tiene más registros de los que se revisan de una vez: la revisión no cubrió todo el historial.</Alerta>}
-          {r.total === 0 ? (
+          {!r.completo ? (
+            <Alerta tipo="info">El negocio tiene más registros de los que esta revisión puede leer de una vez, así que no se revisó: pida a NovuTienda una revisión completa.</Alerta>
+          ) : r.total === 0 ? (
             <Alerta tipo="ok">
               Todo cuadra. Se revisaron {r.revisados.ventas} ventas, {r.revisados.turnos} turnos, {r.revisados.movimientos} movimientos y {r.revisados.productos} productos.
             </Alerta>

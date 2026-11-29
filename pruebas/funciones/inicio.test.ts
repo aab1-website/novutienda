@@ -196,7 +196,8 @@ describe('consola.conciliar (diagnóstico en vivo, PR-13)', () => {
   const fs = (cols: Record<string, { id: string; datos: Record<string, unknown> }[]>) => ({
     collection: (ruta: string) => {
       const docs = cols[ruta.split('/').pop() ?? ''] ?? [];
-      return { limit: (n: number) => ({ get: async () => ({ docs: docs.slice(0, n).map((d) => ({ id: d.id, data: () => d.datos })) }) }) };
+      const consulta = { limit: (n: number) => ({ get: async () => ({ docs: docs.slice(0, n).map((d) => ({ id: d.id, data: () => d.datos })) }) }) };
+      return { select: () => consulta };
     },
   });
   const ctx = (db: unknown, permitido = true): Contexto =>
@@ -213,6 +214,12 @@ describe('consola.conciliar (diagnóstico en vivo, PR-13)', () => {
     expect(r.total).toBe(1);
     expect(r.diferencias[0]).toMatchObject({ invariante: 'I1', objeto: 'venta v1' });
     expect(r.revisados).toEqual({ ventas: 1, turnos: 0, movimientos: 0, productos: 1 });
+  });
+  it('si una colección pasa el tope, no concilia (datos cortados darían diferencias falsas)', async () => {
+    const muchas = Array.from({ length: 5_001 }, (_, i) => ({ id: `m${i}`, datos: { operacionId: 'x', productoId: 'p', ubicacionId: 't', delta: 1 } }));
+    const r = (await llamar(ctx(fs({ movimientos: muchas })))) as { completo: boolean; diferencias: unknown[] };
+    expect(r).toMatchObject({ completo: false, total: 0 });
+    expect(r.diferencias).toEqual([]);
   });
   it('respeta el tope por hora', async () => {
     await expect(llamar(ctx(fs({}), false))).rejects.toMatchObject({ code: 'resource-exhausted' });

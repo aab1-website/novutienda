@@ -58,16 +58,26 @@ export const MAXIMO_INICIOS_SESION_POR_HORA = 6;
 export const FRESCURA_INICIO_SESION_MS = 10 * 60_000;
 
 /** Diagnósticos de conciliación por comercio y hora (cada uno lee el kardex completo). */
-export const MAXIMO_CONCILIACIONES_POR_HORA = 10;
+export const MAXIMO_CONCILIACIONES_POR_HORA = 3;
 /** Documentos que el diagnóstico lee como máximo por colección; más allá avisa que no revisó todo. */
-export const MAX_DOCS_CONCILIACION = 20_000;
+export const MAX_DOCS_CONCILIACION = 5_000;
 /** Diferencias que se devuelven como máximo (las primeras; el total sale aparte). */
 export const MAX_DIFERENCIAS = 100;
 
-/** Colecciones del tenant que lee el diagnóstico, por campo de `DatosConciliacion`. */
-const COLECCIONES_CONCILIACION: Readonly<Record<keyof DatosConciliacion, string>> = {
-  ventas: 'ventas', anulaciones: 'anulaciones', operaciones: 'operaciones', movimientos: 'movimientos', existencias: 'existencias',
-  productos: 'productos', turnos: 'turnos', cobros: 'cobros_credito', movimientosCaja: 'movimientos_caja',
+/**
+ * Colecciones del tenant que lee el diagnóstico y SOLO los campos que usa el conciliador (`select`): menos memoria y nada
+ * de datos de clientes en la función (las ventas no traen `cliente`).
+ */
+const COLECCIONES_CONCILIACION: Readonly<Record<keyof DatosConciliacion, { readonly col: string; readonly campos: readonly string[] }>> = {
+  ventas: { col: 'ventas', campos: ['estado', 'lineas', 'turnoId', 'moneda', 'pagos'] },
+  anulaciones: { col: 'anulaciones', campos: ['turnoIdReembolso', 'moneda', 'reembolsos', 'creditoCancelado'] },
+  operaciones: { col: 'operaciones', campos: ['tipo'] },
+  movimientos: { col: 'movimientos', campos: ['operacionId', 'productoId', 'ubicacionId', 'delta'] },
+  existencias: { col: 'existencias', campos: ['productoId', 'ubicacionId', 'cantidad'] },
+  productos: { col: 'productos', campos: ['stockTotal'] },
+  turnos: { col: 'turnos', campos: ['estado', 'totales'] },
+  cobros: { col: 'cobros_credito', campos: ['turnoId', 'moneda', 'medio', 'monto'] },
+  movimientosCaja: { col: 'movimientos_caja', campos: ['turnoId', 'moneda', 'tipo', 'monto'] },
 };
 
 /** Tope de entradas por consulta del registro del sistema. */
@@ -192,7 +202,9 @@ export const accionesSistema: TablaImplementaciones = {
   /**
    * Diagnóstico de conciliación en vivo (PR-13, solo administrador): corre las invariantes I1-I4 del coordinador sobre los
    * datos del negocio y devuelve las diferencias en palabras de usuaria (ids, nunca datos de clientes). Lee el kardex
-   * completo: a lo sumo 20 000 documentos por colección (si hay más, `completo: false`) y 10 veces por hora y comercio.
+   * completo, colección por colección (no en paralelo) y solo los campos que usa: a lo sumo 5 000 documentos por
+   * colección y 3 veces por hora y comercio. Si alguna colección tiene más, NO concilia (con datos cortados saldrían
+   * diferencias que no existen): responde `completo: false` sin diferencias.
    */
   conciliar: accion({
     esquema: VACIO,
@@ -201,20 +213,21 @@ export const accionesSistema: TablaImplementaciones = {
       if (limite === undefined) throw new HttpsError('internal', 'Error interno.');
       const r = await limite.intentar(`conciliar:${c.tenantId}`, c.e.ahora());
       if (!r.permitido) throw new HttpsError('resource-exhausted', 'Ya se revisó varias veces en esta hora. Intente más tarde.', { codigo: 'limite-conciliar', reintentarEnSeg: r.reintentarEnSeg });
-      let completo = true;
-      const leer = async (col: string): Promise<DocConciliacion[]> => {
-        const snap = await c.e.firestore.collection(ruta(c.tenantId, col)).limit(MAX_DOCS_CONCILIACION + 1).get();
-        if (snap.docs.length > MAX_DOCS_CONCILIACION) completo = false;
-        return snap.docs.slice(0, MAX_DOCS_CONCILIACION).map((d) => ({ id: d.id, datos: datosDe(d) }));
-      };
-      const entradas = await Promise.all(Object.entries(COLECCIONES_CONCILIACION).map(async ([k, col]) => [k, await leer(col)] as const));
-      const datos = Object.fromEntries(entradas) as unknown as DatosConciliacion;
-      const diferencias = conciliar(datos);
+      const datos: Partial<Record<keyof DatosConciliacion, DocConciliacion[]>> = {};
+      for (const [k, { col, campos }] of Object.entries(COLECCIONES_CONCILIACION) as [keyof DatosConciliacion, { col: string; campos: readonly string[] }][]) {
+        const snap = await c.e.firestore.collection(ruta(c.tenantId, col)).select(...campos).limit(MAX_DOCS_CONCILIACION + 1).get();
+        if (snap.docs.length > MAX_DOCS_CONCILIACION) {
+          return { completo: false, total: 0, diferencias: [], revisados: { ventas: 0, turnos: 0, movimientos: 0, productos: 0 } };
+        }
+        datos[k] = snap.docs.map((d) => ({ id: d.id, datos: datosDe(d) }));
+      }
+      const completos = datos as DatosConciliacion;
+      const diferencias = conciliar(completos);
       return {
-        completo,
+        completo: true,
         total: diferencias.length,
         diferencias: diferencias.slice(0, MAX_DIFERENCIAS),
-        revisados: { ventas: datos.ventas.length, turnos: datos.turnos.length, movimientos: datos.movimientos.length, productos: datos.productos.length },
+        revisados: { ventas: completos.ventas.length, turnos: completos.turnos.length, movimientos: completos.movimientos.length, productos: completos.productos.length },
       };
     },
   }),
