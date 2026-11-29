@@ -24,7 +24,14 @@ async function entrar(page: Page, u: { correo: string }): Promise<void> {
   await page.getByLabel('Correo').fill(u.correo);
   await page.getByLabel('Contraseña').fill(CLAVE);
   await page.getByRole('button', { name: 'Entrar' }).click();
-  await expect(page.getByRole('navigation', { name: 'Menú principal' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Menú', exact: true })).toBeVisible();
+}
+
+/** Abre el menú lateral (si no lo está) y elige la opción. */
+async function irA(page: Page, nombre: string): Promise<void> {
+  const boton = page.getByRole('button', { name: 'Menú', exact: true });
+  if ((await boton.getAttribute('aria-expanded')) !== 'true') await boton.click();
+  await page.getByRole('navigation', { name: 'Menú principal' }).getByRole('link', { name: nombre, exact: true }).click();
 }
 
 test('inicio de sesión real: contraseña incorrecta, correo sin verificar y acceso con rol', async ({ page }) => {
@@ -40,8 +47,10 @@ test('inicio de sesión real: contraseña incorrecta, correo sin verificar y acc
   await expect(page.getByText(/Verifique su correo/)).toBeVisible();
   await expect(page.getByRole('navigation', { name: 'Menú principal' })).toHaveCount(0);
   await entrar(page, caj);
-  await expect(page.getByRole('link', { name: 'Inventario' })).toHaveCount(0);
-  await expect(page.getByRole('link', { name: 'Mis recibos' })).toBeVisible();
+  await page.getByRole('button', { name: 'Menú', exact: true }).click();
+  const nav = page.getByRole('navigation', { name: 'Menú principal' });
+  await expect(nav.getByRole('link', { name: 'Inventario' })).toHaveCount(0);
+  await expect(nav.getByRole('link', { name: 'Mis recibos' })).toBeVisible();
   expect(v.errores).toEqual([]);
 });
 
@@ -52,7 +61,7 @@ test('App Check: cada llamada a las funciones del panel real lleva el token en X
     if (r.method() === 'POST' && r.url().includes('/demo-pruebas/us-east1/')) llamadas.push({ url: r.url(), token: r.headers()['x-firebase-appcheck'] });
   });
   await entrar(page, adm);
-  await page.getByRole('link', { name: 'Usuarios' }).click();
+  await irA(page, 'Usuarios');
   await expect(page.getByText(/Personas con acceso/)).toBeVisible();
   expect(llamadas.length).toBeGreaterThan(0);
   for (const l of llamadas) expect(l.token, l.url).toMatch(/^[\w-]+\.[\w-]+\.[\w-]+$/);
@@ -81,7 +90,7 @@ test('venta de punta a punta: turno, terminal, cobro con cambio, recibo, Mis rec
   // El recibo lo emite el servidor al consumir el evento.
   await expect(page.getByRole('article', { name: /Recibo A-000001/ })).toBeVisible({ timeout: 30_000 });
   await expect(page.getByRole('button', { name: 'Preparar WhatsApp' })).toBeVisible();
-  await page.getByRole('link', { name: 'Recibos' }).first().click();
+  await irA(page, 'Recibos');
   await expect(page.getByRole('rowheader', { name: 'A-000001' })).toBeVisible();
   await page.goto('/#/venta/cierre');
   await page.getByLabel(/Efectivo contado en BOB/).fill('156');
@@ -105,7 +114,7 @@ test('el vendedor abre turno y el terminal muestra la cotización vigente del se
 test('inventario básico: existencias por almacén desde el servidor, ficha con precio del día y conteo ciego', async ({ page }) => {
   const v = vigilar(page);
   await entrar(page, sup);
-  await page.getByRole('link', { name: 'Inventario' }).click();
+  await irA(page, 'Inventario');
   await expect(page.getByRole('table', { name: 'Productos y existencias por almacén' })).toBeVisible();
   await expect(page.getByRole('table', { name: 'Productos y existencias por almacén' })).toContainText('Parlante portátil');
   await page.getByRole('button', { name: 'Datos del producto de Cable HDMI 2 m' }).click();
@@ -121,12 +130,12 @@ test('inventario básico: existencias por almacén desde el servidor, ficha con 
 test('catálogo básico: tablero con cotización y uso del plan, usuarios y configuración', async ({ page }) => {
   const v = vigilar(page);
   await entrar(page, adm);
-  await page.getByRole('link', { name: 'Catálogo y sitio' }).click();
+  await irA(page, 'Catálogo y sitio');
   await expect(page.getByRole('heading', { name: 'Sitio' })).toBeVisible();
   await expect(page.getByText(/de 200/).first()).toBeVisible();
-  await page.getByRole('link', { name: 'Usuarios' }).click();
+  await irA(page, 'Usuarios');
   await expect(page.getByText(/Personas con acceso/)).toBeVisible();
-  await page.getByRole('link', { name: 'Configuración' }).click();
+  await irA(page, 'Configuración');
   await expect(page.getByRole('heading', { name: 'Datos del negocio y del POS' })).toBeVisible();
   expect(v.errores).toEqual([]);
 });
