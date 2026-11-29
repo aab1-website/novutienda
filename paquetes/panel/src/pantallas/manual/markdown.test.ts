@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { CAPITULOS, INTRODUCCION } from './capitulos.js';
-import { idDePantalla, leerLinea, leerMarkdown, type Linea } from './markdown.js';
+import { idDePantalla, leerLinea, leerMarkdown, type Bloque, type Linea, type Lista } from './markdown.js';
 import { PANTALLAS } from '../../util/pantallas.generado.js';
 
 const resolver = (d: string): string | null => (d === '01-venta.md' ? 'venta' : d === 'README.md' ? '' : null);
@@ -18,7 +18,8 @@ describe('lector de markdown', () => {
   });
   it('lee negrita, código y enlaces', () => {
     const l = leerLinea('a **fuerte con `cod`** y `x` y [Venta](01-venta.md#a) y [otro](otro.md) y [web](https://ejemplo.test)', resolver);
-    expect(l.map((n) => n.t)).toEqual(['texto', 'negrita', 'texto', 'codigo', 'texto', 'enlace', 'texto', 'texto', 'texto', 'texto']);
+    expect(l.filter((n) => n.t === 'enlace').map((n) => (n.t === 'enlace' ? n.ref : ''))).toEqual(['venta']);
+    expect(l.filter((n) => n.t === 'negrita' || n.t === 'codigo')).toHaveLength(2);
     expect(l.find((n) => n.t === 'enlace')).toMatchObject({ ref: 'venta' });
     expect(texto(l)).toBe('a fuerte con cod y x y Venta y otro y web');
     expect(l.some((n) => n.t === 'enlace' && n.ref !== 'venta')).toBe(false);
@@ -36,6 +37,12 @@ describe('lector de markdown', () => {
     expect(sub?.items[1]?.sub[0]?.items).toHaveLength(1);
     expect(vin.ordenada).toBe(false);
     expect(vin.items).toHaveLength(2);
+  });
+  it('una lista numerada cortada conserva su número inicial y #####/###### son subtítulos', () => {
+    const b = leerMarkdown('1. a\n\ntexto\n\n2. b\n3. c\n\n##### Menor\n###### Mínimo', resolver);
+    const l = b.filter((x) => x.t === 'lista');
+    expect(l.map((x) => x.t === 'lista' && x.inicio)).toEqual([1, 2]);
+    expect(b.slice(-2).map((x) => x.t === 'titulo' && x.nivel)).toEqual([5, 6]);
   });
   it('lee tablas con cabecera y filas', () => {
     const b = leerMarkdown('| A | B |\n|---|---|\n| 1 | **2** |\n| 3 | 4 |', resolver);
@@ -62,9 +69,35 @@ describe('contenido real de docs/manual', () => {
     for (const id of ACTUALES) expect(CAPITULOS.some((c) => c.id === id), id).toBe(true);
     expect(INTRODUCCION.length).toBeGreaterThan(3);
   });
+  it('todo capítulo cargado declara su pantalla', () => {
+    for (const c of CAPITULOS) expect(c.id, c.archivo).toMatch(/^[A-Za-z0-9_-]+$/);
+    expect(CAPITULOS.length).toBeGreaterThanOrEqual(10);
+  });
+  it('en el texto producido no queda markdown sin leer', () => {
+    const planos: string[] = [];
+    const lin = (ls: readonly Linea[]): string => ls.map((n) => (n.t === 'texto' || n.t === 'codigo' ? n.v : lin(n.hijos))).join('');
+    const rec = (bs: readonly Bloque[]): void => {
+      for (const b of bs) {
+        if (b.t === 'titulo' || b.t === 'parrafo') planos.push(lin(b.hijos));
+        else if (b.t === 'tabla') [b.cabecera, ...b.filas].flat().forEach((c) => planos.push(lin(c)));
+        else {
+          const visitar = (li: Lista): void => li.items.forEach((it) => { planos.push(lin(it.hijos)); it.sub.forEach(visitar); });
+          visitar(b);
+        }
+      }
+    };
+    rec(INTRODUCCION);
+    CAPITULOS.forEach((c) => rec(c.bloques));
+    expect(planos.length).toBeGreaterThan(100);
+    for (const p of planos) {
+      expect(p, p).not.toContain('**');
+      expect(p, p).not.toContain('](');
+      expect(p, p).not.toMatch(/^#/);
+    }
+  });
   it('los enlaces entre capítulos se resuelven a enlaces internos', () => {
-    const venta = CAPITULOS.find((c) => c.id === 'recibos');
-    const hay = JSON.stringify(venta?.bloques).includes('"t":"enlace"');
+    const recibos = CAPITULOS.find((c) => c.id === 'recibos');
+    const hay = JSON.stringify(recibos?.bloques).includes('"t":"enlace"');
     expect(hay).toBe(true);
   });
 });

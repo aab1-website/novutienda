@@ -39,6 +39,14 @@ describe('página Manual', () => {
     expect(screen.getByRole('link', { name: 'Volver al índice' }).getAttribute('href')).toBe('#/manual');
     expect(within(indice()).getByRole('link', { name: 'Inventario' })).toBeTruthy();
   });
+  it('al cambiar de capítulo el foco pasa al título', () => {
+    const e = crearEntorno('adm');
+    const { rerender } = render(e.envolver(h(PantallaManual, { sub: 'venta' })));
+    rerender(e.envolver(h(PantallaManual, { sub: 'recibos' })));
+    const t = screen.getByRole('heading', { level: 1 });
+    expect(t.textContent).toBe('Recibos');
+    expect(document.activeElement).toBe(t);
+  });
   it('los enlaces de un capítulo llevan a otro capítulo del manual', () => {
     ver('adm', 'recibos');
     expect(document.querySelector('article a[href="#/manual/configuracion"]')).toBeTruthy();

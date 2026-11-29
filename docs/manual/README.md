@@ -1,3 +1,4 @@
+<!-- Para quien edita: el panel publica esta carpeta en su página «Manual». Se cargan solo README.md y los capítulos NN-*.md; cada capítulo empieza con un comentario «pantalla: id» (id de la pantalla del menú). Todo lo que se escribe aquí es público: nada de notas internas, clientes ni datos reales. -->
 # Manual del panel de gestión
 
 Este manual explica, pantalla por pantalla, cómo usar el panel de gestión de su tienda. Está escrito para quien vende, para quien supervisa y para la dueña del comercio. No hace falta saber de computación.

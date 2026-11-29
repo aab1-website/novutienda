@@ -1,4 +1,5 @@
 import type { ComponentChildren, JSX } from 'preact';
+import { useEffect, useRef } from 'preact/hooks';
 import { ITEMS_MENU } from '../../util/menu.js';
 import { useApp } from '../../ui/contexto.js';
 import { CAPITULOS, INTRODUCCION, type Capitulo } from './capitulos.js';
@@ -24,7 +25,7 @@ function Lineas({ lineas, visible }: { lineas: readonly Linea[]; visible: Visibl
 function ListaVista({ lista, visible }: { lista: Lista; visible: Visible }): JSX.Element {
   const Etiqueta = lista.ordenada ? 'ol' : 'ul';
   return (
-    <Etiqueta>
+    <Etiqueta {...(lista.ordenada && lista.inicio !== 1 ? { start: lista.inicio } : {})}>
       {lista.items.map((it: Item, i) => (
         <li key={i}>
           <Lineas lineas={it.hijos} visible={visible} />
@@ -38,7 +39,7 @@ function ListaVista({ lista, visible }: { lista: Lista; visible: Visible }): JSX
 function BloqueVista({ b, visible }: { b: Bloque; visible: Visible }): JSX.Element {
   switch (b.t) {
     case 'titulo': {
-      const H = (`h${Math.max(2, b.nivel)}` as 'h2' | 'h3' | 'h4');
+      const H = (`h${Math.max(2, b.nivel)}` as 'h2' | 'h3' | 'h4' | 'h5' | 'h6');
       return <H><Lineas lineas={b.hijos} visible={visible} /></H>;
     }
     case 'parrafo':
@@ -64,6 +65,18 @@ const sinTituloPrincipal = (bloques: readonly Bloque[]): readonly Bloque[] => (b
 
 export function PantallaManual({ sub }: { sub: string }): JSX.Element {
   const { usuario, puedeVer } = useApp();
+  const h1 = useRef<HTMLHeadingElement>(null);
+  // Al cambiar de capítulo el foco pasa al título y la página vuelve arriba.
+  useEffect(() => {
+    h1.current?.focus();
+    if (typeof window.scrollTo === 'function') {
+      try {
+        window.scrollTo(0, 0);
+      } catch {
+        /* jsdom no lo implementa */
+      }
+    }
+  }, [sub]);
   const ordenDe = (id: string): number => ITEMS_MENU.findIndex((i) => i.id === id);
   const tituloMenu = (id: string): string => {
     const i = ITEMS_MENU.find((x) => x.id === id);
@@ -86,7 +99,7 @@ export function PantallaManual({ sub }: { sub: string }): JSX.Element {
   );
   return (
     <div>
-      <h1>{titulo}</h1>
+      <h1 ref={h1} tabIndex={-1}>{titulo}</h1>
       {actual !== undefined && <a class="manual-volver" href="#/manual">Volver al índice</a>}
       <div class="manual">
         <Indice />

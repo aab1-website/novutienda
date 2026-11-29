@@ -14,10 +14,12 @@ export interface Item {
 export interface Lista {
   readonly t: 'lista';
   readonly ordenada: boolean;
+  /** Número del primer ítem de una lista numerada (las listas cortadas por otro bloque siguen su cuenta). */
+  readonly inicio: number;
   readonly items: readonly Item[];
 }
 export type Bloque =
-  | { readonly t: 'titulo'; readonly nivel: 1 | 2 | 3 | 4; readonly hijos: readonly Linea[] }
+  | { readonly t: 'titulo'; readonly nivel: 1 | 2 | 3 | 4 | 5 | 6; readonly hijos: readonly Linea[] }
   | { readonly t: 'parrafo'; readonly hijos: readonly Linea[] }
   | Lista
   | { readonly t: 'tabla'; readonly cabecera: readonly (readonly Linea[])[]; readonly filas: readonly (readonly (readonly Linea[])[])[] };
@@ -54,7 +56,7 @@ export function leerLinea(s: string, resolver: ResolverEnlace): Linea[] {
 }
 
 const ES_ITEM = /^(\s*)([-*]|\d+\.)\s+(.*)$/;
-const ES_TITULO = /^(#{1,4})\s+(.*)$/;
+const ES_TITULO = /^(#{1,6})\s+(.*)$/;
 
 function celdas(linea: string): string[] {
   return linea.trim().replace(/^\|/, '').replace(/\|$/, '').split('|').map((c) => c.trim());
@@ -77,9 +79,9 @@ export function leerMarkdown(texto: string, resolver: ResolverEnlace = () => nul
     if (parrafo.length > 0) bloques.push({ t: 'parrafo', hijos: leerLinea(parrafo.join(' '), resolver) });
     parrafo = [];
   };
-  const nuevaLista = (sangria: number, ordenada: boolean): Nivel => {
+  const nuevaLista = (sangria: number, ordenada: boolean, inicio: number): Nivel => {
     const items: Nivel['items'] = [];
-    return { sangria, ordenada, items, lista: { t: 'lista', ordenada, items } };
+    return { sangria, ordenada, items, lista: { t: 'lista', ordenada, inicio, items } };
   };
 
   for (let i = 0; i < lineas.length; i++) {
@@ -93,7 +95,7 @@ export function leerMarkdown(texto: string, resolver: ResolverEnlace = () => nul
     if (titulo !== null) {
       cerrarParrafo();
       pila = [];
-      bloques.push({ t: 'titulo', nivel: (titulo[1] ?? '#').length as 1 | 2 | 3 | 4, hijos: leerLinea((titulo[2] ?? '').trim(), resolver) });
+      bloques.push({ t: 'titulo', nivel: (titulo[1] ?? '#').length as 1 | 2 | 3 | 4 | 5 | 6, hijos: leerLinea((titulo[2] ?? '').trim(), resolver) });
       continue;
     }
     if (l.trimStart().startsWith('|')) {
@@ -123,7 +125,7 @@ export function leerMarkdown(texto: string, resolver: ResolverEnlace = () => nul
         tope = undefined;
       }
       if (tope === undefined || tope.sangria < sangria) {
-        const nivel = nuevaLista(sangria, ordenada);
+        const nivel = nuevaLista(sangria, ordenada, ordenada ? Number.parseInt(item[2] ?? '1', 10) : 1);
         const padre = tope?.items[tope.items.length - 1];
         if (padre === undefined) bloques.push(nivel.lista);
         else padre.sub.push(nivel.lista);

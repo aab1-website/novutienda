@@ -1,7 +1,11 @@
 // Contenido del manual: se genera en la compilación desde `docs/manual/*.md` (nada se copia a mano en el código).
 import { idDePantalla, leerMarkdown, type Bloque } from './markdown.js';
 
-const ARCHIVOS = import.meta.glob<string>('../../../../../docs/manual/*.md', { query: '?raw', import: 'default', eager: true });
+// Solo los capítulos numerados y la introducción: una nota interna en esa carpeta no entra al JS público.
+const ARCHIVOS: Record<string, string> = {
+  ...import.meta.glob<string>('../../../../../docs/manual/[0-9]*.md', { query: '?raw', import: 'default', eager: true }),
+  ...import.meta.glob<string>('../../../../../docs/manual/README.md', { query: '?raw', import: 'default', eager: true }),
+};
 
 export interface Capitulo {
   /** Id de la pantalla del panel (`<!-- pantalla: <id> -->`). */
