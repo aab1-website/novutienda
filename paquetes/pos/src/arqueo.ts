@@ -112,21 +112,27 @@ export interface OperacionesTurno {
   }[];
 }
 
-/** Reconstruye los totales del turno `turnoId` aplicando la fórmula de la especificación a las operaciones. */
-export function reconstruirTotales(turnoId: string, ops: OperacionesTurno): TotalesTurno {
+/**
+ * Núcleo único de acumulación de totales por moneda: aplica la fórmula de la especificación a las operaciones cuyo turno
+ * cumple `pertenece`. Lo usan la reconstrucción de un turno y el resumen de un período (con `() => true`).
+ */
+export function acumularTotales(ops: OperacionesTurno, pertenece: (turnoId: string) => boolean): TotalesTurno {
   let t: TotalesTurno = {};
   for (const v of ops.ventas) {
-    if (v.turnoId !== turnoId) continue;
+    if (!pertenece(v.turnoId)) continue;
     for (const p of v.pagos) t = sumarTotales(t, v.moneda, deltaPorMedio(p.medio, p.monto - (p.cambio ?? 0)));
   }
-  for (const c of ops.cobrosCredito) if (c.turnoId === turnoId) t = sumarTotales(t, c.moneda, deltaPorMedio(c.medio, c.monto));
+  for (const c of ops.cobrosCredito) if (pertenece(c.turnoId)) t = sumarTotales(t, c.moneda, deltaPorMedio(c.medio, c.monto));
   for (const m of ops.movimientos) {
-    if (m.turnoId === turnoId) t = sumarTotales(t, m.moneda, m.tipo === 'ingreso' ? { ingresos: m.monto } : { egresos: m.monto });
+    if (pertenece(m.turnoId)) t = sumarTotales(t, m.moneda, m.tipo === 'ingreso' ? { ingresos: m.monto } : { egresos: m.monto });
   }
   for (const a of ops.anulaciones) {
-    if (a.turnoIdReembolso !== turnoId) continue;
+    if (!pertenece(a.turnoIdReembolso)) continue;
     for (const r of a.reembolsos) if (r.monto > 0) t = sumarTotales(t, a.moneda, deltaPorMedio(r.medio, -r.monto));
     if (a.creditoCancelado > 0) t = sumarTotales(t, a.moneda, { credito: -a.creditoCancelado });
   }
   return t;
 }
+
+/** Reconstruye los totales del turno `turnoId` aplicando la fórmula de la especificación a las operaciones. */
+export const reconstruirTotales = (turnoId: string, ops: OperacionesTurno): TotalesTurno => acumularTotales(ops, (id) => id === turnoId);

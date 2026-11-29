@@ -1,3 +1,4 @@
+<!-- pantalla: configuracion -->
 # Configuración
 
 ## Para qué sirve

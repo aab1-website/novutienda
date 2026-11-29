@@ -1,3 +1,4 @@
+<!-- pantalla: aprobaciones -->
 # Aprobaciones
 
 ## Para qué sirve

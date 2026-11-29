@@ -106,6 +106,8 @@ export interface VentaPos {
   readonly serie: string;
   readonly receiptNo: number;
   readonly creadoEnMs: number;
+  /** Instante de la anulación (lo escribe `aprobarAnulacion`; ausente en ventas no anuladas). */
+  readonly anuladaEnMs?: number;
   readonly solicitudAnulacion?: { readonly por: string; readonly motivo: string; readonly enMs: number };
 }
 

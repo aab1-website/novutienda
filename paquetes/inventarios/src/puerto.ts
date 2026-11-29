@@ -226,6 +226,7 @@ export function aplicarSalida(
   ref: ReferenciaSalida,
   por: Autor,
   nota?: string,
+  valorLista?: Datos,
 ): void {
   exigirReferencia(ref);
   const autor = exigirAutor(por);
@@ -240,6 +241,7 @@ export function aplicarSalida(
     hashCarga: hashSalida(plan.lineas),
     resultado: { lineas },
     ...(nota !== undefined ? { nota } : {}),
+    ...(valorLista !== undefined ? { valorLista } : {}),
     resumen: { referencia: `${ref.tipo}:${ref.id}`, lineas: lineas.length },
   });
 }
