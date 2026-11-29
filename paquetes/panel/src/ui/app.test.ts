@@ -76,14 +76,14 @@ describe('identificador del comercio', () => {
     montarCon();
     await entrar('adm@ejemplo.test', 'clave-adm-1');
     const cab = await screen.findByRole('banner');
-    await waitFor(() => expect(document.title).toBe('Venta · Panel de gestión'));
+    await waitFor(() => expect(document.title).toBe('Inicio · Panel de gestión'));
     expect(cab.textContent).not.toContain('demo');
     expect(within(cab).queryByText(/Comercio:/)).toBeNull();
     await userEvent.setup().click(screen.getByRole('button', { name: 'Salir' }));
     await screen.findByRole('button', { name: 'Entrar' });
     await entrar('otro@ejemplo.test', 'clave-otro-1');
     const cab2 = await screen.findByRole('banner');
-    await waitFor(() => expect(document.title).toBe('Venta · Panel de gestión'));
+    await waitFor(() => expect(document.title).toBe('Inicio · Panel de gestión'));
     expect(cab2.textContent).not.toContain('otro-comercio');
     expect(document.title).not.toContain('otro-comercio');
   });
@@ -129,13 +129,13 @@ describe('menú por rol', () => {
     montar();
     await entrar('sup@ejemplo.test', 'clave-sup-1');
     await screen.findByRole('navigation', { name: 'Menú principal' });
-    expect(items()).toEqual(['Venta', 'Recibos', 'Inventario', 'Mermas', 'Aprobaciones', 'Supervisión', 'Catálogo y sitio']);
+    expect(items()).toEqual(['Inicio', 'Venta', 'Recibos', 'Inventario', 'Mermas', 'Aprobaciones', 'Supervisión', 'Catálogo y sitio']);
   });
   it('administrador ve todo, incluidos Usuarios y Configuración', async () => {
     montar();
     await entrar('adm@ejemplo.test', 'clave-adm-1');
     await screen.findByRole('navigation', { name: 'Menú principal' });
-    expect(items()).toEqual(['Venta', 'Recibos', 'Inventario', 'Mermas', 'Aprobaciones', 'Supervisión', 'Catálogo y sitio', 'Usuarios', 'Tipo de cambio', 'Configuración']);
+    expect(items()).toEqual(['Inicio', 'Venta', 'Recibos', 'Inventario', 'Mermas', 'Aprobaciones', 'Supervisión', 'Catálogo y sitio', 'Usuarios', 'Tipo de cambio', 'Configuración']);
   });
   it('una ruta fuera del rol muestra «no tiene acceso» y salir vuelve al ingreso', async () => {
     montar();
@@ -152,8 +152,8 @@ describe('menú por rol', () => {
     montar(['pos']);
     await entrar('adm@ejemplo.test', 'clave-adm-1');
     await screen.findByRole('navigation', { name: 'Menú principal' });
-    expect(items()).toEqual(['Recibos', 'Inventario', 'Mermas', 'Catálogo y sitio', 'Usuarios', 'Tipo de cambio', 'Configuración']);
-    await waitFor(() => expect(window.location.hash).toBe('#/recibos'));
+    expect(items()).toEqual(['Inicio', 'Recibos', 'Inventario', 'Mermas', 'Catálogo y sitio', 'Usuarios', 'Tipo de cambio', 'Configuración']);
+    await waitFor(() => expect(window.location.hash).toBe('#/inicio'));
     window.location.hash = '#/venta';
     expect(await screen.findByText('No tiene acceso a esta página')).toBeTruthy();
   });
@@ -164,7 +164,7 @@ describe('menú por rol', () => {
     render(h(App, { sesion, api, almacen: entorno.almacen }));
     await entrar('adm@ejemplo.test', 'clave-adm-1');
     await screen.findByRole('navigation', { name: 'Menú principal' });
-    expect(items()).toEqual(['Usuarios', 'Tipo de cambio', 'Configuración']);
+    expect(items()).toEqual(['Inicio', 'Usuarios', 'Tipo de cambio', 'Configuración']);
   });
   it('el tema se puede alternar y se recuerda', async () => {
     montar();
@@ -213,7 +213,7 @@ describe('cabecera plegable, título y foco', () => {
     montar();
     await entrar('adm@ejemplo.test', 'clave-adm-1');
     await screen.findByRole('navigation', { name: 'Menú principal' });
-    await waitFor(() => expect(document.activeElement?.textContent).toBe('Venta'));
+    await waitFor(() => expect(document.activeElement?.textContent).toBe('Inicio'));
     const u = userEvent.setup();
     const boton = screen.getByRole('button', { name: 'Menú' });
     expect(boton.getAttribute('aria-expanded')).toBe('false');
@@ -233,7 +233,7 @@ describe('cabecera plegable, título y foco', () => {
       montar();
       await entrar('adm@ejemplo.test', 'clave-adm-1');
       await screen.findByRole('navigation', { name: 'Menú principal' });
-      await waitFor(() => expect(document.activeElement?.textContent).toBe('Venta'));
+      await waitFor(() => expect(document.activeElement?.textContent).toBe('Inicio'));
       const u = userEvent.setup();
       const boton = screen.getByRole('button', { name: 'Menú' });
       const panel = document.getElementById(boton.getAttribute('aria-controls') ?? '') as HTMLElement;
@@ -316,7 +316,7 @@ describe('cabecera plegable, título y foco', () => {
     const boton = await screen.findByRole('button', { name: 'Menú' });
     const u = userEvent.setup();
     await u.click(boton);
-    await waitFor(() => expect(window.location.hash).toBe('#/venta/terminal'));
+    await waitFor(() => expect(window.location.hash).toBe('#/inicio'));
     await new Promise((r) => setTimeout(r, 100));
     expect(boton.getAttribute('aria-expanded')).toBe('true');
   });
@@ -324,7 +324,7 @@ describe('cabecera plegable, título y foco', () => {
     montar();
     await entrar('adm@ejemplo.test', 'clave-adm-1');
     await screen.findByRole('navigation', { name: 'Menú principal' });
-    await waitFor(() => expect(document.activeElement?.textContent).toBe('Venta'));
+    await waitFor(() => expect(document.activeElement?.textContent).toBe('Inicio'));
     const u = userEvent.setup();
     const boton = screen.getByRole('button', { name: 'Menú' });
     await u.click(boton);
@@ -335,7 +335,7 @@ describe('cabecera plegable, título y foco', () => {
     montar();
     await entrar('adm@ejemplo.test', 'clave-adm-1');
     await screen.findByRole('navigation', { name: 'Menú principal' });
-    await waitFor(() => expect(document.activeElement?.textContent).toBe('Venta'));
+    await waitFor(() => expect(document.activeElement?.textContent).toBe('Inicio'));
     window.location.hash = '#/mermas';
     await waitFor(() => expect(document.title).toBe('Mermas · Panel de gestión'));
     await waitFor(() => expect(document.activeElement?.textContent).toBe('Mermas'));

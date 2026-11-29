@@ -15,6 +15,8 @@ export const manifiestoPanel: ManifiestoModulo = {
   emite: [],
   consume: [],
   pantallas: [
+    // Tablero de inicio (29/11/2026): la entrada por omisión del administrador y del supervisor (D5); el vendedor sigue en Venta.
+    { id: 'inicio', titulo: 'Inicio', orden: 5, roles: ['sup', 'adm'] },
     { id: 'usuarios', titulo: 'Usuarios', orden: 80, roles: ['adm'] },
     { id: 'tipoCambio', titulo: 'Tipo de cambio', orden: 85, roles: ['adm'] },
     { id: 'configuracion', titulo: 'Configuración', orden: 90, roles: ['adm'] },
@@ -41,5 +43,7 @@ export const manifiestoPanel: ManifiestoModulo = {
     // Redondeo de precios: el administrador solo lo VE; solo el operador de NovuTienda (propietario, sin rol de comercio) lo FIJA.
     { callable: 'consola', nombre: 'verRedondeo', roles: ['adm'], propietario: true },
     { callable: 'consola', nombre: 'cambiarRedondeo', roles: [], propietario: true },
+    // Tablero de inicio (Central, `llamadas/sistema.ts`): tipo de cambio cargado, enlace al sitio, alertas y pendientes internos.
+    { callable: 'consola', nombre: 'resumenInicio', roles: ['sup', 'adm'], propietario: false },
   ],
 };

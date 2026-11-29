@@ -117,4 +117,6 @@ export const FOTO_PERMISOS_L2: readonly AccionFoto[] = [
   f('consola', 'invitarUsuario', ['adm'], true),
   f('consola', 'anularInvitacion', ['adm'], true),
   f('consola', 'reenviarInvitacion', ['adm'], true),
+  // Tablero de inicio (29/11/2026, D5): administrador y supervisor, sin propietario.
+  f('consola', 'resumenInicio', ['sup', 'adm']),
 ];
