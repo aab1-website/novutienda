@@ -24,6 +24,8 @@ export const manifiestoPanel: ManifiestoModulo = {
     { id: 'usuarios', titulo: 'Usuarios', orden: 80, roles: ['adm'] },
     { id: 'tipoCambio', titulo: 'Tipo de cambio', orden: 85, roles: ['adm'] },
     { id: 'configuracion', titulo: 'Configuración', orden: 90, roles: ['adm'] },
+    // Copia de seguridad (D8, 29/11/2026): descarga única en Excel de los módulos encendidos; solo administrador.
+    { id: 'respaldo', titulo: 'Copia de seguridad', orden: 92, roles: ['adm'] },
     { id: 'manual', titulo: 'Manual', orden: 95, roles: ['caj', 'sup', 'adm'] },
   ],
   // Las acciones de usuarios y `modulosActivos` (Central) viajan en el callable `consola`.
