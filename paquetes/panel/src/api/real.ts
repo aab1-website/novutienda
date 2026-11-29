@@ -358,6 +358,34 @@ export const TRADUCCION: { readonly [N in NombreCallable]: Traduccion<N> } = {
     usa: ['pos.resumenPeriodo'],
     ejecutar: async (c, e) => (await c.llamar('pos', 'resumenPeriodo', { desde: e.desde, hasta: e.hasta, zona: e.zona })) as never,
   },
+  reporteVentas: {
+    usa: ['pos.reporteVentas'],
+    ejecutar: async (c, e) => (await c.llamar('pos', 'reporteVentas', { desde: e.desde, hasta: e.hasta, zona: e.zona, agrupacion: e.agrupacion })) as never,
+  },
+  reporteAnulaciones: {
+    usa: ['pos.reporteAnulaciones'],
+    ejecutar: async (c, e) => (await c.llamar('pos', 'reporteAnulaciones', { desde: e.desde, hasta: e.hasta, zona: e.zona })) as never,
+  },
+  reporteDescuentos: {
+    usa: ['pos.reporteDescuentos'],
+    ejecutar: async (c, e) => (await c.llamar('pos', 'reporteDescuentos', { desde: e.desde, hasta: e.hasta, zona: e.zona })) as never,
+  },
+  reporteCierres: {
+    usa: ['pos.reporteCierres'],
+    ejecutar: async (c, e) => (await c.llamar('pos', 'reporteCierres', { desde: e.desde, hasta: e.hasta, zona: e.zona })) as never,
+  },
+  reporteCaja: {
+    usa: ['pos.reporteCaja'],
+    ejecutar: async (c, e) => (await c.llamar('pos', 'reporteCaja', { desde: e.desde, hasta: e.hasta, zona: e.zona })) as never,
+  },
+  reporteCreditos: {
+    usa: ['pos.reporteCreditos'],
+    ejecutar: async (c) => (await c.llamar('pos', 'reporteCreditos', {})) as never,
+  },
+  exportarReporteCsv: {
+    usa: ['pos.exportarReporteCsv'],
+    ejecutar: async (c, e) => (await c.llamar('pos', 'exportarReporteCsv', sinVacios({ reporte: e.reporte, agrupacion: e.agrupacion, desde: e.desde, hasta: e.hasta, zona: e.zona }))) as never,
+  },
 
   // ---- Inventarios ----
   // Alta, edición y cambio de precio viven en Inventarios: precios y costo en centavos de USD, sin conversión; `null` vacía
