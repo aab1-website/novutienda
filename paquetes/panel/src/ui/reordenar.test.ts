@@ -62,8 +62,9 @@ describe('reordenar (D12)', () => {
     cleanup();
     ver(e);
     expect(textos()).toEqual(['tarjeta dos', 'tarjeta uno', 'tarjeta tres']);
-    await u.click(screen.getByRole('button', { name: 'Restablecer orden' }));
+    await u.click(screen.getByRole('button', { name: 'Restablecer el orden: Prueba' }));
     expect(textos()).toEqual(['tarjeta uno', 'tarjeta dos', 'tarjeta tres']);
-    expect(within(document.body).queryByRole('button', { name: 'Restablecer orden' })).toBeNull();
+    expect(within(document.body).queryByRole('button', { name: /Restablecer el orden/ })).toBeNull();
+    await waitFor(() => expect(document.activeElement?.getAttribute('aria-label')).toBe('Prueba'));
   });
 });

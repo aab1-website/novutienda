@@ -24,7 +24,9 @@ export function useOrden(nombre: string, ids: readonly string[]): ControlOrden {
     orden,
     propio: guardado !== undefined,
     mover: (desde, hasta) => {
-      const nuevo = mover(orden, desde, hasta);
+      // Los ids guardados que hoy no se ven (un módulo apagado) conservan su lugar relativo al final del orden guardado.
+      const ocultos = (guardado ?? []).filter((x) => !ids.includes(x));
+      const nuevo = [...mover(orden, desde, hasta), ...ocultos];
       setGuardado(nuevo);
       guardarPreferencia(usuario.tenantId, usuario.uid, `orden.${nombre}`, nuevo);
     },
@@ -52,6 +54,7 @@ export function Reordenable({ elementos, control, clase, nombre }: { elementos: 
   // Tras mover con el teclado, el foco sigue en el asa del elemento movido (el nodo cambia de lugar en el documento).
   const [enfocar, setEnfocar] = useState<string | null>(null);
   const caja = useRef<HTMLDivElement>(null);
+  const idAyuda = `ayuda-orden-${nombre.replace(/[^a-z0-9]+/gi, '-').toLowerCase()}`;
   useEffect(() => {
     if (enfocar === null) return;
     caja.current?.querySelector<HTMLElement>(`[data-asa="${CSS.escape(enfocar)}"]`)?.focus();
@@ -61,7 +64,7 @@ export function Reordenable({ elementos, control, clase, nombre }: { elementos: 
   const visibles = control.orden.flatMap((id) => (porId.has(id) ? [porId.get(id) as ElementoReordenable] : []));
   const moverA = (desde: number, hasta: number): void => {
     if (hasta < 0 || hasta >= visibles.length || desde === hasta) return;
-    // Los índices de `visibles` y de `control.orden` coinciden porque `control.orden` sale de los mismos ids.
+    // `visibles` puede tener menos elementos que `control.orden` (una tarjeta oculta): se traduce por id con `indexOf`.
     control.mover(control.orden.indexOf(visibles[desde]?.id ?? ''), control.orden.indexOf(visibles[hasta]?.id ?? ''));
     setAviso(`${visibles[desde]?.etiqueta ?? ''}: posición ${hasta + 1} de ${visibles.length}.`);
     setEnfocar(visibles[desde]?.id ?? null);
@@ -87,7 +90,8 @@ export function Reordenable({ elementos, control, clase, nombre }: { elementos: 
               class="asa-mover"
               data-asa={e.id}
               draggable
-              aria-label={`Mover «${e.etiqueta}» (flechas para cambiar de lugar)`}
+              aria-label={`Mover «${e.etiqueta}»`}
+              aria-describedby={idAyuda}
               title="Arrastre para cambiar de lugar"
               onDragStart={(ev) => {
                 setArrastrando(i);
@@ -110,12 +114,30 @@ export function Reordenable({ elementos, control, clase, nombre }: { elementos: 
           </div>
         ))}
       </div>
+      <p id={idAyuda} class="solo-lectores">
+        Arrastre el asa para cambiar el lugar, o use las flechas sobre el asa (con lector de pantalla, en modo de foco).
+      </p>
       <p class="solo-lectores" aria-live="polite">
         {aviso}
       </p>
       {control.propio && (
         <p>
-          <button type="button" class="boton boton-secundario boton-chico" onClick={() => { control.restablecer(); setAviso('Orden restablecido.'); }}>
+          <button
+            type="button"
+            class="boton boton-secundario boton-chico"
+            aria-label={`Restablecer el orden: ${nombre}`}
+            onClick={() => {
+              control.restablecer();
+              setAviso('Orden restablecido.');
+              // El botón desaparece: el foco pasa al grupo reordenado, no al cuerpo de la página.
+              setTimeout(() => {
+                if (caja.current !== null) {
+                  caja.current.tabIndex = -1;
+                  caja.current.focus();
+                }
+              }, 0);
+            }}
+          >
             Restablecer orden
           </button>
         </p>

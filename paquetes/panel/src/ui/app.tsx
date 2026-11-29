@@ -335,14 +335,14 @@ function Cabecera(p: PropsCabecera): JSX.Element {
           {p.cargando ? (
             <span class="menu" />
           ) : (
-            <nav aria-label="Menú principal" class="menu">
+            <nav aria-label="Menú principal" aria-describedby="ayuda-orden-menu" class="menu">
               {menu.map((i, n) => (
                 <a
                   key={i.id}
                   href={`#/${i.id}`}
                   aria-current={p.seccion === i.id ? 'page' : undefined}
                   draggable
-                  title="Arrastre para cambiar el orden del menú"
+                  title="Arrastre para cambiar el orden del menú (o Alt+Mayús+flechas)"
                   class={arrastrando === n ? 'arrastrando' : undefined}
                   onDragStart={(e) => {
                     setArrastrando(n);
@@ -374,9 +374,10 @@ function Cabecera(p: PropsCabecera): JSX.Element {
             </nav>
           )}
           <div class="controles">
+            <span id="ayuda-orden-menu" class="solo-lectores">Para cambiar el orden del menú, arrastre una pestaña o use Alt+Mayús+flechas sobre ella.</span>
             <span class="solo-lectores" aria-live="polite">{avisoOrden}</span>
             {orden.propio && (
-              <button type="button" class="boton boton-secundario boton-chico" onClick={() => { orden.restablecer(); setAvisoOrden('Orden del menú restablecido.'); }}>
+              <button type="button" class="boton boton-secundario boton-chico" onClick={() => { orden.restablecer(); setAvisoOrden('Orden del menú restablecido.'); setTimeout(() => panel.current?.querySelector<HTMLElement>('nav a[href]')?.focus(), 0); }}>
                 Restablecer menú
               </button>
             )}

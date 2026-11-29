@@ -4,7 +4,7 @@
 // cargado, enlace al sitio y alertas) y los bloques de cada módulo encendido, que monta el compositor (`ui/app.tsx`) y
 // reciben el mismo `{ periodo }`. Cada tarjeta lleva a su detalle. El panel no suma cifras: las calcula el servidor.
 import type { JSX } from 'preact';
-import { useEffect } from 'preact/hooks';
+import { useEffect, useMemo } from 'preact/hooks';
 import type { Periodo, TipoPeriodo } from '@novutienda/nucleo';
 import type { AlertaSistema, CotizacionInicio, PendientesInicio, ResumenInicio } from '../api/tipos.js';
 import { Alerta, Cargando, ConCarga, fechaHora } from '../ui/comun.js';
@@ -214,7 +214,7 @@ function Bloques({ bloques, periodo }: { bloques: readonly BloqueInicio[]; perio
 export function PantallaInicio({ sub, bloques = [], ahora = Date.now }: { sub: string; bloques?: readonly BloqueInicio[]; /** Reloj (las pruebas fijan uno). */ ahora?: () => number }): JSX.Element {
   const { puedeVer, usuario } = useApp();
   // D10: sin período en la ruta, el último que eligió la persona en este navegador; al elegir uno, se recuerda.
-  const guardado = leerPreferencia(usuario.tenantId, usuario.uid, 'periodo.inicio', esTipoPeriodo);
+  const guardado = useMemo(() => leerPreferencia(usuario.tenantId, usuario.uid, 'periodo.inicio', esTipoPeriodo), [usuario.tenantId, usuario.uid, sub]);
   const tipo = sub === '' && guardado !== undefined ? guardado : tipoDeRuta(sub);
   useEffect(() => {
     if (sub !== '') guardarPreferencia(usuario.tenantId, usuario.uid, 'periodo.inicio', tipoDeRuta(sub));

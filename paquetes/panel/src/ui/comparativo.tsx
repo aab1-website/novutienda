@@ -26,6 +26,7 @@ export function textoComparativo(actual: number, anterior: number | null | undef
 export function Comparativo({ actual, anterior, periodo }: { actual: number; anterior: number | null | undefined; periodo: Pick<Periodo, 'tipo'> }): JSX.Element | null {
   const t = textoComparativo(actual, anterior, periodo.tipo);
   if (t === null) return null;
-  const sube = actual > (anterior ?? 0);
-  return <span class={`comparativo ${sube ? 'sube' : actual === anterior ? '' : 'baja'}`}>{t}</span>;
+  // El color sale del mismo redondeo que el texto: «Igual» nunca va en color de subida o bajada.
+  const clase = t.startsWith('↑') ? 'sube' : t.startsWith('↓') ? 'baja' : '';
+  return <span class={`comparativo ${clase}`}>{t}</span>;
 }
