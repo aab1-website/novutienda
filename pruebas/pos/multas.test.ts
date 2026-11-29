@@ -2,6 +2,7 @@ import {
   anularMulta, CATALOGO_INICIAL, cerrarTurno, csvReporteMultas, efectivoEsperado, ErrorPos, guardarTiposCaja, imponerMulta, leerTiposCaja, leerMovimientoCaja, leerMulta, pagarMulta, reconstruirTotales, reporteCaja, reporteMultas,
   resumirPeriodo, type EntradaResumenPeriodo, type Multa, type MultaEntrada,
 } from '@novutienda/pos';
+import { csvReporteMultasDoble, reporteMultasDoble } from '@novutienda/panel/pos';
 import { describe, expect, it } from 'vitest';
 import { T, TURNO, UUID, abrir, adm, auditoria, caj, caj2, crearEntorno, sup, sup2, type Entorno } from './ayudas.js';
 
@@ -388,6 +389,22 @@ describe('reportes', () => {
     expect(lineas[1]).toContain(",'+cmd,");
     expect(lineas[2]).toContain(",'@x,");
     expect(lineas[2]).toContain('Anulada');
+  });
+});
+
+describe('paridad del doble del panel con el módulo', () => {
+  it('reporteMultasDoble y su CSV dan lo mismo que reporteMultas y csvReporteMultas', () => {
+    const base: Multa = { multaId: UUID(1), vendedorUid: 'u1', vendedorRol: 'caj', moneda: 'BOB', monto: 2500, motivo: 'Tarde', impuestaPor: 's', impuestaRol: 'sup', creadoEnMs: 3000, estado: 'pendiente' };
+    const multas: Multa[] = [
+      base,
+      { ...base, multaId: UUID(2), vendedorUid: 'u2', moneda: 'USD', monto: 300, creadoEnMs: 1000, estado: 'pagada', pago: { movimientoId: UUID(9), turnoId: 't', registradoPor: 'u2', enMs: 4000 } },
+      { ...base, multaId: UUID(3), motivo: '=x', monto: 700, creadoEnMs: 2000, estado: 'anulada', anulacion: { por: 'a', rol: 'adm', motivo: 'm', enMs: 5000 } },
+      { ...base, multaId: UUID(4), vendedorUid: 'u0', moneda: 'ARS', monto: 100000, creadoEnMs: 2000 },
+    ];
+    const servidor = reporteMultas(multas, ['BOB', 'USD', 'ARS']);
+    const doble = reporteMultasDoble(multas as never, ['BOB', 'USD', 'ARS']);
+    expect(doble).toEqual(servidor);
+    expect(csvReporteMultasDoble(doble)).toBe(csvReporteMultas(servidor));
   });
 });
 

@@ -1,6 +1,7 @@
 import type { Entrada, NombreCallable, Salida } from '../../api/contrato.js';
+import { ErrorApi } from '../../api/errores.js';
 import type {
-  AprobacionPos, CarritoGuardado, ContenidoCarritoGuardado, LineaVenta, CodigoMoneda, MovimientoCaja, PagoVentaPos, Recibo, ResultadoCierre, ResumenCarritoSupervision, TurnoPos, VentaPos,
+  AprobacionPos, CarritoGuardado, MultaVista, ContenidoCarritoGuardado, LineaVenta, CodigoMoneda, MovimientoCaja, PagoVentaPos, Recibo, ResultadoCierre, ResumenCarritoSupervision, TurnoPos, VentaPos,
 } from '../../api/tipos.js';
 import { MEDIOS_PAGO } from '../../api/tipos.js';
 import { cotizacionDeMercado, diferenciaPorMoneda, efectivoEsperado, monedasDeCobro, monedasDelTurno, precioDeCobro, proyectarTurno, sumarTotales, TOTALES_VACIOS } from '../../pantallas/pos/arqueo.js';
@@ -8,12 +9,12 @@ import { filaTurnoDe, resumirTurnoDoble } from '../../pantallas/pos/resumen-turn
 import { resumirPeriodoDoble, type EntradaResumenPeriodoDoble } from '../../pantallas/pos/resumen-periodo.js';
 import {
   csvReporteAgrupadoDoble, csvReporteAnulacionesDoble, csvReporteCajaDoble, csvReporteCierresDoble, csvReporteCreditosDoble, csvReporteDescuentosDoble, reporteAgrupadoDoble, reporteAnulacionesDoble, reporteCajaDoble, reporteCierresDoble,
-  reporteCreditosDoble, reporteDescuentosDoble,
+  reporteCreditosDoble, reporteDescuentosDoble, csvReporteMultasDoble, reporteMultasDoble,
 } from '../../pantallas/pos/reportes-periodo.js';
 import { validarRangoPeriodo, zonaPrincipal } from '@novutienda/nucleo';
 import { aCsv } from '../../util/csv.js';
 import type { CursorTurno, CursorVenta, ResumenTurnoVista } from '../../api/tipos.js';
-import { catalogoDoble, guardarCatalogoDoble, TIPO_ANULACION_DOBLE, TIPO_DEPOSITO_DOBLE, tipoElegibleDoble } from './tipos-caja.js';
+import { catalogoDoble, guardarCatalogoDoble, TIPO_ANULACION_DOBLE, TIPO_DEPOSITO_DOBLE, TIPO_PAGO_MULTA_DOBLE, tipoElegibleDoble } from './tipos-caja.js';
 import { auditar, detalleDeFaltantes, fallo, fechaLaPaz, iso, recalcular, type Contexto, type EstadoDoble } from '../estado.js';
 
 /** Debe coincidir con `MAX_CARRITOS_ABIERTOS` de `@novutienda/pos`. */
@@ -50,6 +51,34 @@ const TOPE_SERIES_POR_VENTA = 100;
 /** Deben coincidir con `ALMACENES_POS` y `MAX_CANTIDAD_LINEA` de `@novutienda/pos`. */
 const ALMACENES_POS: readonly string[] = ['tienda', 'deposito-1', 'deposito-2'];
 const MAX_CANTIDAD_LINEA = 100_000;
+
+/** Multas (`multas/{multaId}` en el servidor): aparte de `EstadoDoble`, igual que los carritos, y se reinician con él. */
+const ESTADOS_MULTAS = new WeakMap<EstadoDoble, Map<string, MultaVista>>();
+function multasDe(c: Contexto): Map<string, MultaVista> {
+  let x = ESTADOS_MULTAS.get(c.e);
+  if (x === undefined) {
+    x = new Map();
+    ESTADOS_MULTAS.set(c.e, x);
+  }
+  return x;
+}
+/** A quién puede multar cada rol (como el servidor): el supervisor, a vendedores; el administrador, a vendedores y supervisores. */
+const MULTABLES: Readonly<Record<string, readonly string[]>> = { sup: ['caj'], adm: ['caj', 'sup'] };
+/** Errores con el código HTTPS que les da el servidor (`plataforma/conectores/firebase/errores.ts`). */
+const falloMulta = (codigo: 'multa-inexistente' | 'automulta' | 'multa-propia' | 'multa-supera-tope', mensaje: string): ErrorApi =>
+  new ErrorApi(codigo === 'multa-inexistente' ? 'not-found' : codigo === 'multa-supera-tope' ? 'failed-precondition' : 'permission-denied', mensaje, { codigo });
+/** Rol vigente de quien actúa (como el servidor lo lee en la transacción): el de su registro en el comercio; si ya no es sup/adm activo, no actúa. */
+function rolVigenteDoble(c: Contexto, que: string): 'sup' | 'adm' {
+  const u = c.e.usuarios.find((x) => x.uid === c.uid);
+  const rol = u === undefined ? c.rol : u.estado === 'invitado' ? undefined : u.rol;
+  if (rol !== 'sup' && rol !== 'adm') throw fallo('no-autorizado', `Su rol actual no permite ${que}`);
+  return rol;
+}
+/** El supervisor ve solo las multas de vendedores; el administrador, todas. */
+const visibleDoble = (m: MultaVista, rol: string): boolean => rol === 'adm' || m.vendedorRol === 'caj';
+function exigirRolDoble(c: Contexto, roles: readonly string[], accion: string): void {
+  if (!roles.includes(c.rol)) throw fallo('no-autorizado', `Su rol no permite ${accion}`);
+}
 
 /** Debe coincidir con `FILAS_POR_PAGINA` de `@novutienda/pos`. */
 const FILAS_POR_PAGINA = 50;
@@ -284,7 +313,7 @@ const creditosPendientes = (c: Contexto): Parameters<typeof reporteCreditosDoble
   [...c.e.creditos.values()].map((x) => ({ ventaId: x.ventaId, estado: x.estado, moneda: x.moneda, monto: x.monto, cobrado: x.cobrado, saldo: x.saldo, cajeroUid: c.e.ventas.get(x.ventaId)?.cajeroUid ?? null, creadoEnMs: x.creadoEnMs }));
 
 export const handlersPos: {
-  [N in 'abrirTurno' | 'cerrarTurno' | 'cerrarTurnoForzado' | 'confirmarVenta' | 'crearCarrito' | 'guardarCarrito' | 'cancelarCarrito' | 'misCarritos' | 'solicitarAprobacion' | 'resolverAprobacion' | 'solicitarAnulacion' | 'aprobarAnulacion' | 'registrarMovimientoCaja' | 'cobrarCredito' | 'guardarConfigPos' | 'leerConfigPos' | 'turnoActual' | 'resumenTurno' | 'misTurnos' | 'misVentas' | 'listarTurnos' | 'listarVentas' | 'listarAprobaciones' | 'listarMovimientosCaja' | 'listarCreditos' | 'listarAuditoria' | 'exportarVentasCsv' | 'resumenPeriodo' | 'reporteVentas' | 'reporteAnulaciones' | 'reporteDescuentos' | 'reporteCierres' | 'reporteCaja' | 'reporteCreditos' | 'exportarReporteCsv' | 'leerTiposCaja' | 'guardarTiposCaja' | 'registrarDeposito' | 'anularDeposito']: H<N>;
+  [N in 'abrirTurno' | 'cerrarTurno' | 'cerrarTurnoForzado' | 'confirmarVenta' | 'crearCarrito' | 'guardarCarrito' | 'cancelarCarrito' | 'misCarritos' | 'solicitarAprobacion' | 'resolverAprobacion' | 'solicitarAnulacion' | 'aprobarAnulacion' | 'registrarMovimientoCaja' | 'cobrarCredito' | 'guardarConfigPos' | 'leerConfigPos' | 'turnoActual' | 'resumenTurno' | 'misTurnos' | 'misVentas' | 'listarTurnos' | 'listarVentas' | 'listarAprobaciones' | 'listarMovimientosCaja' | 'listarCreditos' | 'listarAuditoria' | 'exportarVentasCsv' | 'resumenPeriodo' | 'reporteVentas' | 'reporteAnulaciones' | 'reporteDescuentos' | 'reporteCierres' | 'reporteCaja' | 'reporteCreditos' | 'exportarReporteCsv' | 'leerTiposCaja' | 'guardarTiposCaja' | 'registrarDeposito' | 'anularDeposito' | 'imponerMulta' | 'pagarMulta' | 'anularMulta' | 'listarMultas' | 'misMultas' | 'reporteMultas']: H<N>;
 } = {
   abrirTurno(c, e) {
     const id = exigirUuid(e.turnoId, 'turnoId');
@@ -708,6 +737,92 @@ export const handlersPos: {
     return { deposito, contramovimiento, repetido: false };
   },
 
+  imponerMulta(c, e) {
+    exigirRolDoble(c, ['sup', 'adm'], 'imponer multas');
+    const rolActor = rolVigenteDoble(c, 'imponer multas');
+    const multaId = exigirUuid(e.requestId, 'requestId');
+    const m = e.multa;
+    if (typeof m.vendedorUid !== 'string' || m.vendedorUid.trim() === '' || m.vendedorUid.includes('/')) throw fallo('entrada-invalida', 'El usuario a multar es inválido');
+    if (!c.e.comercial.monedasCaja.includes(m.moneda)) throw fallo('entrada-invalida', 'moneda desconocida');
+    exigirMonto(m.monto, 'monto', 1);
+    const motivo = exigirTexto(m.motivo, 'El motivo', 400);
+    if (m.vendedorUid === c.uid) throw falloMulta('automulta', 'Nadie puede multarse a sí mismo');
+    const previa = multasDe(c).get(multaId);
+    if (previa !== undefined) {
+      if (previa.impuestaPor !== c.uid || previa.vendedorUid !== m.vendedorUid || previa.monto !== m.monto || previa.moneda !== m.moneda) throw fallo('request-en-uso');
+      return { multa: previa, repetido: true };
+    }
+    const miembro = c.e.usuarios.find((u) => u.uid === m.vendedorUid && u.estado !== 'invitado');
+    if (miembro === undefined) throw fallo('entrada-invalida', 'El usuario a multar no existe o no está activo');
+    if (!(MULTABLES[rolActor] ?? []).includes(miembro.rol)) throw fallo('no-autorizado', 'Su rol no permite multar a ese usuario');
+    const tope = rolActor === 'sup' ? catalogoDoble(c).topeMulta[m.moneda] : undefined;
+    if (tope !== undefined && m.monto > tope) throw falloMulta('multa-supera-tope', `El monto supera el tope de multa para ${m.moneda}: pida a un administrador que la imponga`);
+    const multa: MultaVista = { multaId, vendedorUid: m.vendedorUid, vendedorRol: miembro.rol, moneda: m.moneda, monto: m.monto, motivo, impuestaPor: c.uid, impuestaRol: rolActor, creadoEnMs: c.ahora, estado: 'pendiente' };
+    multasDe(c).set(multaId, multa);
+    auditar(c, 'pos.multa.imponer', `multas/${multaId}`, motivo);
+    return { multa, repetido: false };
+  },
+
+  pagarMulta(c, e) {
+    const requestId = exigirUuid(e.requestId, 'requestId');
+    const multaId = exigirUuid(e.multaId, 'multaId');
+    if (requestId === multaId) throw fallo('entrada-invalida', 'requestId y multaId deben ser distintos');
+    const multa = multasDe(c).get(multaId);
+    if (multa === undefined) throw falloMulta('multa-inexistente', 'La multa no existe');
+    if (c.rol === 'caj' && multa.vendedorUid !== c.uid) throw fallo('no-autorizado', 'Solo puede pagar sus propias multas');
+    const previo = c.e.movCaja.get(requestId);
+    if (previo !== undefined) {
+      if (previo.registradoPor !== c.uid || previo.categoriaId !== TIPO_PAGO_MULTA_DOBLE.id || previo.multaId !== multaId) throw fallo('request-en-uso');
+      return { multa, movimiento: previo, repetido: true };
+    }
+    if (multa.estado !== 'pendiente') throw fallo('multa-no-pendiente', 'La multa ya no está pendiente');
+    const turno = turnoAbierto(c);
+    if (turno === undefined) throw fallo('sin-turno');
+    mismoTurno(c, turno);
+    c.e.turnos.set(turno.turnoId, agregarMonedas(turno, { [multa.moneda]: { ingresos: multa.monto } }));
+    const movimiento: MovimientoCaja = {
+      tipo: 'ingreso', moneda: multa.moneda, monto: multa.monto, motivo: TIPO_PAGO_MULTA_DOBLE.nombre, categoriaId: TIPO_PAGO_MULTA_DOBLE.id, categoriaNombre: TIPO_PAGO_MULTA_DOBLE.nombre,
+      multaId, requestId, turnoId: turno.turnoId, registradoPor: c.uid, creadoEnMs: c.ahora,
+    };
+    const pagada: MultaVista = { ...multa, estado: 'pagada', pago: { movimientoId: requestId, turnoId: turno.turnoId, registradoPor: c.uid, enMs: c.ahora } };
+    c.e.movCaja.set(requestId, movimiento);
+    multasDe(c).set(multaId, pagada);
+    auditar(c, 'pos.multa.pagar', `multas/${multaId}`);
+    return { multa: pagada, movimiento, repetido: false };
+  },
+
+  anularMulta(c, e) {
+    exigirRolDoble(c, ['sup', 'adm'], 'anular multas');
+    const rolActor = rolVigenteDoble(c, 'anular multas');
+    const multaId = exigirUuid(e.multaId, 'multaId');
+    const motivo = exigirTexto(e.motivo, 'El motivo', 400);
+    const multa = multasDe(c).get(multaId);
+    if (multa === undefined) throw falloMulta('multa-inexistente', 'La multa no existe');
+    if (multa.vendedorUid === c.uid) throw falloMulta('multa-propia', 'Nadie puede anular una multa que le impusieron');
+    if (rolActor !== 'adm' && multa.impuestaPor !== c.uid) throw fallo('no-autorizado', 'Solo quien impuso la multa o un administrador puede anularla');
+    if (multa.estado === 'anulada' && multa.anulacion?.por === c.uid) return { multa, repetido: true };
+    if (multa.estado !== 'pendiente') throw fallo('multa-no-pendiente', 'La multa ya no está pendiente');
+    const anulada: MultaVista = { ...multa, estado: 'anulada', anulacion: { por: c.uid, rol: rolActor, motivo, enMs: c.ahora } };
+    multasDe(c).set(multaId, anulada);
+    auditar(c, 'pos.multa.anular', `multas/${multaId}`, motivo);
+    return { multa: anulada, repetido: false };
+  },
+
+  listarMultas: (c, e) => {
+    exigirRolDoble(c, ['sup', 'adm'], 'ver las multas');
+    return [...multasDe(c).values()].filter((m) => visibleDoble(m, c.rol) && (e.estado === undefined || m.estado === e.estado)).sort((a, b) => b.creadoEnMs - a.creadoEnMs);
+  },
+
+  misMultas: (c, e) =>
+    [...multasDe(c).values()].filter((m) => m.vendedorUid === c.uid && (e.estado === undefined || m.estado === e.estado)).sort((a, b) => b.creadoEnMs - a.creadoEnMs),
+
+  reporteMultas: (c, e) => {
+    exigirRolDoble(c, ['sup', 'adm'], 'ver el reporte de multas');
+    const { desdeMs, hastaMs } = rangoDoble(c, e);
+    const r = reporteMultasDoble([...multasDe(c).values()].filter((m) => visibleDoble(m, c.rol) && m.creadoEnMs >= desdeMs && m.creadoEnMs < hastaMs), c.e.comercial.monedasCaja);
+    return { filas: r.filas, totales: r.totales, truncado: false, periodo: periodoDe(e) };
+  },
+
   cobrarCredito(c, e) {
     const id = exigirUuid(e.requestId, 'requestId');
     const previo = c.e.cobros.get(id);
@@ -849,6 +964,7 @@ export const handlersPos: {
       case 'ventas': return { csv: csvReporteAgrupadoDoble(reporteAgrupadoDoble(entrada, e.agrupacion ?? 'moneda')), truncado: false };
       case 'anulaciones': return { csv: csvReporteAnulacionesDoble(reporteAnulacionesDoble(anulacionesPeriodo(c, p))), truncado: false };
       case 'descuentos': return { csv: csvReporteDescuentosDoble(reporteDescuentosDoble(entrada.ventasCreadas, entrada.declaradas)), truncado: false };
+      case 'multas': return { csv: csvReporteMultasDoble(reporteMultasDoble([...multasDe(c).values()].filter((m) => visibleDoble(m, c.rol) && m.creadoEnMs >= desdeMs && m.creadoEnMs < hastaMs), c.e.comercial.monedasCaja)), truncado: false };
       case 'cierres': return { csv: csvReporteCierresDoble(reporteCierresDoble(cierresPeriodo(c, desdeMs, hastaMs), c.e.comercial.monedasCaja)), truncado: false };
       default: return { csv: csvReporteCajaDoble(reporteCajaDoble(entrada)), truncado: false };
     }

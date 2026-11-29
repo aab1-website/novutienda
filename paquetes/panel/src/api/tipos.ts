@@ -215,6 +215,8 @@ export interface MovimientoCaja extends MovimientoCajaEntrada {
   readonly categoriaNombre?: string;
   /** Solo en un depósito en banco. */
   readonly banco?: string;
+  /** Solo en el pago de una multa: la multa que salda. */
+  readonly multaId?: string;
   /** Solo en la anulación de un depósito: el depósito que anula. */
   readonly anulaA?: string;
   /** Solo en un depósito anulado. */
@@ -1424,7 +1426,7 @@ export interface FilaCajaVista {
   readonly banco: string | null;
   readonly estado: 'vigente' | 'anulado';
   readonly anulacion: { readonly por: string; readonly motivo: string; readonly enMs: number; readonly efectoCaja: 'contramovimiento' | 'ninguno' } | null;
-  /** Depósito que anula (en su contramovimiento) o contramovimiento que lo anuló (en el depósito). */
+  /** Depósito que anula (en su contramovimiento), contramovimiento que lo anuló (en el depósito) o multa que salda (en su pago). */
   readonly referencia: string | null;
 }
 
@@ -1483,6 +1485,8 @@ export interface TipoCajaVista {
 export interface CatalogoTiposCajaVista {
   readonly egreso: readonly TipoCajaVista[];
   readonly ingreso: readonly TipoCajaVista[];
+  /** Tope de monto por multa, por moneda y en centavos, que no supera un supervisor. Sin entrada para una moneda, no hay tope. */
+  readonly topeMulta: Readonly<Record<string, number>>;
 }
 
 /** Un tipo al guardar el catálogo: sin `id` es nuevo (el servidor lo genera). */
@@ -1529,4 +1533,60 @@ export interface DepositoEntrada {
   readonly banco: string;
   readonly comprobante: string;
   readonly nota?: string;
+}
+
+// Multas a vendedores (D12b): forma de `pos.imponerMulta`, `pagarMulta`, `anularMulta`, `multas`, `misMultas` y `reporteMultas`
+// (paquetes/pos/src/multas.ts y reportes.ts).
+
+export type EstadoMultaVista = 'pendiente' | 'pagada' | 'anulada';
+
+export interface MultaVista {
+  readonly multaId: string;
+  readonly vendedorUid: string;
+  /** Rol de la persona multada al imponerse la multa: el supervisor solo ve las de vendedores. */
+  readonly vendedorRol: Rol;
+  readonly moneda: string;
+  readonly monto: number;
+  readonly motivo: string;
+  readonly impuestaPor: string;
+  readonly impuestaRol: Rol;
+  readonly creadoEnMs: number;
+  readonly estado: EstadoMultaVista;
+  readonly pago?: { readonly movimientoId: string; readonly turnoId: string; readonly registradoPor: string; readonly enMs: number };
+  readonly anulacion?: { readonly por: string; readonly rol: Rol; readonly motivo: string; readonly enMs: number };
+}
+
+export interface MultaEntrada {
+  readonly vendedorUid: string;
+  readonly moneda: string;
+  readonly monto: number;
+  readonly motivo: string;
+}
+
+export interface FilaMultaVista {
+  readonly multaId: string;
+  /** Instante en que se impuso. */
+  readonly fecha: number;
+  readonly vendedorUid: string;
+  readonly moneda: string;
+  readonly monto: number;
+  readonly motivo: string;
+  readonly estado: EstadoMultaVista;
+  readonly impuestaPor: string;
+  readonly pagadaEnMs: number | null;
+  readonly anuladaEnMs: number | null;
+}
+
+export interface TotalMultasVendedorVista {
+  readonly vendedorUid: string;
+  readonly moneda: string;
+  readonly impuestas: CantidadMontoVista;
+  readonly pagadas: CantidadMontoVista;
+  readonly pendientes: CantidadMontoVista;
+  readonly anuladas: CantidadMontoVista;
+}
+
+export interface ReporteMultasVista extends BaseReportePeriodoVista {
+  readonly filas: readonly FilaMultaVista[];
+  readonly totales: readonly TotalMultasVendedorVista[];
 }
