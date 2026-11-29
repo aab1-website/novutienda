@@ -24,7 +24,7 @@ describe('lógica del Tablero', () => {
     const p = { aprobaciones: 2, mermas: 0, conteos: null, recibosFallidos: 1, pedidosRechazados: 3 };
     const filas = filasPendientes(p, (s) => s !== 'recibos');
     expect(filas.map((f) => [f.clave, f.cantidad, f.destino])).toEqual([
-      ['aprobaciones', 2, '#/aprobaciones'], ['mermas', 0, '#/mermas'], ['pedidosRechazados', 3, '#/inventario/registro'],
+      ['aprobaciones', 2, '#/aprobaciones'], ['mermas', 0, '#/mermas'], ['pedidosRechazados', 3, '#/registro/acciones'],
     ]);
   });
   it('las alertas se dicen en palabras de usuaria, sin el detalle técnico', () => {

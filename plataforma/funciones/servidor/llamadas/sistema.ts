@@ -8,9 +8,9 @@
 import { logger } from 'firebase-functions';
 import { HttpsError } from 'firebase-functions/v2/https';
 import { z } from 'zod';
-import { leerCotizacionDe, SinCotizacionUtilizable, validarRangoPeriodo, zonaPrincipal } from '@novutienda/nucleo';
+import { leerCotizacionDe, registrarAuditoria, SinCotizacionUtilizable, validarRangoPeriodo, zonaPrincipal } from '@novutienda/nucleo';
 import { accion, moduloApagado, type TablaImplementaciones } from './marco.js';
-import { objeto } from './comunes.js';
+import { LIMITE, MS, UID, VACIO, objeto, validarRango } from './comunes.js';
 import { contarPendientes, hostsDelTenant, type FirestoreInicio } from '../../../coordinador/inicio.js';
 
 const ruta = (t: string, col: string): string => `tenants/${t}/${col}`;
@@ -47,6 +47,14 @@ export function vistaAlerta(id: string, x: Record<string, unknown>): AlertaInici
   const texto = (k: string, max: number): string => (typeof x[k] === 'string' ? (x[k] as string).slice(0, max) : '');
   return { id: id.slice(0, 120), tipo: texto('tipo', 40) || 'sistema', mercado: texto('mercado', 2), fecha: fechaIso(x['creadaEn']) };
 }
+
+/** Acción de auditoría del inicio de sesión al panel (D9): sin IP ni dispositivo, solo quién y cuándo. */
+export const ACCION_INICIO_SESION = 'panel.inicio-sesion';
+
+/** Tope de entradas por consulta del registro del sistema. */
+export const MAX_ENTRADAS_REGISTRO = 200;
+
+const datosDe = (d: { data(): unknown }): Record<string, unknown> => d.data() as Record<string, unknown>;
 
 export const accionesSistema: TablaImplementaciones = {
   /**
@@ -92,6 +100,63 @@ export const accionesSistema: TablaImplementaciones = {
         contarPendientes(db, c.tenantId, [...modulos], rango.valor, (m, datos) => logger.warn(m, datos)),
       ]);
       return { cotizaciones: k, sitio: { hosts: [...hosts] }, alertas: a, pendientes };
+    },
+  }),
+
+  /**
+   * Alertas del sistema (sup, adm), de la más reciente a la más antigua. Movida desde consola (29/11/2026) para que un
+   * comercio sin el módulo consola siga viéndolas. Ninguna pantalla la usaba; ahora devuelve la vista cerrada (tipo, mercado y
+   * fecha), sin el detalle técnico.
+   */
+  alertas: accion({
+    esquema: objeto({ limite: LIMITE.optional() }),
+    ejecutar: async (c, d) => ({
+      alertas: (await c.e.firestore.collection(ruta(c.tenantId, 'alertas')).orderBy('creadaEn', 'desc').limit(d.limite ?? 30).get()).docs.map((a) =>
+        vistaAlerta(a.id, a.data()),
+      ),
+    }),
+  }),
+
+  /**
+   * Auditoría del tenant (sup, adm), de la más reciente a la más antigua. Devuelve solo los campos de la vista (sin los
+   * resúmenes antes/después). Rango por `en`. Con `accion` o `uid` la consulta es EXACTA sobre los índices
+   * auditoria(accion asc, en desc) y auditoria(uid asc, en desc): ya no filtra en memoria una ventana de 1000. `truncado`
+   * avisa si hay más entradas que el límite. Movida desde consola (29/11/2026), mismo contrato.
+   */
+  auditoria: accion({
+    esquema: objeto({ desde: MS.optional(), hasta: MS.optional(), accion: z.string().min(1).max(60).optional(), uid: UID.optional(), limite: z.number().int().min(1).max(MAX_ENTRADAS_REGISTRO).optional() }),
+    ejecutar: async (c, d) => {
+      validarRango(d.desde, d.hasta);
+      if (d.accion !== undefined && d.uid !== undefined) throw new HttpsError('invalid-argument', 'Filtre por acción o por usuario, no por ambos a la vez.');
+      const limite = d.limite ?? 100;
+      let q = c.e.firestore.collection(ruta(c.tenantId, 'auditoria')) as FirebaseFirestore.Query;
+      if (d.accion !== undefined) q = q.where('accion', '==', d.accion);
+      if (d.uid !== undefined) q = q.where('uid', '==', d.uid);
+      if (d.desde !== undefined) q = q.where('en', '>=', new Date(d.desde));
+      if (d.hasta !== undefined) q = q.where('en', '<=', new Date(d.hasta));
+      const snap = await q.orderBy('en', 'desc').limit(limite + 1).get();
+      const entradas = snap.docs.slice(0, limite).map((e) => {
+        const x = datosDe(e);
+        return {
+          id: e.id, fecha: fechaIso(x['en']), uid: x['uid'], rol: x['rol'], accion: x['accion'], ruta: x['ruta'],
+          ...(typeof x['motivo'] === 'string' ? { motivo: x['motivo'] } : {}),
+        };
+      });
+      return { entradas, truncado: snap.docs.length > limite };
+    },
+  }),
+
+  /**
+   * Deja en la auditoría el inicio de sesión al panel (D9, todos los roles): quién, con qué rol y cuándo (hora del
+   * servidor). Sin IP, dispositivo ni correo. Lo llama el panel una vez, justo después de un ingreso con contraseña.
+   */
+  registrarInicioSesion: accion({
+    esquema: VACIO,
+    ejecutar: async (c) => {
+      await c.e.db.runTransaction(async (tx) => {
+        registrarAuditoria(tx, { tenantId: c.tenantId, uid: c.sesion.uid, rol: c.rol ?? 'propietario', accion: ACCION_INICIO_SESION, ruta: 'panel' });
+      });
+      return { ok: true };
     },
   }),
 };

@@ -4,14 +4,12 @@
 // cargado, enlace al sitio y alertas) y los bloques de cada módulo encendido, que monta el compositor (`ui/app.tsx`) y
 // reciben el mismo `{ periodo }`. Cada tarjeta lleva a su detalle. El panel no suma cifras: las calcula el servidor.
 import type { JSX } from 'preact';
-import { useState } from 'preact/hooks';
-import { resolverPeriodo, sumarDias, type Periodo, type TipoPeriodo } from '@novutienda/nucleo';
+import type { Periodo, TipoPeriodo } from '@novutienda/nucleo';
 import type { AlertaSistema, CotizacionInicio, PendientesInicio, ResumenInicio } from '../api/tipos.js';
-import { Alerta, Campo, Cargando, ConCarga, ErrorCarga, fechaHora } from '../ui/comun.js';
-import { useConfiguracionComercial, zonaDeComercial } from '../ui/comercial.js';
+import { Alerta, Cargando, ConCarga, fechaHora } from '../ui/comun.js';
 import { useApp } from '../ui/contexto.js';
 import { useCarga } from '../ui/hooks.js';
-import { fechaLocal } from '../util/rango.js';
+import { SelectorPeriodo, textoPeriodo, tipoDePeriodo, usePeriodo } from '../ui/periodo.js';
 
 /** Bloque de tarjetas que aporta un módulo encendido (lo arma el compositor). */
 export interface BloqueInicio {
@@ -21,16 +19,8 @@ export interface BloqueInicio {
   readonly Componente: (p: { periodo: Periodo }) => JSX.Element | null;
 }
 
-export const OPCIONES_PERIODO: readonly { id: TipoPeriodo; titulo: string }[] = [
-  { id: 'hoy', titulo: 'Hoy' },
-  { id: 'ayer', titulo: 'Ayer' },
-  { id: 'semana', titulo: 'Esta semana' },
-  { id: 'mes', titulo: 'Este mes' },
-  { id: 'entre', titulo: 'Entre fechas' },
-];
-
 /** Tipo de período de la ruta (`#/inicio/semana`); por omisión, hoy. */
-export const tipoDeRuta = (sub: string): TipoPeriodo => OPCIONES_PERIODO.find((o) => o.id === sub)?.id ?? 'hoy';
+export const tipoDeRuta = (sub: string): TipoPeriodo => tipoDePeriodo(sub);
 
 const NOMBRE_MERCADO: Readonly<Record<string, string>> = { BO: 'Bolivia', AR: 'Argentina' };
 const nombreMercado = (id: string): string => NOMBRE_MERCADO[id] ?? id;
@@ -53,31 +43,11 @@ export function filasPendientes(p: PendientesInicio, puedeVer: (s: string) => bo
     { clave: 'mermas', texto: 'Mermas por resolver', cantidad: p.mermas, destino: '#/mermas', pantalla: 'mermas' },
     { clave: 'conteos', texto: 'Conteos abiertos', cantidad: p.conteos, destino: '#/inventario/conteo', pantalla: 'inventario' },
     { clave: 'recibosFallidos', texto: 'Recibos que no llegaron por WhatsApp', cantidad: p.recibosFallidos, destino: '#/recibos', pantalla: 'recibos' },
-    { clave: 'pedidosRechazados', texto: 'Pedidos de WhatsApp rechazados por falta de stock (en el período)', cantidad: p.pedidosRechazados, destino: '#/inventario/registro', pantalla: 'inventario' },
+    { clave: 'pedidosRechazados', texto: 'Pedidos de WhatsApp rechazados por falta de stock (en el período)', cantidad: p.pedidosRechazados, destino: '#/registro/acciones', pantalla: 'registro' },
   ];
   return filas
     .filter((f): f is typeof f & { cantidad: number } => f.cantidad !== null && puedeVer(f.pantalla))
     .map(({ clave, texto, cantidad, destino }) => ({ clave, texto, cantidad, destino }));
-}
-
-function SelectorPeriodo({ actual, desde, hasta, onDesde, onHasta }: { actual: TipoPeriodo; desde: string; hasta: string; onDesde: (v: string) => void; onHasta: (v: string) => void }): JSX.Element {
-  return (
-    <div class="inicio-periodo">
-      <nav class="pestanas" aria-label="Período">
-        {OPCIONES_PERIODO.map((o) => (
-          <a key={o.id} href={`#/inicio/${o.id}`} aria-current={actual === o.id ? 'page' : undefined}>
-            {o.titulo}
-          </a>
-        ))}
-      </nav>
-      {actual === 'entre' && (
-        <div class="inicio-fechas">
-          <Campo etiqueta="Desde" tipo="date" valor={desde} onInput={onDesde} />
-          <Campo etiqueta="Hasta" tipo="date" valor={hasta} onInput={onHasta} />
-        </div>
-      )}
-    </div>
-  );
 }
 
 function TarjetaPendientes({ pendientes }: { pendientes: PendientesInicio }): JSX.Element {
@@ -194,9 +164,9 @@ function TarjetaAlertas({ alertas }: { alertas: readonly AlertaSistema[] }): JSX
           ))}
         </ul>
       )}
-      {alertas.length > 0 && puedeVer('tipoCambio') && (
+      {puedeVer('registro') && (
         <p>
-          <a href="#/tipoCambio">Revisar el tipo de cambio</a>
+          <a href="#/registro/alertas">Ver todas las alertas</a>
         </p>
       )}
     </section>
@@ -222,38 +192,26 @@ function ResumenCentral({ periodo }: { periodo: Periodo }): JSX.Element {
 
 export function PantallaInicio({ sub, bloques = [], ahora = Date.now }: { sub: string; bloques?: readonly BloqueInicio[]; /** Reloj (las pruebas fijan uno). */ ahora?: () => number }): JSX.Element {
   const { puedeVer } = useApp();
-  const comercial = useConfiguracionComercial();
-  const tipo = tipoDeRuta(sub);
-  const hoy = fechaLocal(ahora());
-  const [desde, setDesde] = useState(() => sumarDias(hoy, -6));
-  const [hasta, setHasta] = useState(hoy);
-
+  const control = usePeriodo(tipoDeRuta(sub), ahora);
+  const r = control.resultado;
   let cuerpo: JSX.Element;
-  if (comercial.estado === 'cargando') cuerpo = <Cargando />;
-  else if (comercial.estado === 'error') cuerpo = <ErrorCarga error={comercial.mensaje} />;
+  if (r.estado === 'cargando') cuerpo = <Cargando />;
+  else if (r.estado === 'error') cuerpo = <Alerta>{r.mensaje}</Alerta>;
   else {
-    const zona = zonaDeComercial(comercial.comercial);
-    const r = zona === undefined ? null : resolverPeriodo({ tipo, ahoraMs: ahora(), zona, desde, hasta });
-    if (r === null) cuerpo = <ErrorCarga error="No se conoce la zona horaria del negocio. Recargue la página." />;
-    else if (!r.ok) cuerpo = <Alerta>{r.error}</Alerta>;
-    else {
-      const p = r.valor;
-      const visibles = bloques.filter((b) => puedeVer(b.pantalla));
-      cuerpo = (
-        <>
-          <p class="texto-suave" data-prueba="periodo">
-            {p.fechaDesde === p.fechaHasta ? `Día ${fechaCorta(p.fechaDesde)}` : `Del ${fechaCorta(p.fechaDesde)} al ${fechaCorta(p.fechaHasta)}`}
-          </p>
-          {visibles.map((b) => <b.Componente key={b.id} periodo={p} />)}
-          <ResumenCentral periodo={p} />
-        </>
-      );
-    }
+    const p = r.periodo;
+    const visibles = bloques.filter((b) => puedeVer(b.pantalla));
+    cuerpo = (
+      <>
+        <p class="texto-suave" data-prueba="periodo">{textoPeriodo(p)}</p>
+        {visibles.map((b) => <b.Componente key={b.id} periodo={p} />)}
+        <ResumenCentral periodo={p} />
+      </>
+    );
   }
   return (
     <>
       <h1>Inicio</h1>
-      <SelectorPeriodo actual={tipo} desde={desde} hasta={hasta} onDesde={setDesde} onHasta={setHasta} />
+      <SelectorPeriodo control={control} base="inicio" />
       {cuerpo}
     </>
   );

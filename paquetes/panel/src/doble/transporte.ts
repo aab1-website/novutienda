@@ -238,11 +238,23 @@ const ACCIONES: Readonly<Record<string, WireHandler>> = {
   'consola.invitarUsuario': async (c, d) => legado(c, 'invitarUsuario', d),
   'consola.anularInvitacion': ok('anularInvitacion'),
   'consola.reenviarInvitacion': async (c, d) => legado(c, 'reenviarInvitacion', { ...d, correo: '' }),
-  'consola.auditoria': async (c, d) => ({
-    entradas: await legado(c, 'listarAuditoria', {
-      ...sin(d, 'desde', 'hasta'), ...(d['desde'] !== undefined ? { desde: msAFecha(d['desde']) } : {}), ...(d['hasta'] !== undefined ? { hasta: msAFecha(d['hasta']) } : {}),
-    }),
-  }),
+  // Como `llamadas/sistema.ts`: rango por instante (hasta inclusive), acción o usuario EXACTOS (no ambos), límite y `truncado`.
+  'consola.auditoria': (c, d) => {
+    if (d['accion'] !== undefined && d['uid'] !== undefined) throw fallo('entrada-invalida', 'Filtre por acción o por usuario, no por ambos a la vez.');
+    const limite = typeof d['limite'] === 'number' ? d['limite'] : 100;
+    const todas = [...c.e.auditoria]
+      .filter((a) => (d['desde'] === undefined ? true : Date.parse(a.fecha) >= Number(d['desde'])))
+      .filter((a) => (d['hasta'] === undefined ? true : Date.parse(a.fecha) <= Number(d['hasta'])))
+      .filter((a) => (d['accion'] === undefined ? true : a.accion === d['accion']))
+      .filter((a) => (d['uid'] === undefined ? true : a.uid === d['uid']))
+      .reverse();
+    return { entradas: todas.slice(0, limite), truncado: todas.length > limite };
+  },
+  'consola.alertas': () => ({ alertas: [] }),
+  'consola.registrarInicioSesion': (c) => {
+    auditar(c, 'panel.inicio-sesion', 'panel');
+    return { ok: true };
+  },
   'consola.buscarUsuarioPorCorreo': async (c, d) => legado(c, 'buscarUsuarioPorCorreo', d),
   'pos.exportarVentasCsv': async (c, d) =>
     legado(c, 'exportarVentasCsv', {
