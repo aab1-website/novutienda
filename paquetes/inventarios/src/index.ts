@@ -56,5 +56,12 @@ export {
 export type { ConteoAbierto, Conteos, FaltantesVisibles, MarcaOcultamiento, ProductoProyectado, ProductoVisible } from './visibilidad.js';
 
 // Reportes (Tablero, página de Reportes y CSV): funciones puras, una definición por cifra.
-export { esAnulacionPedido, esConfirmacionPedido, leerValorLista, pedidoDeOperacion, resumirPeriodoInventario } from './reportes.js';
-export type { AlertasInventario, EntradaResumenInventario, MontoPorMoneda, MovimientoReporte, OperacionPedidoReporte, ResumenInventario } from './reportes.js';
+export {
+  candidatosSinMovimiento, DIAS_POR_VENCER, esAnulacionPedido, esConfirmacionPedido, garantiasDeSeries, kardexProducto, leerValorLista, MAX_SIN_MOVIMIENTO, operacionesDeInventario, pedidoDeOperacion,
+  pedidosPorEstado, quiebresDeStock, referenciaTexto, resumirPeriodoInventario, rotacionProductos, sinMovimiento, SUBTIPOS_OPERACION, valorizarInventario,
+} from './reportes.js';
+export type {
+  AlertasInventario, CriterioRotacion, EntradaKardex, EntradaResumenInventario, EntradaRotacion, EntradaValorizacion, EstadoGarantia, EstadoPedido, FilaGarantia, FilaOperacion, FilaPedido, FilaRotacion, FilaSinMovimiento,
+  FilaValorizacion, GarantiasInventario, Kardex, KardexUbicacion, LineaKardex, MercadoValorizacion, MontoPorMoneda, MovimientoReporte, OperacionesInventario, OperacionPedidoDetalle, OperacionPedidoReporte,
+  PedidosPorEstado, ProductoConStock, ProductoRotable, ProductoValorizable, QuiebreStock, RechazoPedido, ResumenInventario, Rotacion, SinMovimiento, SubtipoOperacion, UnidadGarantia, Valorizacion,
+} from './reportes.js';
