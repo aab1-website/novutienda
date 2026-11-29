@@ -80,6 +80,9 @@ const COLECCIONES_CONCILIACION: Readonly<Record<keyof DatosConciliacion, { reado
   movimientosCaja: { col: 'movimientos_caja', campos: ['turnoId', 'moneda', 'tipo', 'monto'] },
 };
 
+/** Con acción y persona a la vez, cuántas entradas de esa acción se revisan para filtrar la persona. */
+const VENTANA_AMBOS_FILTROS = 1000;
+
 /** Tope de entradas por consulta del registro del sistema. */
 export const MAX_ENTRADAS_REGISTRO = 200;
 
@@ -148,30 +151,34 @@ export const accionesSistema: TablaImplementaciones = {
 
   /**
    * Auditoría del tenant (sup, adm), de la más reciente a la más antigua. Devuelve solo los campos de la vista (sin los
-   * resúmenes antes/después). Rango por `en`. Con `accion` o `uid` la consulta es EXACTA sobre los índices
-   * auditoria(accion asc, en desc) y auditoria(uid asc, en desc): ya no filtra en memoria una ventana de 1000. `truncado`
-   * avisa si hay más entradas que el límite. Movida desde consola (29/11/2026), mismo contrato.
+   * resúmenes antes/después). Rango por `en`. Con `accion` o con `uid` la consulta es EXACTA sobre los índices
+   * auditoria(accion asc, en desc) y auditoria(uid asc, en desc); con los dos, exacta por acción y la persona se filtra en
+   * una ventana de 1000. `truncado` avisa si hay más entradas. Movida desde consola (29/11/2026), mismo contrato.
    */
   auditoria: accion({
     esquema: objeto({ desde: MS.optional(), hasta: MS.optional(), accion: z.string().min(1).max(60).optional(), uid: UID.optional(), limite: z.number().int().min(1).max(MAX_ENTRADAS_REGISTRO).optional() }),
     ejecutar: async (c, d) => {
       validarRango(d.desde, d.hasta);
-      if (d.accion !== undefined && d.uid !== undefined) throw new HttpsError('invalid-argument', 'Filtre por acción o por usuario, no por ambos a la vez.');
       const limite = d.limite ?? 100;
+      // Con acción Y persona a la vez (contrato previo): consulta exacta por acción sobre su índice y la persona se
+      // filtra sobre esa ventana de 1000; `truncado` avisa si la ventana no alcanzó.
+      const ambos = d.accion !== undefined && d.uid !== undefined;
       let q = c.e.firestore.collection(ruta(c.tenantId, 'auditoria')) as FirebaseFirestore.Query;
       if (d.accion !== undefined) q = q.where('accion', '==', d.accion);
-      if (d.uid !== undefined) q = q.where('uid', '==', d.uid);
+      else if (d.uid !== undefined) q = q.where('uid', '==', d.uid);
       if (d.desde !== undefined) q = q.where('en', '>=', new Date(d.desde));
       if (d.hasta !== undefined) q = q.where('en', '<=', new Date(d.hasta));
-      const snap = await q.orderBy('en', 'desc').limit(limite + 1).get();
-      const entradas = snap.docs.slice(0, limite).map((e) => {
+      const ventana = ambos ? VENTANA_AMBOS_FILTROS : limite + 1;
+      const snap = await q.orderBy('en', 'desc').limit(ventana).get();
+      const filtrados = ambos ? snap.docs.filter((e) => datosDe(e)['uid'] === d.uid) : snap.docs;
+      const entradas = filtrados.slice(0, limite).map((e) => {
         const x = datosDe(e);
         return {
           id: e.id, fecha: fechaIso(x['en']), uid: x['uid'], rol: x['rol'], accion: x['accion'], ruta: x['ruta'],
           ...(typeof x['motivo'] === 'string' ? { motivo: x['motivo'] } : {}),
         };
       });
-      return { entradas, truncado: snap.docs.length > limite };
+      return { entradas, truncado: filtrados.length > limite || (ambos && snap.docs.length >= VENTANA_AMBOS_FILTROS) };
     },
   }),
 

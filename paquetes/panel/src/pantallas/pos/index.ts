@@ -10,3 +10,9 @@ export { resumirTurnoDoble } from './resumen-turno.js';
 // Resumen de un período del doble (la prueba de pruebas/pos lo compara con `resumirPeriodo` del módulo).
 export { resumirPeriodoDoble } from './resumen-periodo.js';
 export type { AnulacionPeriodoDoble, EntradaResumenPeriodoDoble } from './resumen-periodo.js';
+// Reportes de un período del doble (la prueba de pruebas/pos los compara con las funciones de `reportes.ts` del módulo).
+export {
+  csvReporteAgrupadoDoble, csvReporteAnulacionesDoble, csvReporteCajaDoble, csvReporteCierresDoble, csvReporteCreditosDoble, csvReporteDescuentosDoble, reporteAgrupadoDoble, reporteAnulacionesDoble, reporteCajaDoble,
+  reporteCierresDoble, reporteCreditosDoble, reporteDescuentosDoble, repartirEnCentavosDoble,
+} from './reportes-periodo.js';
+export type { AnulacionDetalleDoble, CatalogoReporteDoble, CreditoReporteDoble } from './reportes-periodo.js';
