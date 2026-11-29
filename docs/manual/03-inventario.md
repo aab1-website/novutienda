@@ -1,3 +1,4 @@
+<!-- pantalla: inventario -->
 # Inventario
 
 ## Para qué sirve

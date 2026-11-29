@@ -74,6 +74,7 @@ const ACCIONES: Readonly<Record<string, WireHandler>> = {
       ...(d['hasta'] !== undefined ? { hasta: msAFecha(d['hasta']) } : {}),
       ...(d['despuesDe'] !== undefined ? { despuesDe: d['despuesDe'] } : {}),
     }),
+  'pos.resumenPeriodo': igual('resumenPeriodo'),
   'pos.resumenTurno': async (c, d) => ({ resumen: await legado(c, 'resumenTurno', { ...(d['turnoId'] !== undefined ? { turnoId: d['turnoId'] } : {}), ...(d['cajeroUid'] !== undefined ? { cajeroUid: d['cajeroUid'] } : {}) }) }),
   'pos.misTurnos': (c, d) =>
     legado(c, 'misTurnos', {
