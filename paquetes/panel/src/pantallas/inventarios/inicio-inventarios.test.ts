@@ -3,14 +3,16 @@
 import { h } from 'preact';
 import { cleanup, render, screen } from '@testing-library/preact';
 import { afterEach, describe, expect, it } from 'vitest';
+import { periodoDeFechas } from '@novutienda/nucleo';
 import type { ResumenInventarioVista } from '../../api/tipos.js';
 import { AHORA, crearEntorno, uuid } from '../../ayuda-pruebas.js';
 import { filasMovimientos, InicioInventarios, ResumenInventario } from './inicio-inventarios.js';
 
 afterEach(cleanup);
 
-const DIA = 86_400_000;
-const periodo = { desde: new Date(AHORA - DIA).toISOString(), hasta: new Date(AHORA + DIA).toISOString(), zona: 'America/La_Paz' };
+// AHORA es el 04/11/2026: el período abarca del 03 al 05 en La Paz.
+const periodo = periodoDeFechas('entre', '2026-11-03', '2026-11-05', 'America/La_Paz');
+void AHORA;
 const vacio: ResumenInventarioVista = {
   movimientosPorTipo: {},
   pedidosWhatsapp: { confirmados: 0, anulados: 0, rechazados: 0, unidadesConfirmadas: 0, unidadesAnuladas: 0, unidadesNetas: 0, aPrecioLista: [], sinValor: 0, parciales: 0 },
@@ -32,20 +34,24 @@ describe('Inicio: bloque de Inventario', () => {
         },
       }),
     );
-    const monto = document.querySelector('[data-prueba="wa-monto-BOB"]');
-    expect(monto?.textContent).toContain('Bs 140,00');
-    expect(monto?.textContent).toContain('a precio de lista');
+    expect(document.querySelector('[data-prueba="wa-monto-BOB"]')?.textContent).toBe('Bs 140,00');
+    expect(screen.getByText('A precio de lista (BOB)')).toBeTruthy();
     expect(document.querySelector('[data-prueba="wa-unidades"]')?.textContent).toBe('4');
     expect(screen.getByText(/puede ser distinto de lo que se cobró/)).toBeTruthy();
     expect(screen.getByText(/1 pedido no tiene monto/)).toBeTruthy();
+    // Los rechazados por falta de stock van en «Pendientes» (Central), no aquí.
+    expect(screen.queryByText(/Rechazados/)).toBeNull();
   });
 
-  it('las alertas enlazan a su detalle y el aviso de cifras incompletas aparece si el servidor recortó', () => {
-    render(h(ResumenInventario, { r: { ...vacio, truncado: true, alertas: { bajoMinimo: 2, agotados: 1, mermasPorResolver: 1, conteosAbiertos: 0, criticos: [{ productoId: 'p', nombre: 'Cable', stock: 1, minimo: 5 }] } } }));
-    expect(screen.getByRole('link', { name: '2 productos bajo el mínimo' }).getAttribute('href')).toBe('#/inventario/productos?mostrar=bajo');
-    expect(screen.getByRole('link', { name: '1 merma por aprobar' }).getAttribute('href')).toBe('#/mermas');
-    expect(screen.getByText('Cable: quedan 1 (mínimo 5)')).toBeTruthy();
-    expect(screen.getByText(/cifras de este período están incompletas/)).toBeTruthy();
+  it('las alertas enlazan a su detalle, sin mermas ni conteos (van en «Pendientes»), y avisan si el servidor recortó', () => {
+    render(h(ResumenInventario, { r: { ...vacio, truncado: true, alertas: { bajoMinimo: 2, agotados: 1, mermasPorResolver: 1, conteosAbiertos: 1, criticos: [{ productoId: 'p', nombre: 'Cable', stock: 1, minimo: 5 }] } } }));
+    expect(screen.getByRole('link', { name: /^Productos bajo el mínimo\s*2$/ }).getAttribute('href')).toBe('#/inventario/productos?mostrar=bajo');
+    expect(screen.getByRole('link', { name: /^Productos agotados\s*1$/ }).getAttribute('href')).toBe('#/inventario/productos');
+    expect(screen.queryByText(/merma/i)).toBeNull();
+    expect(screen.queryByText(/conteo abierto/)).toBeNull();
+    expect(screen.getByText('quedan 1 (mínimo 5)')).toBeTruthy();
+    expect(screen.getByText(/están incompletas/)).toBeTruthy();
+    expect(document.querySelector('.inicio-rejilla section.tarjeta.inicio-tarjeta h2')?.textContent).toBe('Alertas de stock');
   });
 
   it('con un conteo abierto (alertas `null`) no muestra existencias', () => {
@@ -68,12 +74,14 @@ describe('Inicio: bloque de Inventario', () => {
     if (p === undefined) throw new Error('el doble no tiene productos');
     await e.api.llamar('ingresar', { operacionId: uuid(), ubicacionId: 'tienda', lineas: [p.conSerie ? { productoId: p.id, cantidad: 1, series: ['SN-INICIO-1'] } : { productoId: p.id, cantidad: 3 }] });
     render(e.envolver(h(InicioInventarios, { periodo })));
-    expect(await screen.findByText(/Ingresos de mercadería: \d+ movimientos?, \d+ unidad/)).toBeTruthy();
-    expect(document.querySelector('[data-prueba="ingresos-valor"]')?.textContent).toMatch(/a costo vigente/);
+    expect(await screen.findByRole('heading', { name: 'Ingresos de mercadería' })).toBeTruthy();
+    expect(document.querySelector('[data-prueba="mov-ingreso"]')?.textContent).toMatch(/unidad/);
+    expect(document.querySelector('[data-prueba="ingresos-valor"]')?.textContent).toMatch(/^\S+ \d/);
     cleanup();
     e.como('sup');
     render(e.envolver(h(InicioInventarios, { periodo })));
-    expect(await screen.findByText(/Ingresos de mercadería: \d+ movimientos?/)).toBeTruthy();
+    expect(await screen.findByRole('heading', { name: 'Ingresos de mercadería' })).toBeTruthy();
+    expect(document.querySelector('[data-prueba="ingresos-cantidad"]')).not.toBeNull();
     expect(document.querySelector('[data-prueba="ingresos-valor"]')).toBeNull();
   });
 

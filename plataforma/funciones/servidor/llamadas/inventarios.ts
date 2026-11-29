@@ -11,7 +11,7 @@ import {
   esConfirmacionPedido, esAnulacionPedido, pedidoDeOperacion, resumirPeriodoInventario, type AlertasInventario, type MovimientoReporte, type OperacionPedidoReporte,
   type Autor, type CambiosProducto, type Conteos, type EntradaProducto, type LineaAjuste, type LineaIngreso, type LineaTraspaso, type ProductoExportable,
 } from '@novutienda/inventarios';
-import { leerCotizacionDe, mercadosDe, monedaCostoDe, SinCotizacionUtilizable, validarRangoPeriodo, type ConfiguracionComercial, type LimiteTasa } from '@novutienda/nucleo';
+import { leerCotizacionDe, mercadosDe, monedaCostoDe, SinCotizacionUtilizable, validarRangoPeriodo, zonaPrincipal, type ConfiguracionComercial, type LimiteTasa } from '@novutienda/nucleo';
 import { crearLimiteTasa } from '../../../conectores/firebase/index.js';
 import { accion, actorPos, type Contexto, type TablaImplementaciones } from './marco.js';
 import { ID, ID_PRODUCTO, LIMITE, MS, TEXTO, UBICACION, VACIO, objeto, validarRango } from './comunes.js';
@@ -243,9 +243,12 @@ const movimientoReporte = (m: Record<string, unknown>): MovimientoReporte => {
 };
 
 /** Período `{desde, hasta, zona}` del contrato entre sesiones, validado por el núcleo (semiabierto, hasta 366 días). */
-function periodoValido(d: unknown): { desdeMs: number; hastaMs: number } {
+function periodoValido(d: unknown, comercial: ConfiguracionComercial): { desdeMs: number; hastaMs: number } {
   const r = validarRangoPeriodo(d);
   if (!r.ok) throw new HttpsError('invalid-argument', r.error);
+  // La zona no se cree a ciegas: debe ser la del mercado principal del tenant (D7), la misma con que el panel resolvió el período.
+  const zona = zonaPrincipal(comercial);
+  if (zona !== undefined && zona !== r.valor.zona) throw new HttpsError('invalid-argument', 'periodo: la zona horaria no es la del negocio');
   return r.valor;
 }
 
@@ -761,8 +764,8 @@ export const accionesInventarios: TablaImplementaciones = {
   resumenPeriodo: accion({
     esquema: objeto({ desde: z.string().max(40), hasta: z.string().max(40), zona: z.string().max(64) }),
     ejecutar: async (c, d) => {
-      const p = periodoValido(d);
       const comercial = await c.e.comercialDelTenant(c.tenantId);
+      const p = periodoValido(d, comercial);
       const rechazosQ = c.e.firestore.collection(ruta(c.tenantId, 'auditoria'))
         .where('accion', '==', 'inventarios.pedido-rechazado').where('en', '>=', new Date(p.desdeMs)).where('en', '<', new Date(p.hastaMs))
         .orderBy('en', 'desc').limit(TOPE_RESUMEN_PERIODO + 1);

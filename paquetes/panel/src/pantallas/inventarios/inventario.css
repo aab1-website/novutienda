@@ -19,13 +19,3 @@
 .ayuda-inventario h3 { margin: 0 0 4px; }
 .ayuda-inventario p { margin: 0; }
 
-/* Bloque de Inventario en Inicio (tarjetas del Tablero). */
-.inicio-bloque { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 16px; }
-.inicio-bloque > .alerta { grid-column: 1 / -1; }
-.inicio-tarjeta { margin: 0; }
-.inicio-tarjeta h3 { margin: 0; font-size: 17px; }
-.inicio-datos { display: grid; grid-template-columns: 1fr auto; gap: 4px 12px; margin: 0 0 8px; }
-.inicio-datos > div { display: contents; }
-.inicio-datos dt { color: var(--texto-suave); }
-.inicio-datos dd { margin: 0; font-weight: 600; text-align: right; }
-.inicio-lista, .inicio-montos { margin: 0 0 8px; padding-left: 18px; }
