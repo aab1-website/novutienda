@@ -10,7 +10,7 @@ import type {
   ConMarca, ListaConMarca, PagoEntrada, PlantillaRecibo, ProductoPanel, Recibo, Reserva, ResultadoAnulacion, ResultadoCierre, ResultadoEnvio,
   FuenteImportacion, ResultadoImportacion, ResultadoOperacion, ResultadoEstadoSubida, ResultadoPublicacion, ResultadoVenta, Rol, Seccion, Simulacion, SolicitudAprobacion,
   ResumenCarritoSupervision, CursorTurno, CursorVenta, FilaTurnoVista, ResumenTurnoVista, Tablero, TipoMedio, TurnoPos, UbicacionId, UnidadSerie, UsuarioVista, MercadoTipoCambio, IdMercado, VistaRedondeo, ReglaRedondeoVista, VentaPos, EstadoMerma,
-  TipoMovimiento, VistaComercial,
+  TipoMovimiento, VistaComercial, RangoPeriodoVista, ResumenInicio,
 } from './tipos.js';
 
 type Vacio = Record<string, never>;
@@ -224,6 +224,8 @@ export interface Contrato {
   cotizacionManual: { entrada: { mercado: IdMercado; valor: number; confirmarSalto?: boolean }; salida: { ok: true } };
   /** Vuelve al tipo de cambio del banco central (exige `confirmar`). */
   quitarCotizacionManual: { entrada: { mercado: IdMercado; confirmar: true }; salida: { ok: true } };
+  /** Tablero de inicio (Central): tipo de cambio cargado, enlace al sitio, alertas y pendientes internos del período. */
+  resumenInicio: { entrada: { periodo: RangoPeriodoVista }; salida: ResumenInicio };
 }
 
 export type NombreCallable = keyof Contrato;
