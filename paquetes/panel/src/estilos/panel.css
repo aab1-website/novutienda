@@ -172,4 +172,7 @@ legend { padding: 0 6px; font-weight: 700; }
 .boton-ayuda span[aria-hidden] { display: inline-grid; place-items: center; width: 20px; height: 20px; margin-right: 6px; border-radius: 50%; border: 1px solid currentColor; font-weight: 700; }
 .ayuda-texto p, .ayuda-texto ol { margin: 0 0 12px; line-height: 1.5; }
 .ayuda-texto h3 { margin: 16px 0 8px; font-size: 15px; }
+.ayuda-botones { margin: 0 0 12px; display: grid; gap: 8px; }
+.ayuda-botones dt { font-weight: 700; }
+.ayuda-botones dd { margin: 2px 0 0; line-height: 1.5; }
 .ayuda-ejemplo { padding: 12px; border-radius: 10px; background: var(--superficie-2); border: 1px solid var(--borde-control); line-height: 1.5; }

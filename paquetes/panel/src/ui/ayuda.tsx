@@ -24,7 +24,7 @@ export interface PropsAyuda {
 
 /**
  * Botón «?» de ayuda de la pantalla (D12: manual y ayuda en cada pantalla, en lugar de un asistente de IA). Abre un panel
- * lateral con el texto de la pantalla: para qué sirve, los pasos y un ejemplo. Lo monta el marco del panel encima de cada
+ * lateral con el texto de la pantalla: para qué sirve, los pasos, qué hace cada botón, qué hacer si algo falla y un ejemplo. Lo monta el marco del panel encima de cada
  * pantalla; una pantalla no necesita hacer nada para tenerlo, solo que exista su texto en `ayuda/textos.ts`.
  */
 export function BotonAyuda({ pantalla, sub = '', textos = TEXTOS_AYUDA }: PropsAyuda): JSX.Element | null {
@@ -53,6 +53,32 @@ export function BotonAyuda({ pantalla, sub = '', textos = TEXTOS_AYUDA }: PropsA
               <>
                 <h3>Cómo se hace</h3>
                 <ol>{t.pasos.map((p, i) => <li key={i}>{p}</li>)}</ol>
+              </>
+            )}
+            {t.botones !== undefined && t.botones.length > 0 && (
+              <>
+                <h3>Qué hace cada botón</h3>
+                <dl class="ayuda-botones">
+                  {t.botones.map((b) => (
+                    <div key={b.nombre}>
+                      <dt>{b.nombre}</dt>
+                      <dd>{b.que}</dd>
+                    </div>
+                  ))}
+                </dl>
+              </>
+            )}
+            {t.siFalla !== undefined && t.siFalla.length > 0 && (
+              <>
+                <h3>Si algo no sale bien</h3>
+                <dl class="ayuda-botones">
+                  {t.siFalla.map((f) => (
+                    <div key={f.problema}>
+                      <dt>{f.problema}</dt>
+                      <dd>{f.solucion}</dd>
+                    </div>
+                  ))}
+                </dl>
               </>
             )}
             {t.ejemplo !== undefined && (

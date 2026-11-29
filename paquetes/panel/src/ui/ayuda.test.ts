@@ -10,7 +10,10 @@ afterEach(() => cleanup());
 
 const TEXTOS: Record<string, TextoAyuda> = {
   venta: { titulo: 'Venta', parrafos: ['Aquí se cobra.'], ejemplo: 'Un cliente paga 50 Bs en efectivo.' },
-  'venta/cierre': { titulo: 'Cierre de turno', parrafos: ['Cuente el dinero.'], pasos: ['Cuente los billetes.', 'Anote el total.'] },
+  'venta/cierre': {
+    titulo: 'Cierre de turno', parrafos: ['Cuente el dinero.'], pasos: ['Cuente los billetes.', 'Anote el total.'],
+    botones: [{ nombre: 'Cerrar turno', que: 'Cierra la caja.' }], siFalla: [{ problema: 'La diferencia no es cero', solucion: 'Vuelva a contar.' }],
+  },
 };
 
 describe('textoAyudaDe', () => {
@@ -41,6 +44,8 @@ describe('BotonAyuda', () => {
     expect(dialogo.textContent).toContain('Cuente el dinero.');
     expect(screen.getAllByRole('listitem').map((li) => li.textContent)).toEqual(['Cuente los billetes.', 'Anote el total.']);
     expect(dialogo.textContent).toContain('Cierra con 320 Bs.');
+    expect(dialogo.textContent).toContain('Cerrar turnoCierra la caja.');
+    expect(dialogo.textContent).toContain('La diferencia no es ceroVuelva a contar.');
     await u.keyboard('{Escape}');
     expect(screen.queryByRole('dialog')).toBeNull();
     await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Ayuda: Cierre de turno' })));
