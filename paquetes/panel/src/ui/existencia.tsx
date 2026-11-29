@@ -1,6 +1,7 @@
 import type { JSX } from 'preact';
 import type { ConteoAbierto } from '../api/tipos.js';
 import { Alerta } from './comun.js';
+import { fechaHoraLocal } from '../util/rango.js';
 
 /** Texto que ocupa el lugar de una existencia, total, «bajo el mínimo» o «disponible» que el servidor ocultó (llega `null`). */
 export const TEXTO_OCULTO = 'Oculto';
@@ -26,13 +27,11 @@ export function ExistenciaOculta(): JSX.Element {
   );
 }
 
-/** Fecha y hora de un instante ISO en La Paz (UTC-4, sin horario de verano): `dd/mm/aaaa hh:mm`. */
+/** Fecha y hora de un instante ISO en la zona del negocio: `dd/mm/aaaa hh:mm`. Conserva el nombre por compatibilidad. */
 export function fechaHoraLaPaz(iso: string): string {
   const ms = Date.parse(iso);
   if (Number.isNaN(ms)) return iso;
-  const d = new Date(ms - 4 * 3600_000);
-  const dos = (n: number): string => String(n).padStart(2, '0');
-  return `${dos(d.getUTCDate())}/${dos(d.getUTCMonth() + 1)}/${d.getUTCFullYear()} ${dos(d.getUTCHours())}:${dos(d.getUTCMinutes())}`;
+  return fechaHoraLocal(ms);
 }
 
 /** `true` si el conteo lleva abierto más de 24 horas (sin fecha no se puede saber: no cuenta). */

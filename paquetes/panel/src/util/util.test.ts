@@ -232,6 +232,14 @@ describe('rango de exportación', () => {
     expect(validarRango('2026-11-05', '2026-11-04')).toMatch(/posterior/);
     expect(validarRango('', '2026-11-04')).toMatch(/fechas/);
   });
+  it('fecha y hora, y bordes del día, en la zona dada', async () => {
+    const { fechaHoraLocal, msDeDia } = await import('./rango.js');
+    const ms = Date.UTC(2026, 11, 1, 3, 30);
+    expect(fechaHoraLocal(ms, 'America/La_Paz')).toBe('30/11/2026 23:30');
+    expect(fechaHoraLocal(ms, 'America/Argentina/Buenos_Aires')).toBe('01/12/2026 00:30');
+    expect(new Date(msDeDia('2026-11-30', false, 'America/La_Paz')).toISOString()).toBe('2026-11-30T04:00:00.000Z');
+    expect(new Date(msDeDia('2026-11-30', true, 'America/La_Paz')).toISOString()).toBe('2026-12-01T03:59:59.999Z');
+  });
   it('la fecha sale de la zona del negocio de la sesión, no de un UTC-4 fijo', async () => {
     const { fechaLocal, fechaLaPaz, fijarZonaSesion, rangoUltimoMes, zonaSesion } = await import('./rango.js');
     const previa = zonaSesion();

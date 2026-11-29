@@ -4,6 +4,7 @@ import { useIdUnico } from './ids.js';
 import { Dialogo } from './dialogo.js';
 import { contadorAnunciable, textoContador } from './formulario.js';
 import type { Carga } from './hooks.js';
+import { fechaHoraLocal } from '../util/rango.js';
 
 export function Alerta({ tipo = 'error', children }: { tipo?: 'error' | 'ok' | 'info'; children: ComponentChildren }): JSX.Element {
   return (
@@ -363,10 +364,9 @@ export function Dato({ etiqueta, children }: { etiqueta: string; children: Compo
   );
 }
 
-/** Fecha ISO o milisegundos a «04/11/2026 14:30» (hora de La Paz). */
+/** Fecha ISO o milisegundos a «04/11/2026 14:30» (hora de la zona del negocio). */
 export function fechaHora(v: string | number): string {
-  const d = new Date(typeof v === 'number' ? v : Date.parse(v));
-  if (Number.isNaN(d.getTime())) return '';
-  const s = new Date(d.getTime() - 4 * 3600_000).toISOString();
-  return `${s.slice(8, 10)}/${s.slice(5, 7)}/${s.slice(0, 4)} ${s.slice(11, 16)}`;
+  const ms = typeof v === 'number' ? v : Date.parse(v);
+  if (Number.isNaN(ms)) return '';
+  return fechaHoraLocal(ms);
 }

@@ -12,3 +12,10 @@ if (typeof window !== 'undefined') {
     setTimeout(devolucion, 0);
   };
 }
+
+// Las pruebas del panel usan el negocio de ejemplo (mercado principal Bolivia): su zona fija «hoy» y las horas que se
+// muestran, igual que en una sesión real, sin depender de la zona de la máquina que corre las pruebas (el CI usa UTC).
+{
+  const { fijarZonaSesion } = await import('./util/rango.js');
+  fijarZonaSesion('America/La_Paz');
+}
