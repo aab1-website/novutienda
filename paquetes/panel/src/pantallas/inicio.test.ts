@@ -12,7 +12,7 @@ afterEach(() => {
   window.location.hash = '';
 });
 const ver = (e: Entorno, sub = '', bloques?: readonly BloqueInicio[]): void => void render(e.envolver(h(PantallaInicio, { sub, ahora: () => AHORA, ...(bloques === undefined ? {} : { bloques }) })));
-const tarjeta = async (titulo: RegExp): Promise<HTMLElement> => (await screen.findByRole('heading', { name: titulo })).closest('section, a') as HTMLElement;
+const tarjeta = async (titulo: RegExp): Promise<HTMLElement> => (await screen.findByRole('heading', { name: titulo })).closest('section') as HTMLElement;
 
 describe('lógica del Tablero', () => {
   it('el período sale de la ruta; lo desconocido es hoy', () => {
@@ -40,8 +40,7 @@ describe('pantalla Inicio', () => {
     expect(screen.getByRole('heading', { level: 1, name: 'Inicio' })).toBeTruthy();
     expect(screen.getByRole('link', { name: 'Hoy' }).getAttribute('aria-current')).toBe('page');
     const tc = await tarjeta(/Tipo de cambio cargado/);
-    expect(tc.tagName).toBe('A');
-    expect(tc.getAttribute('href')).toBe('#/tipoCambio');
+    expect(within(tc).getByRole('link', { name: 'Ir a Tipo de cambio' }).getAttribute('href')).toBe('#/tipoCambio');
     expect(within(tc).getByText('Bolivia')).toBeTruthy();
     expect(within(tc).getByText('6,96')).toBeTruthy();
     const sitio = await tarjeta(/Sitio web/);

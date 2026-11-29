@@ -57,11 +57,17 @@ export interface Pendientes {
 
 const ruta = (t: string, col: string): string => `tenants/${t}/${col}`;
 
-async function contar(q: ConsultaConteo): Promise<number | null> {
+/** Registro estructurado de avisos, sin datos personales (el servidor entrega `logger.warn`). */
+export type AvisarConteo = (mensaje: string, datos: Readonly<Record<string, unknown>>) => void;
+
+async function contar(coleccion: string, q: ConsultaConteo, avisar: AvisarConteo): Promise<number | null> {
   try {
     return (await q.count().get()).data().count;
-  } catch {
-    // Un índice que falta o una lectura caída no tumba el Tablero: esa cifra no se muestra.
+  } catch (err) {
+    // Un índice que falta o una lectura caída no tumba el Tablero: esa cifra no se muestra, pero queda en el registro
+    // (sin datos del tenant ni del documento) para que alguien se entere.
+    const codigo = (err as { code?: unknown } | null)?.code;
+    avisar('conteo de pendientes fallido', { alerta: 'inicio', coleccion, codigo: typeof codigo === 'string' || typeof codigo === 'number' ? codigo : 'desconocido' });
     return null;
   }
 }
@@ -75,17 +81,18 @@ export async function contarPendientes(
   tenantId: string,
   modulos: readonly string[],
   periodo: { readonly desdeMs: number; readonly hastaMs: number },
+  avisar: AvisarConteo = () => undefined,
 ): Promise<Pendientes> {
   const encendido = (m: string): boolean => modulos.includes(m);
   const col = (c: string): ConsultaConteo => db.collection(ruta(tenantId, c));
   const [aprobaciones, mermas, conteos, recibosFallidos, pedidosRechazados] = await Promise.all([
-    encendido('pos') ? contar(col('aprobaciones_descuento').where('estado', '==', 'pendiente')) : null,
-    encendido('inventarios') ? contar(col('mermas').where('estado', '==', 'solicitada')) : null,
-    encendido('inventarios') ? contar(col('conteos').where('estado', '==', 'abierto')) : null,
-    encendido('recibos') ? contar(col('recibos').where('envioWhatsapp.estado', '==', 'fallido')) : null,
+    encendido('pos') ? contar('aprobaciones_descuento', col('aprobaciones_descuento').where('estado', '==', 'pendiente'), avisar) : null,
+    encendido('inventarios') ? contar('mermas', col('mermas').where('estado', '==', 'solicitada'), avisar) : null,
+    encendido('inventarios') ? contar('conteos', col('conteos').where('estado', '==', 'abierto'), avisar) : null,
+    encendido('recibos') ? contar('recibos', col('recibos').where('envioWhatsapp.estado', '==', 'fallido'), avisar) : null,
     // Usa el índice existente auditoria(accion asc, en desc), el mismo del filtro por acción del registro.
     encendido('inventarios')
-      ? contar(col('auditoria').where('accion', '==', 'inventarios.pedido-rechazado').where('en', '>=', new Date(periodo.desdeMs)).where('en', '<', new Date(periodo.hastaMs)).orderBy('en', 'desc'))
+      ? contar('auditoria', col('auditoria').where('accion', '==', 'inventarios.pedido-rechazado').where('en', '>=', new Date(periodo.desdeMs)).where('en', '<', new Date(periodo.hastaMs)).orderBy('en', 'desc'), avisar)
       : null,
   ]);
   return { aprobaciones, mermas, conteos, recibosFallidos, pedidosRechazados };

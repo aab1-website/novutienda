@@ -86,7 +86,15 @@ function TarjetaPendientes({ pendientes }: { pendientes: PendientesInicio }): JS
   const total = filas.reduce((s, f) => s + f.cantidad, 0);
   return (
     <section class="tarjeta inicio-tarjeta" aria-labelledby="inicio-pendientes">
-      <h2 id="inicio-pendientes">Pendientes {total > 0 && <span class="insignia-alerta">{total}</span>}</h2>
+      <h2 id="inicio-pendientes">
+        Pendientes{' '}
+        {total > 0 && (
+          <span class="insignia-alerta">
+            {total}
+            <span class="solo-lectores"> por revisar</span>
+          </span>
+        )}
+      </h2>
       {filas.length === 0 ? (
         <p class="texto-suave">No hay nada pendiente de revisar.</p>
       ) : (
@@ -132,12 +140,15 @@ function TarjetaTipoCambio({ cotizaciones }: { cotizaciones: readonly Cotizacion
     </>
   );
   // El supervisor ve el valor, pero la pantalla Tipo de cambio es solo del administrador: sin enlace para él.
-  return puedeVer('tipoCambio') ? (
-    <a class="tarjeta inicio-tarjeta tarjeta-enlace" href="#/tipoCambio" aria-labelledby="inicio-tc">
+  return (
+    <section class="tarjeta inicio-tarjeta" aria-labelledby="inicio-tc">
       {contenido}
-    </a>
-  ) : (
-    <section class="tarjeta inicio-tarjeta" aria-labelledby="inicio-tc">{contenido}</section>
+      {puedeVer('tipoCambio') && (
+        <p>
+          <a href="#/tipoCambio">Ir a Tipo de cambio</a>
+        </p>
+      )}
+    </section>
   );
 }
 

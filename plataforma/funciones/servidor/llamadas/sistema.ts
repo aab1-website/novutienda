@@ -5,6 +5,7 @@
 // `resumenInicio` junta en una lectura lo que el Tablero muestra fuera de las tarjetas de módulo: el tipo de cambio cargado
 // de cada mercado, el enlace al sitio, las últimas alertas del sistema y los pendientes internos (D2). Las cifras de ventas
 // y de inventario las aportan las tarjetas de cada módulo con sus propios callables.
+import { logger } from 'firebase-functions';
 import { HttpsError } from 'firebase-functions/v2/https';
 import { z } from 'zod';
 import { leerCotizacionDe, SinCotizacionUtilizable, validarRangoPeriodo, zonaPrincipal } from '@novutienda/nucleo';
@@ -61,6 +62,8 @@ export const accionesSistema: TablaImplementaciones = {
       if (rango.valor.zona !== zonaPrincipal(comercial)) throw new HttpsError('invalid-argument', 'La zona horaria no es la del negocio. Recargue la página.');
       const modulos = await c.e.modulosDelTenant(c.tenantId);
       if (modulos === undefined) throw moduloApagado('Este negocio no está habilitado.');
+      // El puerto pide solo lo que usa (colección, where, orderBy, limit, count, get); el tipo del Admin SDK lo cumple, pero sus
+      // sobrecargas genéricas no calzan con una interfaz mínima, por eso la conversión.
       const db = c.e.firestore as unknown as FirestoreInicio;
 
       const cotizaciones = async (): Promise<CotizacionInicio[]> => {
@@ -86,7 +89,7 @@ export const accionesSistema: TablaImplementaciones = {
         cotizaciones(),
         hostsDelTenant(db, c.tenantId),
         alertas(),
-        contarPendientes(db, c.tenantId, [...modulos], rango.valor),
+        contarPendientes(db, c.tenantId, [...modulos], rango.valor, (m, datos) => logger.warn(m, datos)),
       ]);
       return { cotizaciones: k, sitio: { hosts: [...hosts] }, alertas: a, pendientes };
     },

@@ -80,9 +80,11 @@ describe('contarPendientes (D2)', () => {
       .toEqual({ aprobaciones: 1, mermas: null, conteos: null, recibosFallidos: null, pedidosRechazados: null });
     expect(db.conteos).toEqual(['aprobaciones_descuento']);
   });
-  it('una lectura que falla deja solo esa cifra en null', async () => {
-    const p = await contarPendientes(firestoreFalso(datos, 'mermas'), T, ['pos', 'inventarios', 'recibos'], { desdeMs: DESDE, hastaMs: HASTA });
+  it('una lectura que falla deja solo esa cifra en null y deja un aviso sin datos', async () => {
+    const avisos: unknown[] = [];
+    const p = await contarPendientes(firestoreFalso(datos, 'mermas'), T, ['pos', 'inventarios', 'recibos'], { desdeMs: DESDE, hastaMs: HASTA }, (m, d) => avisos.push([m, d]));
     expect(p.mermas).toBeNull();
+    expect(avisos).toEqual([['conteo de pendientes fallido', { alerta: 'inicio', coleccion: 'mermas', codigo: 'desconocido' }]]);
     expect(p.conteos).toBe(1);
   });
 });
