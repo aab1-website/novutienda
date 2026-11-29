@@ -3,7 +3,7 @@ import { useState } from 'preact/hooks';
 import type { Periodo } from '@novutienda/nucleo';
 import type {
   CriterioRotacionVista, EntradaReporteInventario, FilaRotacionVista, ReporteGarantiasVista, ReporteInventarioVista, ReporteKardexVista, ReporteOperacionesVista, ReportePedidosVista,
-  ReporteQuiebresVista, ReporteRotacionVista, ReporteSinMovimientoVista, ReporteValorizacionVista, SubtipoOperacionVista,
+  ReporteQuiebresVista, ReporteRotacionVista, ReporteSinMovimientoVista, ReporteValorizacionVista, SubtipoOperacionVista, UbicacionId,
 } from '../../api/tipos.js';
 import { Alerta, Cargando, ErrorCarga, Selector } from '../../ui/comun.js';
 import { useApp } from '../../ui/contexto.js';
@@ -24,6 +24,7 @@ import type { ReporteDef } from '../reportes.js';
 // rotula como «Oculto», nunca como cero. Las filas de la descarga son las de `reportes-inventario-logica.ts`.
 
 const AVISO_TRUNCADO = 'Hay más movimientos de los que se pueden mostrar: las cifras son parciales; acorte el período.';
+const AVISO_TRUNCADO_FOTO = 'Hay más datos de los que se pueden mostrar de una vez: las cifras son parciales.';
 const SIN_DATOS = 'No hay nada que mostrar en este período.';
 const DIAS: readonly { valor: string; texto: string }[] = [{ valor: '30', texto: '30 días' }, { valor: '60', texto: '60 días' }, { valor: '90', texto: '90 días' }];
 const TODOS = '';
@@ -37,6 +38,8 @@ const con = (centavos: number | null | undefined, moneda: string | null | undefi
 const cantidad = (n: number | null): string => (n === null ? TEXTO_OCULTO : num(n));
 const fecha = (ms: number | null): string => (ms === null ? '—' : fechaHoraLocal(ms));
 
+const esCifra = (x: string | number | undefined): boolean => typeof x === 'number' || x === '' || x === TEXTO_OCULTO || /^Sin \w+$/.test(x ?? '') || /\d,\d{2}( \(parcial\))?$/.test(x ?? '');
+
 /** Todas las tablas de este módulo salen de aquí: columnas generales armadas desde las filas ya listas para la descarga. */
 function TablaDeReporte({ titulo, tabla, vacio = SIN_DATOS }: { titulo: string; tabla: TablaReporte; vacio?: string }): JSX.Element {
   const filas = tabla.filas.map((celdas, i) => ({ i, celdas }));
@@ -45,8 +48,9 @@ function TablaDeReporte({ titulo, tabla, vacio = SIN_DATOS }: { titulo: string; 
     titulo: t,
     valor: (f) => f.celdas[c] ?? '',
     encabezadoFila: c === 0,
-    numerica: filas.length > 0 && filas.every((f) => typeof f.celdas[c] === 'number'),
-    ordenable: true,
+    // Solo se ordenan las columnas de números puros: las fechas y los montos ya vienen como texto («20/11/2026», «Bs 70,00») y no ordenarían bien.
+    numerica: filas.length > 0 && filas.every((f) => esCifra(f.celdas[c])),
+    ordenable: filas.length > 1 && filas.every((f) => typeof f.celdas[c] === 'number'),
   }));
   return <Tabla titulo={titulo} filas={filas} clave={(f) => String(f.i)} columnas={columnas} porPagina={50} vacio={{ titulo: vacio }} />;
 }
@@ -71,6 +75,8 @@ interface PropsMarco<V extends ReporteInventarioVista> {
   readonly entrada: Omit<EntradaReporteInventario, 'periodo'>;
   /** Sin filtros elegidos todavía (p. ej. kardex sin producto) no se pide nada. */
   readonly listo?: boolean;
+  /** `false` en los reportes que no dependen del período (valorización, garantías): no se vuelven a pedir al cambiarlo. */
+  readonly usaPeriodo?: boolean;
   readonly nota?: string | undefined;
   readonly controles?: ComponentChildren;
   /** La tabla de la descarga (por omisión, la de la lógica); se puede ajustar (p. ej. las vistas de rotación). */
@@ -83,12 +89,14 @@ function Marco<V extends ReporteInventarioVista>(p: PropsMarco<V>): JSX.Element 
   const { api } = useApp();
   const { periodo } = p;
   const listo = p.listo ?? true;
+  const usaPeriodo = p.usaPeriodo ?? true;
   const clave = JSON.stringify(p.entrada);
   const carga = useCarga(
     () => (listo ? (api.llamar('reporteInventario', { ...p.entrada, periodo: { desde: periodo.desde, hasta: periodo.hasta, zona: periodo.zona } }) as Promise<V>) : Promise.resolve(null)),
-    [listo, clave, periodo.desde, periodo.hasta, periodo.zona],
+    [listo, clave, ...(usaPeriodo ? [periodo.desde, periodo.hasta, periodo.zona] : [])],
   );
-  const v = carga.datos ?? null;
+  // Mientras carga, `useCarga` conserva los datos de antes: no se muestran (ni se descargan) con el período o el filtro nuevo.
+  const v = carga.cargando ? null : (carga.datos ?? null);
   return (
     <div class="reporte">
       {p.nota !== undefined && <p class="texto-suave">{p.nota}</p>}
@@ -96,7 +104,7 @@ function Marco<V extends ReporteInventarioVista>(p: PropsMarco<V>): JSX.Element 
       {carga.error ? <ErrorCarga error={carga.error} reintentar={carga.recargar} /> : listo && (carga.cargando || v === null) ? <Cargando /> : null}
       {v !== null && listo && !carga.error && (
         <>
-          {v.truncado && <Alerta tipo="info">{AVISO_TRUNCADO}</Alerta>}
+          {v.truncado && <Alerta tipo="info">{usaPeriodo ? AVISO_TRUNCADO : AVISO_TRUNCADO_FOTO}</Alerta>}
           <AvisoConteoAbierto conteos={v.conteosAbiertos} nombreAlmacen={nombreAlmacen} />
           {p.children(v)}
           <BotonesExportar nombre={p.archivo} periodo={periodo} {...(p.tabla ?? ((x: V) => tablaReporteInventario(x)))(v)} />
@@ -111,18 +119,18 @@ function Marco<V extends ReporteInventarioVista>(p: PropsMarco<V>): JSX.Element 
 function ReporteKardex({ periodo }: { periodo: Periodo }): JSX.Element {
   const { lista } = useProductos();
   const [productoId, setProductoId] = useState('');
-  const [ubicacionId, setUbicacionId] = useState(TODOS);
+  const [ubicacionId, setUbicacionId] = useState<UbicacionId | typeof TODOS>(TODOS);
   const productos = lista.filter((x) => x.stockTotal !== undefined).sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'));
   const controles = (
     <>
       <Selector etiqueta="Producto" valor={productoId} onCambio={setProductoId} opciones={[{ valor: '', texto: 'Elija un producto' }, ...productos.map((x) => ({ valor: x.id, texto: x.nombre }))]} />
-      <Selector etiqueta="Almacén" valor={ubicacionId} onCambio={setUbicacionId} opciones={[{ valor: TODOS, texto: 'Todos los almacenes' }, ...OPCIONES_ALMACEN]} />
+      <Selector etiqueta="Almacén" valor={ubicacionId} onCambio={(x) => setUbicacionId(x as UbicacionId | typeof TODOS)} opciones={[{ valor: TODOS, texto: 'Todos los almacenes' }, ...OPCIONES_ALMACEN]} />
     </>
   );
   return (
     <Marco<ReporteKardexVista>
       periodo={periodo} archivo="kardex" listo={productoId !== ''} controles={controles}
-      entrada={{ tipo: 'kardex', productoId, ...(ubicacionId !== TODOS ? { ubicacionId: ubicacionId as never } : {}) }}
+      entrada={{ tipo: 'kardex', productoId, ...(ubicacionId !== TODOS ? { ubicacionId } : {}) }}
       nota="Cada entrada y salida de un producto, almacén por almacén, con lo que quedaba después de cada una."
     >
       {(v) => {
@@ -135,7 +143,7 @@ function ReporteKardex({ periodo }: { periodo: Periodo }): JSX.Element {
                 <Cifras items={[{ titulo: 'Había al empezar', valor: cantidad(u.saldoInicial) }, { titulo: 'Entraron', valor: num(u.entradas) }, { titulo: 'Salieron', valor: num(u.salidas) }, { titulo: 'Había al terminar', valor: cantidad(u.saldoFinal) }]} />
                 {u.coincide === false && <Alerta tipo="info">El saldo guardado no coincide con el calculado en este almacén. Avise al administrador.</Alerta>}
                 <Tabla
-                  titulo={`Movimientos de ${nombreAlmacen(u.ubicacionId)}`} filas={u.lineas} clave={(l) => `${l.operacionId}-${l.fechaMs}-${l.delta}`} porPagina={50} vacio={{ titulo: 'Sin movimientos en el período' }}
+                  titulo={`Movimientos de ${nombreAlmacen(u.ubicacionId)}`} filas={u.lineas.map((l, i) => ({ ...l, i }))} clave={(l) => String(l.i)} porPagina={50} vacio={{ titulo: 'Sin movimientos en el período' }}
                   columnas={[
                     { id: 'fecha', titulo: 'Fecha', valor: (l) => l.fechaMs, celda: (l) => fecha(l.fechaMs), ordenable: true },
                     { id: 'op', titulo: 'Operación', valor: (l) => nombreTipo(l.tipo), encabezadoFila: true },
@@ -158,7 +166,7 @@ function ReporteKardex({ periodo }: { periodo: Periodo }): JSX.Element {
 
 function ReporteValorizacion({ periodo }: { periodo: Periodo }): JSX.Element {
   return (
-    <Marco<ReporteValorizacionVista> periodo={periodo} archivo="valorizacion" entrada={{ tipo: 'valorizacion' }} nota="Cuánto vale hoy lo que hay en el inventario. No depende del período: es una foto de este momento.">
+    <Marco<ReporteValorizacionVista> periodo={periodo} archivo="valorizacion" usaPeriodo={false} entrada={{ tipo: 'valorizacion' }} nota="Cuánto vale hoy lo que hay en el inventario. No depende del período: es una foto de este momento.">
       {(v) => (
         <>
           <Cifras items={[
@@ -189,7 +197,7 @@ export function filasDeRotacion(v: ReporteRotacionVista, vista: VistaRotacion, c
   if (vista === 'mayor-venta') return filas.filter((f) => f.unidades > 0).sort((a, b) => valorDe(b, criterio) - valorDe(a, criterio) || porNombre(a, b));
   const conStock = filas.filter((f) => f.stock === null || f.stock > 0);
   if (vista === 'baja-rotacion') return conStock.sort((a, b) => valorDe(a, criterio) - valorDe(b, criterio) || porNombre(a, b));
-  return conStock.filter((f) => f.coberturaDias !== null).sort((a, b) => (a.coberturaDias ?? 0) - (b.coberturaDias ?? 0) || porNombre(a, b));
+  return conStock.filter((f) => f.coberturaDias !== null || f.stock === null).sort((a, b) => (a.coberturaDias ?? Infinity) - (b.coberturaDias ?? Infinity) || porNombre(a, b));
 }
 
 const TEXTO_VISTA: Readonly<Record<VistaRotacion, { archivo: string; nota: string; vacio: string }>> = {
@@ -263,12 +271,12 @@ const TEXTO_OPERACION: Readonly<Record<SubtipoOperacionVista, { archivo: string;
 };
 
 function ReporteOperaciones({ periodo, subtipo }: { periodo: Periodo; subtipo: SubtipoOperacionVista }): JSX.Element {
-  const [ubicacionId, setUbicacionId] = useState(TODOS);
+  const [ubicacionId, setUbicacionId] = useState<UbicacionId | typeof TODOS>(TODOS);
   const t = TEXTO_OPERACION[subtipo];
   return (
     <Marco<ReporteOperacionesVista>
-      periodo={periodo} archivo={t.archivo} nota={t.nota} entrada={{ tipo: 'operaciones', subtipo, ...(ubicacionId !== TODOS ? { ubicacionId: ubicacionId as never } : {}) }}
-      controles={<Selector etiqueta="Almacén" valor={ubicacionId} onCambio={setUbicacionId} opciones={[{ valor: TODOS, texto: 'Todos los almacenes' }, ...OPCIONES_ALMACEN]} />}
+      periodo={periodo} archivo={t.archivo} nota={t.nota} entrada={{ tipo: 'operaciones', subtipo, ...(ubicacionId !== TODOS ? { ubicacionId } : {}) }}
+      controles={<Selector etiqueta="Almacén" valor={ubicacionId} onCambio={(x) => setUbicacionId(x as UbicacionId | typeof TODOS)} opciones={[{ valor: TODOS, texto: 'Todos los almacenes' }, ...OPCIONES_ALMACEN]} />}
     >
       {(v) => (
         <>
@@ -283,7 +291,7 @@ function ReporteOperaciones({ periodo, subtipo }: { periodo: Periodo; subtipo: S
               titulo="Cada conteo cerrado" filas={v.porOperacion} clave={(o) => o.operacionId} porPagina={25}
               columnas={[
                 { id: 'fecha', titulo: 'Fecha', valor: (o) => o.fechaMs, celda: (o) => fecha(o.fechaMs), ordenable: true },
-                { id: 'op', titulo: 'Conteo', valor: (o) => o.operacionId, encabezadoFila: true },
+                { id: 'op', titulo: 'Conteo', valor: (o) => `Conteo del ${fecha(o.fechaMs)}`, encabezadoFila: true },
                 { id: 'dif', titulo: 'Productos con diferencia', valor: (o) => o.diferencias, numerica: true },
                 { id: 'entraron', titulo: 'Sobraban', valor: (o) => o.entraron, numerica: true },
                 { id: 'salieron', titulo: 'Faltaban', valor: (o) => o.salieron, numerica: true },
@@ -326,7 +334,7 @@ function ReportePedidos({ periodo }: { periodo: Periodo }): JSX.Element {
 
 function ReporteGarantias({ periodo }: { periodo: Periodo }): JSX.Element {
   return (
-    <Marco<ReporteGarantiasVista> periodo={periodo} archivo="series-y-garantias" entrada={{ tipo: 'garantias' }} nota="Los productos con número de serie y sus garantías. No depende del período: muestra cómo están hoy.">
+    <Marco<ReporteGarantiasVista> periodo={periodo} archivo="series-y-garantias" usaPeriodo={false} entrada={{ tipo: 'garantias' }} nota="Los productos con número de serie y sus garantías. No depende del período: muestra cómo están hoy.">
       {(v) => (
         <>
           <Cifras items={[{ titulo: 'En existencia', valor: cantidad(v.conteo.disponible) }, { titulo: 'Vendidas', valor: num(v.conteo.vendida) }, { titulo: 'Dadas de baja por merma', valor: num(v.conteo.merma) }]} />

@@ -25,8 +25,6 @@ const def = (id: string) => {
   return r.Componente;
 };
 const ver = (e: Entorno, id: string): void => void render(e.envolver(h(def(id) as never, { periodo: periodo() }) as never));
-const sinDatos = (nombre: string) => ({ name: nombre });
-void sinDatos;
 
 describe('lista REPORTES_INVENTARIO', () => {
   it('trae los 14 reportes, con grupo Inventario, descripción en palabras de usuaria y pantalla del módulo', () => {
@@ -111,8 +109,8 @@ describe('las tres vistas de rotación', () => {
   it('baja rotación: solo con existencia, de menos a más', () => {
     expect(filasDeRotacion(rot, 'baja-rotacion', 'unidades').map((f) => f.nombre)).toEqual(['C', 'E', 'A', 'B']);
   });
-  it('cobertura: solo con existencia y con salidas, las que antes se acaban primero', () => {
-    expect(filasDeRotacion(rot, 'cobertura', 'unidades').map((f) => f.nombre)).toEqual(['B', 'A']);
+  it('cobertura: con existencia y salidas (y las de existencia oculta al final), las que antes se acaban primero', () => {
+    expect(filasDeRotacion(rot, 'cobertura', 'unidades').map((f) => f.nombre)).toEqual(['B', 'A', 'E']);
   });
 });
 
@@ -170,7 +168,7 @@ describe('avisos del servidor', () => {
     };
     vi.spyOn(e.api, 'llamar').mockImplementation((async () => vista) as never);
     ver(e, 'inv-pedidos');
-    expect(await screen.findByText('Rechazado por falta de stock')).toBeTruthy();
+    expect(await screen.findByText('Rechazado por falta de existencia')).toBeTruthy();
     expect(screen.getByText('Bs 140,00')).toBeTruthy();
     expect(screen.getAllByText(/a precio de lista/i).length).toBeGreaterThan(0);
     expect(screen.getByText(/1 pedido no tiene monto/)).toBeTruthy();
@@ -225,5 +223,107 @@ describe('exportar arma las filas de la lógica', () => {
     const t = await screen.findByRole('table', { name: /Traspasos entre almacenes/ });
     const cols = within(t).getAllByRole('columnheader').map((c) => c.textContent?.replace(/[▲▼↑↓\s]+$/, '').trim());
     for (const enc of ['Fecha', 'Producto', 'Almacén', 'Cantidad']) expect(cols.some((c) => c?.startsWith(enc))).toBe(true);
+  });
+});
+
+describe('mientras carga no se muestran datos viejos', () => {
+  const pedidos = (e: Entorno): { entrada: { periodo: { desde: string } } }[] => e.api.llamadas.filter((l) => l.nombre === 'reporteInventario') as never;
+  const otroPeriodo = (): Periodo => {
+    const r = resolverPeriodo({ tipo: 'hoy', ahoraMs: AHORA, zona: 'America/La_Paz' });
+    if (!r.ok) throw new Error(r.error);
+    return r.valor;
+  };
+
+  it('al cambiar el período se vuelve a pedir con el rango nuevo y mientras tanto no hay descarga', async () => {
+    const e = crearEntorno('adm');
+    const original = e.api.llamar.bind(e.api);
+    let soltar: (() => void) | undefined;
+    const Comp = def('inv-ajustes') as never;
+    const { rerender } = render(e.envolver(h(Comp, { periodo: periodo() }) as never));
+    await screen.findByRole('button', { name: 'Descargar CSV' });
+    vi.spyOn(e.api, 'llamar').mockImplementation(((n: string, d: never) => (n === 'reporteInventario' ? new Promise((r) => { soltar = () => r(original(n as never, d)); }) : original(n as never, d))) as never);
+    const otro = otroPeriodo();
+    rerender(e.envolver(h(Comp, { periodo: otro }) as never));
+    await waitFor(() => expect(soltar).toBeDefined());
+    expect(screen.queryByRole('button', { name: 'Descargar CSV' })).toBeNull();
+    soltar?.();
+    await screen.findByRole('button', { name: 'Descargar CSV' });
+    expect(pedidos(e).at(-1)?.entrada.periodo.desde).toBe(otro.desde);
+  });
+
+  it('valorización y garantías no se vuelven a pedir al cambiar el período', async () => {
+    const e = crearEntorno('adm');
+    const Comp = def('inv-garantias') as never;
+    const { rerender } = render(e.envolver(h(Comp, { periodo: periodo() }) as never));
+    await screen.findByRole('button', { name: 'Descargar CSV' });
+    rerender(e.envolver(h(Comp, { periodo: otroPeriodo() }) as never));
+    await new Promise((x) => setTimeout(x, 30));
+    expect(pedidos(e)).toHaveLength(1);
+  });
+});
+
+describe('lo oculto por un conteo abierto', () => {
+  const conConteo = async (): Promise<Entorno> => {
+    const e = crearEntorno('adm');
+    await e.api.llamar('abrirConteo', { operacionId: uuid(), conteoId: 'conteo-reportes', ubicacionId: 'tienda' });
+    e.como('sup');
+    return e;
+  };
+
+  it('garantías: «En existencia» sale Oculto, no 0', async () => {
+    const e = await conConteo();
+    ver(e, 'inv-garantias');
+    const dt = await screen.findByText('En existencia');
+    expect(dt.nextElementSibling?.textContent).toBe('Oculto');
+  });
+
+  it('valorización: la existencia de cada producto sale Oculto y no 0', async () => {
+    const e = await conConteo();
+    ver(e, 'inv-valorizacion');
+    const tabla = await screen.findByRole('table', { name: /Valor del inventario/ });
+    const celdas = [...tabla.querySelectorAll('tbody tr')].map((tr) => tr.querySelectorAll('td, th')[2]?.textContent);
+    expect(celdas.length).toBeGreaterThan(0);
+    expect(celdas.every((c) => c === 'Oculto')).toBe(true);
+  });
+
+  it('kardex: con saldos null se ven «Oculto» y ningún saldo inventado', async () => {
+    const e = await conConteo();
+    const vista: ReporteInventarioVista = {
+      tipo: 'kardex', productoId: 'a', monedaCosto: 'USD', truncado: false, existenciasOcultas: true, conteosAbiertos: [{ ubicacionId: 'tienda', conteoId: 'c', abiertoEn: null }],
+      ubicaciones: [{ ubicacionId: 'tienda', saldoInicial: null, entradas: 2, salidas: 1, saldoFinal: null, coincide: null, lineas: [{ fechaMs: AHORA, tipo: 'venta', operacionId: 'o', delta: -1, saldo: null }] }],
+    };
+    const original = e.api.llamar.bind(e.api);
+    vi.spyOn(e.api, 'llamar').mockImplementation(((n: string, d: never) => (n === 'reporteInventario' ? Promise.resolve(vista) : original(n as never, d))) as never);
+    ver(e, 'inv-kardex');
+    const selector = (await screen.findByLabelText('Producto')) as HTMLSelectElement;
+    await waitFor(() => expect(selector.options.length).toBeGreaterThan(1));
+    await userEvent.setup().selectOptions(selector, selector.options[1]?.value ?? '');
+    const seccion = await screen.findByRole('region', { name: 'Tienda' });
+    expect(seccion.textContent).toContain('Había al empezar');
+    expect(within(seccion).getAllByText('Oculto').length).toBeGreaterThanOrEqual(3);
+  });
+
+  it('cobertura: el producto con existencia oculta aparece como Oculto', async () => {
+    const e = await conConteo();
+    const vista: ReporteInventarioVista = { tipo: 'rotacion', dias: 30, criterio: 'unidades', monedaLista: 'BOB', truncado: false, filas: [fila('Cable', 4, 100, null, null)] };
+    vi.spyOn(e.api, 'llamar').mockImplementation((async () => vista) as never);
+    ver(e, 'inv-cobertura');
+    const tabla = await screen.findByRole('table', { name: /Cobertura/ });
+    expect(within(tabla).getByText('Cable')).toBeTruthy();
+    expect(within(tabla).getByText('Oculto')).toBeTruthy();
+  });
+
+  it('el supervisor no ve costos ni en pantalla ni en el CSV', async () => {
+    const e = crearEntorno('sup');
+    let blob: Blob | undefined;
+    vi.spyOn(URL, 'createObjectURL').mockImplementation((b) => { blob = b as Blob; return 'blob:x'; });
+    vi.spyOn(URL, 'revokeObjectURL').mockReturnValue(undefined);
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => undefined);
+    ver(e, 'inv-valorizacion');
+    const boton = await screen.findByRole('button', { name: 'Descargar CSV' });
+    await userEvent.setup().click(boton);
+    await waitFor(() => expect(blob).toBeDefined());
+    const csv = (await blob?.text()) ?? '';
+    for (const t of [document.body.textContent ?? '', csv]) expect(t).not.toMatch(/Costo unitario|Valor a costo|costo vigente/);
   });
 });
