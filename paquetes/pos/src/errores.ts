@@ -26,6 +26,8 @@ export type CodigoErrorPos =
   | 'egreso-excede-efectivo'
   | 'venta-inexistente'
   | 'venta-ya-anulada'
+  | 'movimiento-inexistente'
+  | 'movimiento-ya-anulado'
   | 'anulacion-sin-solicitud'
   | 'credito-inexistente'
   | 'credito-saldo-insuficiente'

@@ -240,6 +240,54 @@ describe.skipIf(!hayEmulador)('acciones faltantes del panel (emulador)', () => {
     });
   });
 
+  describe('pos: tipos de caja y depósitos', () => {
+    const TD = 'falt-depositos';
+    let admD: Usuario;
+    let cajD: Usuario;
+    let supD: Usuario;
+    beforeAll(async () => {
+      await sembrarTenant(h, TD);
+      admD = await crearUsuario(h, { rol: 'adm', tenant: TD });
+      cajD = await crearUsuario(h, { rol: 'caj', tenant: TD });
+      supD = await crearUsuario(h, { rol: 'sup', tenant: TD });
+    });
+
+    it('el vendedor lee los tipos pero no los guarda', async () => {
+      const leer = await accion('pos', 'leerTiposCaja', {}, cajD.token, TD);
+      expect(leer.status, JSON.stringify(leer.error)).toBe(200);
+      expect((cuerpo(leer)['egreso'] as Obj[]).map((t) => t['id'])).toEqual(['otro-egreso', 'deposito-banco']);
+      const guardar = await accion('pos', 'guardarTiposCaja', { egreso: [], ingreso: [] }, cajD.token, TD);
+      expect(guardar.status).toBe(403);
+      expect((await accion('pos', 'guardarTiposCaja', { egreso: [], ingreso: [] }, supD.token, TD)).status).toBe(403);
+    });
+
+    it('el vendedor no anula depósitos', async () => {
+      const r = await accion('pos', 'anularDeposito', { requestId: '00000000-0000-4000-8000-0000000000d1', depositoId: '00000000-0000-4000-8000-0000000000d2', motivo: 'x' }, cajD.token, TD);
+      expect(r.status).toBe(403);
+    });
+
+    it('registrarMovimientoCaja sin categoriaId es 400', async () => {
+      const r = await accion('pos', 'registrarMovimientoCaja', { requestId: '00000000-0000-4000-8000-0000000000d3', movimiento: { tipo: 'egreso', moneda: 'BOB', monto: 100, motivo: 'm' } }, cajD.token, TD);
+      expect(r.status).toBe(400);
+    });
+
+    it('con un turno abierto: el que registró el depósito no lo anula; otro supervisor sí', async () => {
+      const turnoId = '00000000-0000-4000-8000-0000000000d4';
+      const ab = await accion('pos', 'abrirTurno', { turnoId, apertura: { BOB: 10_000 } }, supD.token, TD);
+      expect(ab.status, JSON.stringify(ab.error)).toBe(200);
+      const depId = '00000000-0000-4000-8000-0000000000d5';
+      const dep = await accion('pos', 'registrarDeposito', { requestId: depId, deposito: { moneda: 'BOB', monto: 3000, banco: 'Banco Unión', comprobante: 'B-1' } }, supD.token, TD);
+      expect(dep.status, JSON.stringify(dep.error)).toBe(200);
+      const propio = await accion('pos', 'anularDeposito', { requestId: '00000000-0000-4000-8000-0000000000d6', depositoId: depId, motivo: 'error' }, supD.token, TD);
+      expect(propio.status).toBe(403);
+      const otro = await accion('pos', 'anularDeposito', { requestId: '00000000-0000-4000-8000-0000000000d6', depositoId: depId, motivo: 'error' }, admD.token, TD);
+      expect(otro.status, JSON.stringify(otro.error)).toBe(200);
+      expect((cuerpo(otro)['contramovimiento'] as Obj)['categoriaId']).toBe('anulacion-deposito');
+      const otra = await accion('pos', 'anularDeposito', { requestId: '00000000-0000-4000-8000-0000000000d7', depositoId: depId, motivo: 'otra vez' }, admD.token, TD);
+      expect(otra.status).toBe(412);
+    });
+  });
+
   describe('recibos.exportarRespaldo con un documento corrupto', () => {
     it('un comprobante sin total entero no sale en el archivo: error, no una fila con basura', async () => {
       const TC = 'falt-resp-corrupto';
