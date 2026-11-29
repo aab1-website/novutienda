@@ -129,6 +129,20 @@ describe.skipIf(!hayEmulador)('acciones faltantes del panel (emulador)', () => {
     });
   });
 
+  describe('pos.resumenPeriodo', () => {
+    const periodo = { desde: '2026-11-01T00:00:00-04:00', hasta: '2026-11-02T00:00:00-04:00', zona: 'America/La_Paz' };
+    it('valida el rango y la zona, y niega al vendedor', async () => {
+      expect((await accion('pos', 'resumenPeriodo', periodo, caj.token, A)).status).toBe(403);
+      expect((await accion('pos', 'resumenPeriodo', { ...periodo, hasta: '2027-11-05T00:00:00-04:00' }, sup.token, A)).status).toBe(400);
+      expect((await accion('pos', 'resumenPeriodo', { ...periodo, desde: '2026-11-01T00:00:00' }, sup.token, A)).status).toBe(400);
+      expect((await accion('pos', 'resumenPeriodo', { ...periodo, hasta: periodo.desde }, sup.token, A)).status).toBe(400);
+      expect((await accion('pos', 'resumenPeriodo', { ...periodo, zona: 'No/Existe' }, sup.token, A)).status).toBe(400);
+      const ok = cuerpo(await accion('pos', 'resumenPeriodo', periodo, sup.token, A));
+      expect(ok['periodo']).toEqual(periodo);
+      expect((ok['resumen'] as Obj)['truncado']).toBe(false);
+    });
+  });
+
   describe('pos.creditos', () => {
     it('el vendedor solo ve los créditos de sus ventas; sup/adm ven todos', async () => {
       // El crédito guarda al vendedor: no se consulta a través de las ventas (sin tope de ventas recientes).

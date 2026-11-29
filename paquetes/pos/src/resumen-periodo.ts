@@ -1,0 +1,203 @@
+// Resumen de ventas y caja de un período, por moneda y SIN convertir monedas. Es la fuente única de las cifras del
+// Tablero, los Reportes y los CSV: funciones puras; el borde lee los documentos y las llama.
+import { acumularTotales, TOTALES_VACIOS, type OperacionesTurno } from './arqueo.js';
+import type { CobroCredito } from './creditos.js';
+import { ErrorPos } from './errores.js';
+import { enteroDe, ordenarMonedas, textoDe } from './lectura.js';
+import { leerAnulacion, type AnulacionReporte } from './reporte.js';
+import { MEDIOS_PAGO, MONEDA_ISO, ORDEN_MONEDAS_POR_OMISION, type MedioPago, type VentaPos } from './tipos.js';
+import type { MovimientoCaja } from './caja.js';
+
+/** Documentos que el resumen de un período lee como máximo por colección; si hay más, `truncado`. */
+export const MAX_DOCS_PERIODO = 5000;
+
+type Datos = Readonly<Record<string, unknown>>;
+const corrupto = (que: string): ErrorPos => new ErrorPos('dato-corrupto', `Documento inválido: ${que}`);
+const esObjeto = (x: unknown): x is Datos => typeof x === 'object' && x !== null && !Array.isArray(x);
+
+/** Anulación del período: lo del reporte más su instante (`anulaciones/{ventaId}.creadoEnMs`). */
+export interface AnulacionPeriodo extends AnulacionReporte {
+  readonly creadoEnMs: number;
+}
+
+export function leerAnulacionPeriodo(d: Datos | undefined): AnulacionPeriodo {
+  const base = leerAnulacion(d);
+  return { ...base, creadoEnMs: enteroDe(d as Datos, 'creadoEnMs') };
+}
+
+/** Cobro de crédito (`cobros_credito/{id}`): valida lo que usa el resumen. */
+export function leerCobroCredito(d: Datos | undefined): CobroCredito {
+  if (!esObjeto(d)) throw corrupto('cobro de crédito');
+  const medio = d['medio'];
+  const moneda = d['moneda'];
+  if (typeof moneda !== 'string' || !MONEDA_ISO.test(moneda)) throw corrupto('moneda del cobro');
+  if (!MEDIOS_PAGO.includes(medio as MedioPago) || medio === 'credito') throw corrupto('medio del cobro');
+  return {
+    requestId: textoDe(d, 'requestId'), ventaId: textoDe(d, 'ventaId'), turnoId: textoDe(d, 'turnoId'), moneda, medio: medio as CobroCredito['medio'],
+    monto: enteroDe(d, 'monto'), registradoPor: textoDe(d, 'registradoPor'), creadoEnMs: enteroDe(d, 'creadoEnMs'),
+  };
+}
+
+/** Movimiento de caja (`movimientos_caja/{id}`): valida lo que usa el resumen. */
+export function leerMovimientoCaja(d: Datos | undefined): MovimientoCaja {
+  if (!esObjeto(d)) throw corrupto('movimiento de caja');
+  const tipo = d['tipo'];
+  const moneda = d['moneda'];
+  if (tipo !== 'ingreso' && tipo !== 'egreso') throw corrupto('tipo del movimiento');
+  if (typeof moneda !== 'string' || !MONEDA_ISO.test(moneda)) throw corrupto('moneda del movimiento');
+  return {
+    requestId: textoDe(d, 'requestId'), tipo, moneda, monto: enteroDe(d, 'monto'), motivo: typeof d['motivo'] === 'string' ? d['motivo'] : '',
+    turnoId: textoDe(d, 'turnoId'), registradoPor: textoDe(d, 'registradoPor'), creadoEnMs: enteroDe(d, 'creadoEnMs'),
+  };
+}
+
+export interface EntradaResumenPeriodo {
+  /** Ventas creadas en el período, de cualquier estado. */
+  readonly ventasCreadas: readonly VentaPos[];
+  /** Ventas con `anuladaEnMs` en el período, de cualquier fecha de creación. */
+  readonly ventasAnuladas: readonly VentaPos[];
+  /** Anulaciones con `creadoEnMs` en el período. */
+  readonly anulaciones: readonly AnulacionPeriodo[];
+  readonly cobros: readonly CobroCredito[];
+  readonly movimientos: readonly MovimientoCaja[];
+  readonly truncado: boolean;
+  readonly declaradas?: readonly string[];
+}
+
+export interface CantidadMonto {
+  readonly cantidad: number;
+  readonly monto: number;
+}
+
+export interface ResumenPeriodoMoneda {
+  readonly vendido: { readonly cantidad: number; readonly bruto: number; readonly descuentos: CantidadMonto; readonly total: number };
+  readonly anulado: CantidadMonto;
+  /** vendido.total − anulado.monto. */
+  readonly neto: number;
+  /** De lo creado en el período, lo que hoy está anulado (informativo). */
+  readonly luegoAnuladas: CantidadMonto;
+  readonly cobradoPorMedio: { readonly efectivo: number; readonly qr: number; readonly transferencia: number; readonly credito: number };
+  readonly cobrosCredito: CantidadMonto;
+  readonly ingresos: CantidadMonto;
+  readonly egresos: CantidadMonto;
+}
+
+export interface VentasYNeto {
+  readonly ventas: number;
+  readonly neto: number;
+}
+
+export interface ResumenPeriodo {
+  readonly monedas: readonly string[];
+  readonly porMoneda: Readonly<Record<string, ResumenPeriodoMoneda>>;
+  readonly porCaja: Readonly<Record<string, Readonly<Record<string, VentasYNeto>>>>;
+  readonly porCajero: Readonly<Record<string, Readonly<Record<string, VentasYNeto>>>>;
+  readonly truncado: boolean;
+}
+
+interface Acumulador {
+  cantidad: number;
+  bruto: number;
+  total: number;
+  conDescuento: number;
+  anuladoN: number;
+  anuladoMonto: number;
+  luegoN: number;
+  luegoMonto: number;
+  cobrosN: number;
+  cobrosMonto: number;
+  ingN: number;
+  ingMonto: number;
+  egrN: number;
+  egrMonto: number;
+}
+
+const vacio = (): Acumulador => ({
+  cantidad: 0, bruto: 0, total: 0, conDescuento: 0, anuladoN: 0, anuladoMonto: 0, luegoN: 0, luegoMonto: 0,
+  cobrosN: 0, cobrosMonto: 0, ingN: 0, ingMonto: 0, egrN: 0, egrMonto: 0,
+});
+
+type Agrupado = Record<string, Record<string, { ventas: number; total: number; anulado: number }>>;
+
+function sumarGrupo(g: Agrupado, clave: string, moneda: string, delta: { ventas?: number; total?: number; anulado?: number }): void {
+  const porMoneda = (g[clave] ??= {});
+  const x = (porMoneda[moneda] ??= { ventas: 0, total: 0, anulado: 0 });
+  x.ventas += delta.ventas ?? 0;
+  x.total += delta.total ?? 0;
+  x.anulado += delta.anulado ?? 0;
+}
+
+const aVentasYNeto = (g: Agrupado): Record<string, Record<string, VentasYNeto>> =>
+  Object.fromEntries(Object.entries(g).map(([k, porMoneda]) => [k, Object.fromEntries(Object.entries(porMoneda).map(([m, x]) => [m, { ventas: x.ventas, neto: x.total - x.anulado }]))]));
+
+/** Resume un período por moneda. Nunca convierte ni suma monedas entre sí; no incluye datos del cliente. */
+export function resumirPeriodo(entrada: EntradaResumenPeriodo): ResumenPeriodo {
+  const acc: Record<string, Acumulador> = {};
+  const de = (m: string): Acumulador => (acc[m] ??= vacio());
+  const cajas: Agrupado = {};
+  const cajeros: Agrupado = {};
+
+  for (const v of entrada.ventasCreadas) {
+    const a = de(v.moneda);
+    a.cantidad += 1;
+    a.bruto += v.subtotal;
+    a.total += v.total;
+    if ((v.descuento?.monto ?? 0) > 0) a.conDescuento += 1;
+    if (v.estado === 'anulada') {
+      a.luegoN += 1;
+      a.luegoMonto += v.total;
+    }
+    sumarGrupo(cajas, v.cajaId, v.moneda, { ventas: 1, total: v.total });
+    sumarGrupo(cajeros, v.cajeroUid, v.moneda, { ventas: 1, total: v.total });
+  }
+  for (const v of entrada.ventasAnuladas) {
+    const a = de(v.moneda);
+    a.anuladoN += 1;
+    a.anuladoMonto += v.total;
+    sumarGrupo(cajas, v.cajaId, v.moneda, { anulado: v.total });
+    sumarGrupo(cajeros, v.cajeroUid, v.moneda, { anulado: v.total });
+  }
+  for (const c of entrada.cobros) {
+    const a = de(c.moneda);
+    a.cobrosN += 1;
+    a.cobrosMonto += c.monto;
+  }
+  for (const m of entrada.movimientos) {
+    const a = de(m.moneda);
+    if (m.tipo === 'ingreso') {
+      a.ingN += 1;
+      a.ingMonto += m.monto;
+    } else {
+      a.egrN += 1;
+      a.egrMonto += m.monto;
+    }
+  }
+  for (const a of entrada.anulaciones) de(a.moneda);
+
+  // Mismo núcleo que los totales de turno: todas las operaciones del período pertenecen.
+  const ops: OperacionesTurno = {
+    ventas: entrada.ventasCreadas,
+    cobrosCredito: entrada.cobros,
+    movimientos: entrada.movimientos,
+    anulaciones: entrada.anulaciones,
+  };
+  const totales = acumularTotales(ops, () => true);
+
+  const monedas = ordenarMonedas(Object.keys(acc), entrada.declaradas ?? ORDEN_MONEDAS_POR_OMISION);
+  const porMoneda: Record<string, ResumenPeriodoMoneda> = {};
+  for (const m of monedas) {
+    const a = de(m);
+    const t = totales[m] ?? TOTALES_VACIOS;
+    porMoneda[m] = {
+      vendido: { cantidad: a.cantidad, bruto: a.bruto, descuentos: { cantidad: a.conDescuento, monto: a.bruto - a.total }, total: a.total },
+      anulado: { cantidad: a.anuladoN, monto: a.anuladoMonto },
+      neto: a.total - a.anuladoMonto,
+      luegoAnuladas: { cantidad: a.luegoN, monto: a.luegoMonto },
+      cobradoPorMedio: { efectivo: t.efectivo, qr: t.qr, transferencia: t.transferencia, credito: t.credito },
+      cobrosCredito: { cantidad: a.cobrosN, monto: a.cobrosMonto },
+      ingresos: { cantidad: a.ingN, monto: a.ingMonto },
+      egresos: { cantidad: a.egrN, monto: a.egrMonto },
+    };
+  }
+  return { monedas, porMoneda, porCaja: aVentasYNeto(cajas), porCajero: aVentasYNeto(cajeros), truncado: entrada.truncado };
+}
