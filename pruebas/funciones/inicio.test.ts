@@ -175,11 +175,18 @@ describe('registro del sistema: consola.auditoria (Central) y consola.registrarI
     await expect(llamar('auditoria', ctx(f.db), { accion: 'pos.venta', uid: 'u2' })).rejects.toMatchObject({ code: 'invalid-argument' });
     await expect(llamar('auditoria', ctx(f.db), { desde: 0, hasta: 367 * 86_400_000 })).rejects.toMatchObject({ code: 'invalid-argument' });
   });
-  it('el inicio de sesión escribe una entrada de auditoría sin IP ni correo', async () => {
+  it('el inicio de sesión escribe una entrada de auditoría sin IP ni correo; un token viejo o el tope no escriben', async () => {
     const creados: [string, Record<string, unknown>][] = [];
     const tx = { nuevoId: () => 'abc123', marcaTiempoServidor: () => 'AHORA', create: (ruta: string, d: Record<string, unknown>) => creados.push([ruta, d]) };
     const db = { runTransaction: async (fn: (t: unknown) => Promise<unknown>) => fn(tx) };
-    expect(await llamar('registrarInicioSesion', ctx({}, { db }), {})).toEqual({ ok: true });
+    let usos = 0;
+    const limiteInicioSesion = { intentar: async () => ({ permitido: ++usos <= 1 }) };
+    const ahora = DESDE;
+    const conToken = (authTime: number): Contexto => ({ tenantId: T, rol: 'sup', sesion: { uid: 'u1', claims: { auth_time: authTime } }, e: { db, limiteInicioSesion, ahora: () => ahora } }) as never;
+    expect(await llamar('registrarInicioSesion', conToken(ahora / 1000 - 60), {})).toEqual({ ok: true, registrado: true });
     expect(creados).toEqual([[`tenants/${T}/auditoria/abc123`, { tenantId: T, uid: 'u1', rol: 'sup', accion: 'panel.inicio-sesion', ruta: 'panel', en: 'AHORA' }]]);
+    expect(await llamar('registrarInicioSesion', conToken(ahora / 1000 - 60), {})).toEqual({ ok: true, registrado: false });
+    expect(await llamar('registrarInicioSesion', conToken(ahora / 1000 - 3600), {})).toEqual({ ok: true, registrado: false });
+    expect(creados).toHaveLength(1);
   });
 });

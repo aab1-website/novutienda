@@ -78,7 +78,10 @@ function Entradas({ soloSesiones }: { soloSesiones: boolean }): JSX.Element {
       {(carga.cargando || control.resultado.estado === 'cargando') && <Cargando />}
       {carga.error !== null && <ErrorCarga error={carga.error} reintentar={carga.recargar} />}
       {carga.datos?.truncado === true && (
-        <Alerta tipo="info">Hay más de {TOPE_REGISTRO} registros en este período: se muestran los más recientes. Acorte el período o elija una acción o una persona.</Alerta>
+        <Alerta tipo="info">
+          Hay más de {TOPE_REGISTRO} registros en este período: se muestran los más recientes.{' '}
+          {filtroAccion !== '' && uid !== '' ? 'Con una acción y una persona a la vez, la persona se busca solo entre esos registros: acorte el período para no perder ninguno.' : 'Acorte el período o elija una acción o una persona.'}
+        </Alerta>
       )}
       {carga.datos !== undefined && carga.datos !== null && (
         <Tabla

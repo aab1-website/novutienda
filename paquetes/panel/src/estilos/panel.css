@@ -169,6 +169,8 @@ legend { padding: 0 6px; font-weight: 700; }
 /* Tablero de inicio (pantallas/inicio.tsx): rejilla de tarjetas; una tarjeta-enlace es toda ella un botón a su detalle. */
 .inicio-periodo { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px; margin-bottom: 8px; }
 .inicio-periodo .pestanas { margin-bottom: 0; }
+.pestanas .boton-pestana { flex: none; white-space: nowrap; padding: 10px 14px; border-radius: 10px; border: 1px solid var(--borde); background: var(--superficie); color: var(--texto); font: inherit; font-weight: 500; cursor: pointer; }
+.pestanas .boton-pestana[aria-pressed='true'] { background: var(--cta); color: var(--cta-texto); border-color: var(--cta); }
 .inicio-fechas { display: flex; gap: 12px; flex-wrap: wrap; }
 .inicio-fechas .campo { margin: 0; }
 .inicio-rejilla { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 16px; align-items: start; margin-bottom: 20px; }

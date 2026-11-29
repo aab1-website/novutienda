@@ -55,6 +55,15 @@ describe('pantalla Registro del sistema', () => {
     await waitFor(() => expect(within(tabla).getAllByText('adm@ejemplo.test (Administrador)')).toHaveLength(1));
   });
 
+  it('el período se elige con botones (aria-pressed): por omisión esta semana', async () => {
+    ver(crearEntorno('adm'));
+    const semana = await screen.findByRole('button', { name: 'Esta semana' });
+    expect(semana.getAttribute('aria-pressed')).toBe('true');
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Ayer' }));
+    expect(screen.getByRole('button', { name: 'Ayer' }).getAttribute('aria-pressed')).toBe('true');
+    expect(screen.getByRole('button', { name: 'Esta semana' }).getAttribute('aria-pressed')).toBe('false');
+  });
+
   it('alertas: sin alertas lo dice', async () => {
     ver(crearEntorno('adm'), 'alertas');
     expect(await screen.findByText(/Sin alertas/)).toBeTruthy();

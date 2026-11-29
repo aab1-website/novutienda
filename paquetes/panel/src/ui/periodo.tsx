@@ -74,19 +74,9 @@ export function SelectorPeriodo(p: { control: ControlPeriodo; base?: string; alE
               {o.titulo}
             </a>
           ) : (
-            <a
-              key={o.id}
-              href="#"
-              role="button"
-              aria-pressed={control.tipo === o.id}
-              aria-current={control.tipo === o.id ? 'page' : undefined}
-              onClick={(e) => {
-                e.preventDefault();
-                p.alElegir?.(o.id);
-              }}
-            >
+            <button key={o.id} type="button" class="boton-pestana" aria-pressed={control.tipo === o.id} onClick={() => p.alElegir?.(o.id)}>
               {o.titulo}
-            </a>
+            </button>
           ),
         )}
       </nav>

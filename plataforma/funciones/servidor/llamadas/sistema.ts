@@ -51,6 +51,11 @@ export function vistaAlerta(id: string, x: Record<string, unknown>): AlertaInici
 /** Acción de auditoría del inicio de sesión al panel (D9): sin IP ni dispositivo, solo quién y cuándo. */
 export const ACCION_INICIO_SESION = 'panel.inicio-sesion';
 
+/** Registros de inicio de sesión por persona y hora (más allá, el ingreso sigue pero no se vuelve a registrar). */
+export const MAXIMO_INICIOS_SESION_POR_HORA = 6;
+/** Un inicio de sesión se registra solo si el token nació hace menos de esto (ingreso real, no una sesión vieja). */
+export const FRESCURA_INICIO_SESION_MS = 10 * 60_000;
+
 /** Tope de entradas por consulta del registro del sistema. */
 export const MAX_ENTRADAS_REGISTRO = 200;
 
@@ -148,15 +153,25 @@ export const accionesSistema: TablaImplementaciones = {
 
   /**
    * Deja en la auditoría el inicio de sesión al panel (D9, todos los roles): quién, con qué rol y cuándo (hora del
-   * servidor). Sin IP, dispositivo ni correo. Lo llama el panel una vez, justo después de un ingreso con contraseña.
+   * servidor). Sin IP, dispositivo ni correo. Lo llama el panel justo después de un ingreso con contraseña; es un dato
+   * informativo (lo declara el cliente), no un control. Para que no se pueda inflar: solo cuenta si el token es de un
+   * ingreso de hace menos de 10 minutos (`auth_time`) y a lo sumo 6 veces por persona y hora. Fuera de eso responde
+   * `{ ok: true, registrado: false }` sin escribir: el ingreso de la persona nunca falla por esto.
    */
   registrarInicioSesion: accion({
     esquema: VACIO,
     ejecutar: async (c) => {
+      if (c.rol === undefined) throw new HttpsError('permission-denied', 'No tiene permiso en este negocio.');
+      const authTime = Number((c.sesion.claims as { auth_time?: unknown } | undefined)?.auth_time);
+      if (!Number.isFinite(authTime) || c.e.ahora() - authTime * 1000 > FRESCURA_INICIO_SESION_MS) return { ok: true, registrado: false };
+      const limite = (c.e as Partial<{ limiteInicioSesion: { intentar(clave: string, ahoraMs: number): Promise<{ permitido: boolean }> } }>).limiteInicioSesion;
+      if (limite === undefined) throw new HttpsError('internal', 'Error interno.');
+      if (!(await limite.intentar(`inicio-sesion:${c.tenantId}:${c.sesion.uid}`, c.e.ahora())).permitido) return { ok: true, registrado: false };
+      const rol = c.rol;
       await c.e.db.runTransaction(async (tx) => {
-        registrarAuditoria(tx, { tenantId: c.tenantId, uid: c.sesion.uid, rol: c.rol ?? 'propietario', accion: ACCION_INICIO_SESION, ruta: 'panel' });
+        registrarAuditoria(tx, { tenantId: c.tenantId, uid: c.sesion.uid, rol, accion: ACCION_INICIO_SESION, ruta: 'panel' });
       });
-      return { ok: true };
+      return { ok: true, registrado: true };
     },
   }),
 };
