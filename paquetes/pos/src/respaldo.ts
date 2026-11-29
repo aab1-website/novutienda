@@ -56,13 +56,24 @@ const lista = (x: unknown): readonly DocRespaldo[] => (Array.isArray(x) ? x.map(
 const unidades = (c: number | undefined): CeldaRespaldo => (c === undefined ? '' : c / 100);
 const monto = (d: DocRespaldo, k: string): CeldaRespaldo => unidades(num(d, k));
 
+// DEUDA: la función de fecha («AAAA-MM-DD HH:MM» en una zona) y el tipo de hoja (`HojaRespaldo`) deberían vivir una sola vez en el núcleo;
+// hoy hay copias en inventarios, pos y recibos.
+const formatos = new Map<string, Intl.DateTimeFormat>();
+function formatoDe(zona: string): Intl.DateTimeFormat {
+  let f = formatos.get(zona);
+  if (f === undefined) {
+    f = new Intl.DateTimeFormat('en-CA', { timeZone: zona, hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' });
+    formatos.set(zona, f);
+  }
+  return f;
+}
+
 /** Instante (milisegundos) a «AAAA-MM-DD HH:MM» en la zona dada. Texto vacío si no es una fecha. */
 export function fechaHoraDeMs(ms: number | undefined, zona: string): string {
   if (ms === undefined || !Number.isFinite(ms)) return '';
   const fecha = new Date(ms);
   if (Number.isNaN(fecha.getTime())) return '';
-  const p = Object.fromEntries(new Intl.DateTimeFormat('en-CA', { timeZone: zona, hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' })
-    .formatToParts(fecha).map((x) => [x.type, x.value]));
+  const p = Object.fromEntries(formatoDe(zona).formatToParts(fecha).map((x) => [x.type, x.value]));
   return `${p['year']}-${p['month']}-${p['day']} ${p['hour']}:${p['minute']}`;
 }
 
@@ -103,29 +114,37 @@ export function armarRespaldoPos(e: EntradaRespaldoPos): ResultadoRespaldo {
     const desc = obj(x['descuento']);
     const cli = obj(x['cliente']);
     return [
-      reciboDe(x), fecha(num(x, 'creadoEnMs')), txt(x, 'cajeroUid'), txt(x, 'cajaId'), turnoDe(txt(x, 'turnoId')), etiqueta(ESTADOS_VENTA, txt(x, 'estado')), txt(x, 'moneda'),
+      reciboDe(x), fecha(num(x, 'creadoEnMs')), txt(x, 'cajeroUid'), txt(x, 'cajaId'), turnoDe(txt(x, 'turnoId')), txt(x, 'turnoId'), etiqueta(ESTADOS_VENTA, txt(x, 'estado')), txt(x, 'moneda'),
       monto(x, 'subtotal'), desc === undefined ? '' : monto(desc, 'monto'), desc === undefined ? '' : txt(desc, 'motivo'), desc === undefined ? '' : txt(desc, 'aprobadoPor'),
       monto(x, 'total'), cli === undefined ? '' : txt(cli, 'nombre'), cli === undefined ? '' : txt(cli, 'telefono'), fecha(num(x, 'anuladaEnMs')),
     ];
   });
 
-  let lineas: CeldaRespaldo[][] = v.filas.flatMap((x) => lista(x['lineas']).map((l) => [
-    reciboDe(x), txt(l, 'productoId'), txt(l, 'nombre'), num(l, 'cantidad') ?? '', monto(l, 'precioUnitario'), etiqueta(ALMACENES, txt(l, 'almacenId')),
-    Array.isArray(l['series']) ? l['series'].filter((s): s is string => typeof s === 'string').join(', ') : '',
-  ]));
-  let pagos: CeldaRespaldo[][] = v.filas.flatMap((x) => lista(x['pagos']).map((p) => [
-    reciboDe(x), etiqueta(MEDIOS, txt(p, 'medio')), txt(p, 'moneda'), monto(p, 'monto'), monto(p, 'cambio'), txt(p, 'referencia'),
-  ]));
-  if (lineas.length > MAX_FILAS_DERIVADAS_RESPALDO) { lineas = lineas.slice(0, MAX_FILAS_DERIVADAS_RESPALDO); recortado = true; }
-  if (pagos.length > MAX_FILAS_DERIVADAS_RESPALDO) { pagos = pagos.slice(0, MAX_FILAS_DERIVADAS_RESPALDO); recortado = true; }
+  // Líneas y pagos: al llegar al tope se marca `recortado` y no se agrega nada más (no se arma todo para recortar después).
+  const lineas: CeldaRespaldo[][] = [];
+  const pagos: CeldaRespaldo[][] = [];
+  for (const x of v.filas) {
+    const recibo = reciboDe(x);
+    for (const l of lista(x['lineas'])) {
+      if (lineas.length >= MAX_FILAS_DERIVADAS_RESPALDO) { recortado = true; break; }
+      lineas.push([
+        recibo, txt(l, 'productoId'), txt(l, 'nombre'), num(l, 'cantidad') ?? '', monto(l, 'precioUnitario'), etiqueta(ALMACENES, txt(l, 'almacenId')),
+        Array.isArray(l['series']) ? l['series'].filter((s): s is string => typeof s === 'string').join(', ') : '',
+      ]);
+    }
+    for (const p of lista(x['pagos'])) {
+      if (pagos.length >= MAX_FILAS_DERIVADAS_RESPALDO) { recortado = true; break; }
+      pagos.push([recibo, etiqueta(MEDIOS, txt(p, 'medio')), txt(p, 'moneda'), monto(p, 'monto'), monto(p, 'cambio'), txt(p, 'referencia')]);
+    }
+  }
 
   const anulaciones = a.filas.map((x) => {
     const reembolsos = lista(x['reembolsos']);
     const por = (medio: string): number => reembolsos.filter((r) => r['medio'] === medio).reduce((s, r) => s + (num(r, 'monto') ?? 0), 0);
     const totalDevuelto = reembolsos.reduce((s, r) => s + (num(r, 'monto') ?? 0), 0);
     return [
-      fecha(num(x, 'creadoEnMs')), reciboDeVenta(txt(x, 'ventaId')), txt(x, 'moneda'), txt(x, 'motivo'), txt(x, 'motivoAprobador'), txt(x, 'solicitadoPor'), txt(x, 'aprobadoPor'),
-      turnoDe(txt(x, 'turnoId')), turnoDe(txt(x, 'turnoIdReembolso')),
+      fecha(num(x, 'creadoEnMs')), reciboDeVenta(txt(x, 'ventaId')), txt(x, 'ventaId'), txt(x, 'moneda'), txt(x, 'motivo'), txt(x, 'motivoAprobador'), txt(x, 'solicitadoPor'), txt(x, 'aprobadoPor'),
+      turnoDe(txt(x, 'turnoId')), txt(x, 'turnoId'), turnoDe(txt(x, 'turnoIdReembolso')), txt(x, 'turnoIdReembolso'),
       unidades(por('efectivo')), unidades(por('qr')), unidades(por('transferencia')), monto(x, 'creditoCancelado'), unidades(totalDevuelto),
     ];
   });
@@ -137,7 +156,7 @@ export function armarRespaldoPos(e: EntradaRespaldoPos): ResultadoRespaldo {
     return monedas.map((mon) => {
       const tot = obj(totales?.[mon]);
       return [
-        fecha(num(x, 'abiertoEnMs')), fecha(num(x, 'cerradoEnMs')), txt(x, 'cajaId'), txt(x, 'cajeroUid'), etiqueta(ESTADOS_TURNO, txt(x, 'estado')), mon,
+        fecha(num(x, 'abiertoEnMs')), fecha(num(x, 'cerradoEnMs')), txt(x, 'turnoId'), txt(x, 'cajaId'), txt(x, 'cajeroUid'), etiqueta(ESTADOS_TURNO, txt(x, 'estado')), mon,
         apertura === undefined ? '' : monto(apertura, mon),
         tot === undefined ? '' : monto(tot, 'efectivo'), tot === undefined ? '' : monto(tot, 'qr'), tot === undefined ? '' : monto(tot, 'transferencia'), tot === undefined ? '' : monto(tot, 'credito'),
         tot === undefined ? '' : monto(tot, 'ingresos'), tot === undefined ? '' : monto(tot, 'egresos'),
@@ -148,38 +167,39 @@ export function armarRespaldoPos(e: EntradaRespaldoPos): ResultadoRespaldo {
   });
 
   const movimientos = m.filas.map((x) => [
-    fecha(num(x, 'creadoEnMs')), turnoDe(txt(x, 'turnoId')), etiqueta(TIPOS_MOVIMIENTO, txt(x, 'tipo')), txt(x, 'moneda'), monto(x, 'monto'), txt(x, 'motivo'), txt(x, 'comprobante'), txt(x, 'registradoPor'),
+    fecha(num(x, 'creadoEnMs')), turnoDe(txt(x, 'turnoId')), txt(x, 'turnoId'), etiqueta(TIPOS_MOVIMIENTO, txt(x, 'tipo')), txt(x, 'moneda'), monto(x, 'monto'), txt(x, 'motivo'), txt(x, 'comprobante'), txt(x, 'registradoPor'),
   ]);
 
   const creditos = cr.filas.map((x) => [
-    fecha(num(x, 'creadoEnMs')), reciboDeVenta(txt(x, 'ventaId')), txt(x, 'deudor'), txt(x, 'moneda'), monto(x, 'monto'), monto(x, 'cobrado'), monto(x, 'saldo'),
-    etiqueta(ESTADOS_CREDITO, txt(x, 'estado')), txt(x, 'aprobadoPor'), txt(x, 'cajeroUid'), turnoDe(txt(x, 'turnoId')),
+    fecha(num(x, 'creadoEnMs')), reciboDeVenta(txt(x, 'ventaId')), txt(x, 'ventaId'), txt(x, 'deudor'), txt(x, 'moneda'), monto(x, 'monto'), monto(x, 'cobrado'), monto(x, 'saldo'),
+    etiqueta(ESTADOS_CREDITO, txt(x, 'estado')), txt(x, 'aprobadoPor'), txt(x, 'cajeroUid'), turnoDe(txt(x, 'turnoId')), txt(x, 'turnoId'),
   ]);
 
   const cobros = co.filas.map((x) => [
-    fecha(num(x, 'creadoEnMs')), reciboDeVenta(txt(x, 'ventaId')), turnoDe(txt(x, 'turnoId')), etiqueta(MEDIOS, txt(x, 'medio')), txt(x, 'moneda'), monto(x, 'monto'), txt(x, 'referencia'), txt(x, 'registradoPor'),
+    fecha(num(x, 'creadoEnMs')), reciboDeVenta(txt(x, 'ventaId')), txt(x, 'ventaId'), turnoDe(txt(x, 'turnoId')), txt(x, 'turnoId'), etiqueta(MEDIOS, txt(x, 'medio')), txt(x, 'moneda'), monto(x, 'monto'), txt(x, 'referencia'), txt(x, 'registradoPor'),
   ]);
 
   const hojas: HojaRespaldo[] = [
     { nombre: HOJAS_RESPALDO_POS[0], filas: [[
-      'Recibo', encFecha, 'Cajero (usuario)', 'Caja', 'Turno (apertura)', 'Estado', 'Moneda', 'Subtotal', 'Descuento', 'Motivo del descuento', 'Descuento aprobado por (usuario)', 'Total',
+      'Recibo', encFecha, 'Cajero (usuario)', 'Caja', 'Turno (apertura)', 'Turno (id)', 'Estado', 'Moneda', 'Subtotal', 'Descuento', 'Motivo del descuento', 'Descuento aprobado por (usuario)', 'Total',
       'Cliente', 'Teléfono del cliente', 'Anulada el',
     ], ...ventas] },
     { nombre: HOJAS_RESPALDO_POS[1], filas: [['Recibo', 'Código del producto', 'Producto', 'Cantidad', 'Precio unitario', 'Almacén', 'Series'], ...lineas] },
     { nombre: HOJAS_RESPALDO_POS[2], filas: [['Recibo', 'Medio de pago', 'Moneda', 'Monto', 'Cambio entregado', 'Referencia'], ...pagos] },
     { nombre: HOJAS_RESPALDO_POS[3], filas: [[
-      encFecha, 'Recibo', 'Moneda', 'Motivo de la solicitud', 'Motivo de la aprobación', 'Solicitada por (usuario)', 'Aprobada por (usuario)', 'Turno de la venta (apertura)', 'Turno del reembolso (apertura)',
+      encFecha, 'Recibo', 'Venta (id)', 'Moneda', 'Motivo de la solicitud', 'Motivo de la aprobación', 'Solicitada por (usuario)', 'Aprobada por (usuario)', 'Turno de la venta (apertura)', 'Turno de la venta (id)',
+      'Turno del reembolso (apertura)', 'Turno del reembolso (id)',
       'Devuelto en efectivo', 'Devuelto por QR', 'Devuelto por transferencia', 'Crédito cancelado', 'Total devuelto',
     ], ...anulaciones] },
     { nombre: HOJAS_RESPALDO_POS[4], filas: [[
-      `Apertura (${aclaracion})`, `Cierre (${aclaracion})`, 'Caja', 'Cajero (usuario)', 'Estado', 'Moneda', 'Monto de apertura', 'Efectivo', 'QR', 'Transferencia', 'Crédito', 'Ingresos', 'Egresos',
+      `Apertura (${aclaracion})`, `Cierre (${aclaracion})`, 'Turno (id)', 'Caja', 'Cajero (usuario)', 'Estado', 'Moneda', 'Monto de apertura', 'Efectivo', 'QR', 'Transferencia', 'Crédito', 'Ingresos', 'Egresos',
       'Contado al cierre', 'Esperado al cierre', 'Diferencia', 'Cerrado por (usuario)', 'Motivo del cierre',
     ], ...turnos] },
-    { nombre: HOJAS_RESPALDO_POS[5], filas: [[encFecha, 'Turno (apertura)', 'Tipo', 'Moneda', 'Monto', 'Motivo', 'Comprobante', 'Registrado por (usuario)'], ...movimientos] },
+    { nombre: HOJAS_RESPALDO_POS[5], filas: [[encFecha, 'Turno (apertura)', 'Turno (id)', 'Tipo', 'Moneda', 'Monto', 'Motivo', 'Comprobante', 'Registrado por (usuario)'], ...movimientos] },
     { nombre: HOJAS_RESPALDO_POS[6], filas: [[
-      encFecha, 'Recibo', 'Deudor', 'Moneda', 'Monto del crédito', 'Cobrado', 'Saldo', 'Estado', 'Aprobado por (usuario)', 'Cajero (usuario)', 'Turno (apertura)',
+      encFecha, 'Recibo', 'Venta (id)', 'Deudor', 'Moneda', 'Monto del crédito', 'Cobrado', 'Saldo', 'Estado', 'Aprobado por (usuario)', 'Cajero (usuario)', 'Turno (apertura)', 'Turno (id)',
     ], ...creditos] },
-    { nombre: HOJAS_RESPALDO_POS[7], filas: [[encFecha, 'Recibo', 'Turno (apertura)', 'Medio de pago', 'Moneda', 'Monto', 'Referencia', 'Registrado por (usuario)'], ...cobros] },
+    { nombre: HOJAS_RESPALDO_POS[7], filas: [[encFecha, 'Recibo', 'Venta (id)', 'Turno (apertura)', 'Turno (id)', 'Medio de pago', 'Moneda', 'Monto', 'Referencia', 'Registrado por (usuario)'], ...cobros] },
   ];
   return { hojas, recortado };
 }

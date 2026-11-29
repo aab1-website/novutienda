@@ -206,10 +206,10 @@ describe.skipIf(!hayEmulador)('acciones faltantes del panel (emulador)', () => {
       if (modulo === 'pos') {
         expect(hojas.map((x) => x.nombre)).toEqual(['Ventas', 'Líneas de venta', 'Pagos', 'Anulaciones', 'Turnos', 'Movimientos de caja', 'Créditos', 'Cobros de crédito']);
         expect(hojas[0]?.filas[1]?.slice(0, 2)).toEqual(['A-000001', '2026-11-09 23:30']);
-        expect(hojas[0]?.filas[1]?.[7]).toBe(100);
+        expect(hojas[0]?.filas[1]?.[8]).toBe(100);
         // Las hojas llevan el texto tal cual; el escritor del .xlsx lo neutraliza una sola vez.
-        expect(hojas[0]?.filas[1]?.[12]).toBe('=HYPERLINK("http://malo","x")');
-        expect(neutralizarCeldaXlsx(String(hojas[0]?.filas[1]?.[12]))).toBe(`'=HYPERLINK("http://malo","x")`);
+        expect(hojas[0]?.filas[1]?.[13]).toBe('=HYPERLINK("http://malo","x")');
+        expect(neutralizarCeldaXlsx(String(hojas[0]?.filas[1]?.[13]))).toBe(`'=HYPERLINK("http://malo","x")`);
       } else {
         expect(hojas.map((x) => x.nombre)).toEqual(['Recibos']);
         expect(hojas[0]?.filas[1]).toEqual(['A-000001', '2026-11-09 23:30', '', 'BOB', 100, 'Emitido', '', 'Sin enviar']);
@@ -222,6 +222,13 @@ describe.skipIf(!hayEmulador)('acciones faltantes del panel (emulador)', () => {
       expect(aud[0]?.['resumenDespues']).toBeUndefined();
     });
 
+    it('el propietario de la plataforma sin rol en el comercio recibe denegado', async () => {
+      const op = await crearUsuario(h, { roles: {}, propietario: true });
+      const r = await accion(modulo, 'exportarRespaldo', {}, op.token, T);
+      expect([403]).toContain(r.status);
+      expect(r.error?.status).toBe('PERMISSION_DENIED');
+    });
+
     it('limita los respaldos: el sexto en una hora se rechaza y no afecta a otro usuario', async () => {
       const otro = await crearUsuario(h, { rol: 'adm', tenant: T });
       for (let i = 0; i < 5; i++) expect((await accion(modulo, 'exportarRespaldo', {}, otro.token, T)).status).toBe(200);
@@ -230,6 +237,19 @@ describe.skipIf(!hayEmulador)('acciones faltantes del panel (emulador)', () => {
       expect(sexta.error?.status).toBe('RESOURCE_EXHAUSTED');
       expect(sexta.error?.message).toMatch(/descargó el respaldo/);
       expect((await accion(modulo, 'exportarRespaldo', {}, admR.token, T)).status).toBe(200);
+    });
+  });
+
+  describe('recibos.exportarRespaldo con un documento corrupto', () => {
+    it('un comprobante sin total entero no sale en el archivo: error, no una fila con basura', async () => {
+      const TC = 'falt-resp-corrupto';
+      await sembrarTenant(h, TC);
+      const adm = await crearUsuario(h, { rol: 'adm', tenant: TC });
+      await h.firestore.doc(`tenants/${TC}/recibos/recibo-x`).set({ reciboId: 'recibo-x', numero: 'A-000009', moneda: 'BOB', total: 'mucho', emitidoEn: '2026-11-10T03:30:00.000Z' });
+      const r = await accion('recibos', 'exportarRespaldo', {}, adm.token, TC);
+      // El error del módulo (dato corrupto) sale como rechazo, nunca como archivo con filas.
+      expect(r.status).toBe(400);
+      expect(r.resultado).toBeUndefined();
     });
   });
 

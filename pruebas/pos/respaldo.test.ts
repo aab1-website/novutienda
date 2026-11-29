@@ -31,7 +31,7 @@ describe('respaldo del POS', () => {
     const turno = { turnoId: 't1', abiertoEnMs: MS - 3_600_000, cajaId: 'caja-1', cajeroUid: 'uid-caj', estado: 'cerrado', apertura: { BOB: 10_000 }, totales: {} };
     const f = hoja(armarRespaldoPos({ comercial: comercial(LA_PAZ), ...vacio, ventas: [venta()], turnos: [turno] }), 'Ventas');
     expect(f[0]).toEqual(expect.arrayContaining(['Recibo', 'Subtotal', 'Descuento', 'Motivo del descuento', 'Total', 'Cliente', 'Teléfono del cliente']));
-    expect(f[1]).toEqual(['A-000123', '2026-11-09 23:30', 'uid-caj', 'caja-1', '2026-11-09 22:30', 'Confirmada', 'BOB', 125.5, 10, 'Cliente frecuente', 'uid-sup', 115.5, 'Ana Pérez', '70000001', '']);
+    expect(f[1]).toEqual(['A-000123', '2026-11-09 23:30', 'uid-caj', 'caja-1', '2026-11-09 22:30', 't1', 'Confirmada', 'BOB', 125.5, 10, 'Cliente frecuente', 'uid-sup', 115.5, 'Ana Pérez', '70000001', '']);
   });
 
   it('las fechas van en la zona del primer mercado: La Paz y Buenos Aires', () => {
@@ -60,10 +60,10 @@ describe('respaldo del POS', () => {
       creditos: [{ ventaId: 'v1', deudor: 'Ana Pérez', moneda: 'BOB', monto: 5_000, cobrado: 2_000, saldo: 3_000, estado: 'pendiente', aprobadoPor: 'u2', cajeroUid: 'uid-caj', turnoId: 't1', creadoEnMs: MS }],
       cobros: [{ ventaId: 'v1', turnoId: 't1', moneda: 'BOB', medio: 'transferencia', monto: 2_000, referencia: 'T-1', registradoPor: 'u1', creadoEnMs: MS }],
     });
-    expect(hoja(r, 'Anulaciones')[1]).toEqual(['2026-11-09 23:30', 'A-000123', 'BOB', 'Error', 'Ok', 'u1', 'u2', 't1', 't2', 30, 10, 0, 5, 40]);
-    expect(hoja(r, 'Movimientos de caja')[1]).toEqual(['2026-11-09 23:30', 't1', 'Egreso', 'BOB', 25, 'Taxi', 'F-1', 'u1']);
-    expect(hoja(r, 'Créditos')[1]).toEqual(['2026-11-09 23:30', 'A-000123', 'Ana Pérez', 'BOB', 50, 20, 30, 'Pendiente', 'u2', 'uid-caj', 't1']);
-    expect(hoja(r, 'Cobros de crédito')[1]).toEqual(['2026-11-09 23:30', 'A-000123', 't1', 'Transferencia', 'BOB', 20, 'T-1', 'u1']);
+    expect(hoja(r, 'Anulaciones')[1]).toEqual(['2026-11-09 23:30', 'A-000123', 'v1', 'BOB', 'Error', 'Ok', 'u1', 'u2', 't1', 't1', 't2', 't2', 30, 10, 0, 5, 40]);
+    expect(hoja(r, 'Movimientos de caja')[1]).toEqual(['2026-11-09 23:30', 't1', 't1', 'Egreso', 'BOB', 25, 'Taxi', 'F-1', 'u1']);
+    expect(hoja(r, 'Créditos')[1]).toEqual(['2026-11-09 23:30', 'A-000123', 'v1', 'Ana Pérez', 'BOB', 50, 20, 30, 'Pendiente', 'u2', 'uid-caj', 't1', 't1']);
+    expect(hoja(r, 'Cobros de crédito')[1]).toEqual(['2026-11-09 23:30', 'A-000123', 'v1', 't1', 't1', 'Transferencia', 'BOB', 20, 'T-1', 'u1']);
   });
 
   it('Turnos: una fila por moneda con apertura, totales, contado, esperado y diferencia', () => {
@@ -75,20 +75,20 @@ describe('respaldo del POS', () => {
     };
     const f = hoja(armarRespaldoPos({ comercial: comercial(LA_PAZ), ...vacio, turnos: [turno] }), 'Turnos');
     expect(f).toHaveLength(3);
-    expect(f[1]).toEqual(['2026-11-09 23:30', '2026-11-10 00:30', 'caja-1', 'uid-caj', 'Cerrado por la administración', 'BOB', 100, 300, 10, 20, 5, 1, 2, 390, 400, -10, 'uid-adm', 'Olvidó cerrar']);
-    expect(f[2]![5]).toBe('USD');
+    expect(f[1]).toEqual(['2026-11-09 23:30', '2026-11-10 00:30', 't1', 'caja-1', 'uid-caj', 'Cerrado por la administración', 'BOB', 100, 300, 10, 20, 5, 1, 2, 390, 400, -10, 'uid-adm', 'Olvidó cerrar']);
+    expect(f[2]![6]).toBe('USD');
   });
 
   it('no modifica nada y no falla ante documentos incompletos', () => {
     const r = armarRespaldoPos({ comercial: comercial(LA_PAZ), ...vacio, ventas: [{ ventaId: 'x' }], turnos: [{ turnoId: 't' }], creditos: [{}] });
-    expect(hoja(r, 'Ventas')[1]).toHaveLength(15);
+    expect(hoja(r, 'Ventas')[1]).toHaveLength(16);
     expect(hoja(r, 'Turnos')).toHaveLength(1);
   });
 
   it('una celda «=HYPERLINK(…)» llega tal cual a la hoja (el escritor del .xlsx la neutraliza, una sola vez; ver acciones-faltantes) y la regla del CSV es la misma', () => {
     const peligro = '=HYPERLINK("http://malo","clic")';
     const r = armarRespaldoPos({ comercial: comercial(LA_PAZ), ...vacio, ventas: [venta({ cliente: { nombre: peligro } })] });
-    const celda = hoja(r, 'Ventas')[1]![12] as string;
+    const celda = hoja(r, 'Ventas')[1]![13] as string;
     expect(celda).toBe(peligro);
     expect(celdaCsv(celda).startsWith(`"'=`)).toBe(true);
   });
@@ -104,6 +104,27 @@ describe('respaldo del POS', () => {
     const g = armarRespaldoPos({ comercial: comercial(LA_PAZ), ...vacio, ventas: Array.from({ length: 250 }, () => gruesa) });
     expect(g.recortado).toBe(true);
     expect(hoja(g, 'Líneas de venta')).toHaveLength(MAX_FILAS_DERIVADAS_RESPALDO + 1);
+  });
+
+  it('recortado también por cobros, turnos y por los pagos derivados; los pagos dejan de acumularse en el tope', () => {
+    const cobros = Array.from({ length: MAX_DOCS_RESPALDO + 1 }, (_, i) => ({ ventaId: `v${String(i)}`, turnoId: 't1', medio: 'efectivo', moneda: 'BOB', monto: 100, creadoEnMs: MS }));
+    const rc = armarRespaldoPos({ comercial: comercial(LA_PAZ), ...vacio, cobros });
+    expect(rc.recortado).toBe(true);
+    expect(hoja(rc, 'Cobros de crédito')).toHaveLength(MAX_DOCS_RESPALDO + 1);
+    const turnos = Array.from({ length: MAX_DOCS_RESPALDO + 1 }, (_, i) => ({ turnoId: `t${String(i)}`, abiertoEnMs: MS, apertura: { BOB: 100 } }));
+    expect(armarRespaldoPos({ comercial: comercial(LA_PAZ), ...vacio, turnos }).recortado).toBe(true);
+    const muchosPagos = venta({ pagos: Array.from({ length: 100 }, () => ({ medio: 'efectivo', moneda: 'BOB', monto: 100 })), lineas: [] });
+    const rp = armarRespaldoPos({ comercial: comercial(LA_PAZ), ...vacio, ventas: Array.from({ length: 250 }, () => muchosPagos) });
+    expect(rp.recortado).toBe(true);
+    expect(hoja(rp, 'Pagos')).toHaveLength(MAX_FILAS_DERIVADAS_RESPALDO + 1);
+    expect(hoja(rp, 'Líneas de venta')).toHaveLength(1);
+  });
+
+  it('no muta la entrada (congelada) y trae el id del turno y de la venta aunque estén fuera del archivo', () => {
+    const congelar = <T,>(x: T): T => { Object.freeze(x); if (typeof x === 'object' && x !== null) Object.values(x).forEach(congelar); return x; };
+    const entrada = congelar({ comercial: comercial(LA_PAZ), ...vacio, ventas: [venta()], cobros: [{ ventaId: 'fuera', turnoId: 'tx', medio: 'qr', moneda: 'BOB', monto: 100, creadoEnMs: MS }] });
+    const r = armarRespaldoPos(entrada);
+    expect(hoja(r, 'Cobros de crédito')[1]).toEqual(['2026-11-09 23:30', '', 'fuera', 'tx', 'tx', 'QR', 'BOB', 1, '', '']);
   });
 
   it('el manifiesto declara exportarRespaldo solo para el administrador', () => {

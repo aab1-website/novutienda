@@ -43,6 +43,11 @@ describe('respaldo de recibos', () => {
     expect(armarRespaldoRecibos({ comercial: comercial('America/La_Paz'), recibos: muchos.slice(0, MAX_RECIBOS_RESPALDO) }).recortado).toBe(false);
   });
 
+  it('no muta la entrada congelada', () => {
+    const r = Object.freeze(recibo({ numero: 'A-000001' }));
+    expect(armarRespaldoRecibos({ comercial: Object.freeze(comercial('America/La_Paz')), recibos: Object.freeze([r]) }).recortado).toBe(false);
+  });
+
   it('el manifiesto declara exportarRespaldo solo para el administrador', () => {
     expect(manifiestoRecibos.acciones?.find((a) => a.nombre === 'exportarRespaldo')?.roles).toEqual(['adm']);
   });

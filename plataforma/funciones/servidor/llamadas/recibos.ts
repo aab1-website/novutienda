@@ -7,7 +7,7 @@ import { z } from 'zod';
 import { registrarAuditoria, type LimiteTasa } from '@novutienda/nucleo';
 import {
   armarRespaldoRecibos, MAX_RECIBOS_RESPALDO, buscarComprobantes, EnviadorWaMe, enviarRecibo, generarPdfRecibo, guardarPlantilla, plantillaVigente, referenciarFacturaSuma,
-  renderizarReciboHtml, rutaPlantilla, rutaRecibo, type LecturaRecibos, type Recibo,
+  renderizarReciboHtml, ReciboCorrupto, rutaPlantilla, rutaRecibo, type LecturaRecibos, type Recibo,
 } from '@novutienda/recibos';
 import { crearLimiteTasa } from '../../../conectores/firebase/index.js';
 import { accion, actorPos, type Contexto, type TablaImplementaciones } from './marco.js';
@@ -29,6 +29,18 @@ async function limitarRespaldo(c: Contexto): Promise<void> {
     logger.warn('respaldo de recibos limitado', { alerta: 'respaldo-recibos', tenantId: c.tenantId });
     throw new HttpsError('resource-exhausted', 'Ya descargó el respaldo de recibos varias veces en esta hora. Intente de nuevo en unos minutos.', { codigo: 'limite-respaldo-recibos', reintentarEnSeg: r.reintentarEnSeg });
   }
+}
+
+const MONEDA_ISO = /^[A-Z]{3}$/;
+/** Lector mínimo de un comprobante guardado para el respaldo: número legible, moneda ISO y total entero; otra cosa es dato corrupto. */
+function reciboParaRespaldo(id: string, dato: unknown): Recibo {
+  const d = typeof dato === 'object' && dato !== null && !Array.isArray(dato) ? (dato as Record<string, unknown>) : undefined;
+  if (d === undefined) throw new ReciboCorrupto(`Comprobante inválido: ${id}`);
+  if (typeof d['numero'] !== 'string' || d['numero'] === '') throw new ReciboCorrupto(`Comprobante inválido: ${id}: número`);
+  if (typeof d['moneda'] !== 'string' || !MONEDA_ISO.test(d['moneda'])) throw new ReciboCorrupto(`Comprobante inválido: ${id}: moneda`);
+  if (typeof d['total'] !== 'number' || !Number.isSafeInteger(d['total'])) throw new ReciboCorrupto(`Comprobante inválido: ${id}: total`);
+  if (typeof d['emitidoEn'] !== 'string') throw new ReciboCorrupto(`Comprobante inválido: ${id}: emitidoEn`);
+  return d as unknown as Recibo;
 }
 
 const RECIBO_ID = ID;
@@ -128,7 +140,7 @@ export const accionesRecibos: TablaImplementaciones = {
       await limitarRespaldo(c);
       const comercial = await c.e.comercialDelTenant(c.tenantId);
       const snap = await c.e.firestore.collection(`tenants/${c.tenantId}/recibos`).orderBy('emitidoEn', 'desc').limit(MAX_RECIBOS_RESPALDO + 1).get();
-      const resultado = armarRespaldoRecibos({ comercial, recibos: snap.docs.map((d) => d.data() as unknown as Recibo) });
+      const resultado = armarRespaldoRecibos({ comercial, recibos: snap.docs.map((d) => reciboParaRespaldo(d.id, d.data())) });
       await c.e.db.runTransaction((tx) => {
         registrarAuditoria(tx, { tenantId: c.tenantId, uid: c.sesion.uid, rol: 'adm', accion: 'recibos.respaldo-descargado', ruta: `tenants/${c.tenantId}/recibos` });
         return Promise.resolve();
