@@ -232,6 +232,20 @@ describe('rango de exportación', () => {
     expect(validarRango('2026-11-05', '2026-11-04')).toMatch(/posterior/);
     expect(validarRango('', '2026-11-04')).toMatch(/fechas/);
   });
+  it('la fecha sale de la zona del negocio de la sesión, no de un UTC-4 fijo', async () => {
+    const { fechaLocal, fechaLaPaz, fijarZonaSesion, rangoUltimoMes, zonaSesion } = await import('./rango.js');
+    const previa = zonaSesion();
+    const ms = Date.UTC(2026, 11, 1, 3, 30); // 30/11 23:30 en La Paz; 01/12 00:30 en Buenos Aires
+    try {
+      expect(fechaLocal(ms, 'America/La_Paz')).toBe('2026-11-30');
+      expect(fechaLocal(ms, 'America/Argentina/Buenos_Aires')).toBe('2026-12-01');
+      fijarZonaSesion('America/Argentina/Buenos_Aires');
+      expect(fechaLaPaz(ms)).toBe('2026-12-01');
+      expect(rangoUltimoMes(ms)).toEqual({ desde: '2026-11-01', hasta: '2026-12-01' });
+    } finally {
+      fijarZonaSesion(previa);
+    }
+  });
 });
 
 describe('fijarRedondeo: regla única', () => {

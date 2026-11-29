@@ -79,6 +79,8 @@ export interface VistaComercial {
     readonly monedaVenta: string;
     readonly monedaBase: string;
     readonly tieneTipoCambio: boolean;
+    /** Zona horaria IANA del mercado: el panel decide con ella «hoy», «ayer» y «esta semana». */
+    readonly zonaHoraria: string;
   }[];
   readonly monedasCaja: readonly string[];
   /** Solo el código de la moneda en que se declara el costo (nunca montos); solo se entrega al rol `adm`. */
@@ -89,7 +91,7 @@ export interface VistaComercial {
 export function vistaComercial(c: ConfiguracionComercial, incluirCosto = false): VistaComercial {
   const base: VistaComercial = {
     mercados: c.mercados.map((m) => ({
-      id: m.id, nombre: m.nombre, monedaVenta: m.monedaVenta, monedaBase: m.monedaBase, tieneTipoCambio: m.tipoCambio !== null,
+      id: m.id, nombre: m.nombre, monedaVenta: m.monedaVenta, monedaBase: m.monedaBase, tieneTipoCambio: m.tipoCambio !== null, zonaHoraria: m.zonaHoraria,
     })),
     monedasCaja: [...c.monedas],
   };

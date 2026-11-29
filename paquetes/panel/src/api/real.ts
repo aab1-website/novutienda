@@ -101,7 +101,8 @@ function vistaComercialDe(r: unknown): VistaComercial {
     const m = x as Obj;
     const { id, nombre, monedaVenta, monedaBase, tieneTipoCambio } = m;
     if (typeof id !== 'string' || typeof nombre !== 'string' || typeof monedaVenta !== 'string' || typeof monedaBase !== 'string' || typeof tieneTipoCambio !== 'boolean') continue;
-    mercados.push({ id, nombre, monedaVenta, monedaBase, tieneTipoCambio });
+    const zona = m['zonaHoraria'];
+    mercados.push({ id, nombre, monedaVenta, monedaBase, tieneTipoCambio, ...(typeof zona === 'string' && zona !== '' ? { zonaHoraria: zona } : {}) });
   }
   return {
     mercados,

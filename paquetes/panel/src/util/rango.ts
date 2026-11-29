@@ -1,6 +1,29 @@
-/** Fecha de calendario en La Paz (UTC-4) como aaaa-mm-dd. */
+import { fechaEnZona } from '@novutienda/nucleo';
+
+/**
+ * Zona horaria con que el panel decide «hoy»: la del mercado principal del negocio de la sesión (D7, 29/11/2026). La fija
+ * `cargarComercial` al recibir la configuración comercial. Hasta entonces rige la zona del navegador (no se supone la de
+ * ningún tenant); nunca un desfase fijo de horas.
+ */
+let zonaDeSesion: string = Intl.DateTimeFormat().resolvedOptions().timeZone;
+
+export function fijarZonaSesion(zona: string): void {
+  zonaDeSesion = zona;
+}
+
+export const zonaSesion = (): string => zonaDeSesion;
+
+/** Fecha de calendario «aaaa-mm-dd» de un instante en la zona dada (por omisión, la del negocio de la sesión). */
+export function fechaLocal(ms: number, zona: string = zonaDeSesion): string {
+  return fechaEnZona(ms, zona);
+}
+
+/**
+ * @deprecated Use `fechaLocal`. Conserva el nombre para las pantallas que aún lo importan; ya no resta 4 horas fijas: usa la
+ * zona del negocio de la sesión.
+ */
 export function fechaLaPaz(ms: number): string {
-  return new Date(ms - 4 * 3_600_000).toISOString().slice(0, 10);
+  return fechaLocal(ms);
 }
 
 /** Resta meses de calendario; si el día no existe en el mes destino, queda el último día de ese mes. */
@@ -13,9 +36,9 @@ export function restarMeses(fecha: string, meses: number): string {
   return `${String(anio).padStart(4, '0')}-${String(mes + 1).padStart(2, '0')}-${String(Math.min(d, ultimo)).padStart(2, '0')}`;
 }
 
-/** Último mes por defecto: desde hace un mes hasta hoy (calendario de La Paz). */
-export function rangoUltimoMes(ahoraMs: number): { desde: string; hasta: string } {
-  const hasta = fechaLaPaz(ahoraMs);
+/** Último mes por defecto: desde hace un mes hasta hoy (calendario de la zona del negocio). */
+export function rangoUltimoMes(ahoraMs: number, zona: string = zonaDeSesion): { desde: string; hasta: string } {
+  const hasta = fechaLocal(ahoraMs, zona);
   return { desde: restarMeses(hasta, 1), hasta };
 }
 
