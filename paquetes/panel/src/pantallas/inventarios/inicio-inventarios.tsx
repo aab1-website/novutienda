@@ -60,18 +60,18 @@ function Fila(p: { etiqueta: string; valor: string | number; enlace?: string; pr
 function PedidosWhatsapp({ r }: { r: ResumenInventarioVista }): JSX.Element {
   const w = r.pedidosWhatsapp;
   return (
-    <Tarjeta id="inicio-inv-whatsapp" titulo="Pedidos de WhatsApp" enlace="#/inventario/registro" textoEnlace="Ver el registro de pedidos">
+    <Tarjeta id="inicio-inv-whatsapp" titulo="Pedidos de WhatsApp" enlace="#/inventario/registro" textoEnlace="Ver el registro de acciones">
       <ul class="inicio-lista">
         <Fila etiqueta="Pedidos confirmados" valor={w.confirmados} prueba="wa-confirmados" />
         <Fila etiqueta="Pedidos anulados" valor={w.anulados} />
-        <Fila etiqueta="Unidades entregadas" valor={w.unidadesNetas} prueba="wa-unidades" />
+        <Fila etiqueta="Unidades descontadas por pedidos" valor={w.unidadesNetas} prueba="wa-unidades" />
         {w.aPrecioLista.map((m) => (
           <Fila key={m.moneda} etiqueta={`A precio de lista (${m.moneda})`} valor={formatearMonto(m.netoCentavos, m.moneda)} prueba={`wa-monto-${m.moneda}`} />
         ))}
       </ul>
       <p class="texto-suave">
-        «A precio de lista» es el precio del catálogo el día del pedido; puede ser distinto de lo que se cobró si hubo descuento en el chat. A lo pedido se le restan los pedidos anulados en estas fechas.
-        {w.sinValor > 0 && ` ${plural(w.sinValor, 'pedido no tiene', 'pedidos no tienen')} monto (por ejemplo, pedidos de antes del 29/11/2026 o de un día sin tipo de cambio).`}
+        «A precio de lista» es el precio del catálogo el día del pedido; puede ser distinto de lo que se cobró si hubo descuento en el chat. A lo pedido se le resta lo anulado en estas fechas, aunque el pedido sea de antes.
+        {w.sinValor > 0 && ` ${plural(w.sinValor, 'pedido no tiene', 'pedidos no tienen')} monto (pedidos registrados antes de que se guardara el precio de lista, o de un día sin tipo de cambio).`}
         {w.parciales > 0 && ` ${plural(w.parciales, 'pedido tiene', 'pedidos tienen')} algún producto sin precio, que no se suma.`}
       </p>
     </Tarjeta>
@@ -87,7 +87,7 @@ function Movimientos({ r }: { r: ResumenInventarioVista }): JSX.Element {
       ) : (
         <ul class="inicio-lista">
           {filas.map((f) => (
-            <Fila key={f.tipo} etiqueta={f.nombre} valor={`${plural(f.unidades, 'unidad', 'unidades')} (${plural(f.movimientos, 'mov.', 'mov.')})`} prueba={`mov-${f.tipo}`} />
+            <Fila key={f.tipo} etiqueta={f.nombre} valor={`${plural(f.unidades, 'unidad', 'unidades')} en ${plural(f.movimientos, 'movimiento', 'movimientos')}`} prueba={`mov-${f.tipo}`} />
           ))}
         </ul>
       )}
@@ -125,7 +125,7 @@ function Alertas({ r }: { r: ResumenInventarioVista }): JSX.Element {
     <Tarjeta id="inicio-inv-alertas" titulo="Alertas de stock" enlace="#/inventario/productos?mostrar=bajo" textoEnlace="Ver productos bajo el mínimo">
       <ul class="inicio-lista">
         <Fila etiqueta="Productos bajo el mínimo" valor={a.bajoMinimo} enlace="#/inventario/productos?mostrar=bajo" prueba="alerta-bajo" />
-        <Fila etiqueta="Productos agotados" valor={a.agotados} enlace="#/inventario/productos" prueba="alerta-agotados" />
+        <Fila etiqueta="Productos agotados" valor={a.agotados} enlace="#/inventario/productos?mostrar=agotado" prueba="alerta-agotados" />
       </ul>
       {a.criticos.length > 0 && (
         <>

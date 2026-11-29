@@ -223,6 +223,10 @@ async function exigirSinVariantes(c: Contexto, lineas: readonly LineaIngreso[]):
 
 /** Tope de documentos leídos por colección en un resumen de período; con más, la respuesta lleva `truncado` y la pantalla avisa. */
 export const TOPE_RESUMEN_PERIODO = 5_000;
+/** Productos bajo el mínimo que se leen para elegir los 5 más críticos (la cifra total sale de un agregado, sin tope). */
+const TOPE_CRITICOS = 500;
+/** Rutas por `getAll`. */
+const LOTE_LECTURA = 300;
 const msDe = (v: unknown): number => {
   if (v instanceof Date) return v.getTime();
   if (typeof v === 'object' && v !== null && typeof (v as { toMillis?: unknown }).toMillis === 'function') return (v as { toMillis(): number }).toMillis();
@@ -263,9 +267,13 @@ async function delPeriodo(c: Contexto, coleccion: string, campo: string, p: { de
 async function alertasInventario(c: Contexto, oculto: boolean): Promise<AlertasInventario | null> {
   if (oculto) return null;
   const col = (n: string) => c.e.firestore.collection(ruta(c.tenantId, n));
-  const [bajos, agotados, mermas, conteos] = await Promise.all([
-    col('productos').where('bajoMinimo', '==', true).limit(500).get(),
-    col('productos').where('activo', '==', true).where('stockTotal', '==', 0).count().get(),
+  // Bajo el mínimo y agotados con el MISMO criterio: productos activos. Las cifras salen de agregados (sin tope); los críticos, de
+  // una lectura acotada: con más de `TOPE_CRITICOS` bajo el mínimo, los 5 mostrados son los de menor stock entre esos.
+  const activos = col('productos').where('activo', '==', true);
+  const [bajos, nBajos, agotados, mermas, conteos] = await Promise.all([
+    activos.where('bajoMinimo', '==', true).limit(TOPE_CRITICOS).get(),
+    activos.where('bajoMinimo', '==', true).count().get(),
+    activos.where('stockTotal', '==', 0).count().get(),
     col('mermas').where('estado', '==', 'solicitada').count().get(),
     col('conteos').where('estado', '==', 'abierto').count().get(),
   ]);
@@ -273,7 +281,45 @@ async function alertasInventario(c: Contexto, oculto: boolean): Promise<AlertasI
     .map((x) => ({ productoId: x.id, nombre: String(x.data()['nombre'] ?? x.id), stock: Number(x.data()['stockTotal'] ?? 0), minimo: Number(x.data()['minimo'] ?? 0) }))
     .sort((a, b) => a.stock - b.stock || a.nombre.localeCompare(b.nombre, 'es'))
     .slice(0, 5);
-  return { bajoMinimo: bajos.size, agotados: agotados.data().count, mermasPorResolver: mermas.data().count, conteosAbiertos: conteos.data().count, criticos };
+  return { bajoMinimo: nBajos.data().count, agotados: agotados.data().count, mermasPorResolver: mermas.data().count, conteosAbiertos: conteos.data().count, criticos };
+}
+
+/** Lee documentos por ruta en lotes (un `getAll` con miles de rutas es una sola llamada enorme). */
+async function leerPorLotes(c: Contexto, rutas: readonly string[]): Promise<{ id: string; existe: boolean; data: Record<string, unknown> }[]> {
+  const salida: { id: string; existe: boolean; data: Record<string, unknown> }[] = [];
+  for (let i = 0; i < rutas.length; i += LOTE_LECTURA) {
+    const docs = await c.e.firestore.getAll(...rutas.slice(i, i + LOTE_LECTURA).map((r) => c.e.firestore.doc(r)));
+    for (const d of docs) salida.push({ id: d.id, existe: d.exists, data: d.exists ? datosDe(d) : {} });
+  }
+  return salida;
+}
+
+/**
+ * Operaciones de pedidos de WhatsApp del período, halladas por sus movimientos (`pedido` y `anulacion` de un pedido, índice
+ * (tipo, fecha)) en vez de recorrer todas las operaciones del período (ventas de caja incluidas). Límite aceptado: un pedido cuyas
+ * líneas son todas de productos que no controlan stock no mueve existencias y no aparece aquí.
+ */
+async function operacionesDePedidos(c: Contexto, p: { desdeMs: number; hastaMs: number }): Promise<{ ops: OperacionPedidoReporte[]; truncado: boolean }> {
+  const consulta = (tipo: string) => c.e.firestore.collection(ruta(c.tenantId, 'movimientos')).where('tipo', '==', tipo)
+    .where('fecha', '>=', new Date(p.desdeMs)).where('fecha', '<', new Date(p.hastaMs)).orderBy('fecha', 'desc').limit(TOPE_RESUMEN_PERIODO + 1);
+  const [pedidos, anulaciones] = await Promise.all([consulta('pedido').get(), consulta('anulacion').get()]);
+  const truncado = pedidos.docs.length > TOPE_RESUMEN_PERIODO || anulaciones.docs.length > TOPE_RESUMEN_PERIODO;
+  const ids = new Set<string>();
+  for (const m of [...pedidos.docs, ...anulaciones.docs].map(datosDe)) {
+    const id = String(m['operacionId'] ?? '');
+    if (esConfirmacionPedido(id) || esAnulacionPedido(id)) ids.add(id);
+  }
+  // Una anulación vale lo que valió su confirmación (quizá de otro período): se leen también esas confirmaciones.
+  const originales = [...ids].filter(esAnulacionPedido).map((id) => `nc-${pedidoDeOperacion(id)}`);
+  const leidos = await leerPorLotes(c, [...new Set([...ids, ...originales])].map((id) => ruta(c.tenantId, 'operaciones', id)));
+  const porId = new Map(leidos.filter((x) => x.existe).map((x) => [x.id, x.data]));
+  const ops = [...ids].sort().flatMap((id): OperacionPedidoReporte[] => {
+    const op = porId.get(id);
+    if (op === undefined) return [];
+    const valor = esAnulacionPedido(id) ? porId.get(`nc-${pedidoDeOperacion(id)}`)?.['valorLista'] : op['valorLista'];
+    return [{ id, fechaMs: msDe(op['fecha']), ...(valor !== undefined ? { valorLista: valor } : {}) }];
+  });
+  return { ops, truncado };
 }
 
 export const accionesInventarios: TablaImplementaciones = {
@@ -758,7 +804,7 @@ export const accionesInventarios: TablaImplementaciones = {
   /**
    * Resumen del período para el Tablero (plan §2.2: T8 pedidos de WhatsApp, T9 movimientos, T10 alertas) e ingresos de mercadería
    * a costo vigente (D3; el valor solo para `adm`, D5). Recibe el período ya resuelto `{desde, hasta, zona}` (contrato entre
-   * sesiones). Pedidos: confirmados y anulados POR FECHA DE SU OPERACIÓN; el dinero es «a precio de lista» (D1) y la anulación
+   * sesiones). Pedidos: confirmados y anulados POR LA FECHA DE SU OPERACIÓN; el dinero es «a precio de lista» (D1) y la anulación
    * resta el valor de su confirmación original. Rechazados por stock: pedidos distintos auditados en el período.
    */
   resumenPeriodo: accion({
@@ -769,18 +815,9 @@ export const accionesInventarios: TablaImplementaciones = {
       const rechazosQ = c.e.firestore.collection(ruta(c.tenantId, 'auditoria'))
         .where('accion', '==', 'inventarios.pedido-rechazado').where('en', '>=', new Date(p.desdeMs)).where('en', '<', new Date(p.hastaMs))
         .orderBy('en', 'desc').limit(TOPE_RESUMEN_PERIODO + 1);
-      const [movs, ops, rech, { conteos }] = await Promise.all([
-        delPeriodo(c, 'movimientos', 'fecha', p), delPeriodo(c, 'operaciones', 'fecha', p), rechazosQ.get(), conteosAbiertos(c),
+      const [movs, pedidos, rech, { conteos }] = await Promise.all([
+        delPeriodo(c, 'movimientos', 'fecha', p), operacionesDePedidos(c, p), rechazosQ.get(), conteosAbiertos(c),
       ]);
-      const pedidos = ops.docs.filter((o) => esConfirmacionPedido(o.id) || esAnulacionPedido(o.id));
-      // Una anulación vale lo que valió su confirmación (quizá de otro período): se leen esas confirmaciones.
-      const originales = pedidos.filter((o) => esAnulacionPedido(o.id)).map((o) => `nc-${pedidoDeOperacion(o.id)}`);
-      const leidos = originales.length === 0 ? [] : await c.e.firestore.getAll(...originales.map((id) => c.e.firestore.doc(ruta(c.tenantId, 'operaciones', id))));
-      const valorDe = new Map(leidos.filter((x) => x.exists).map((x) => [x.id, datosDe(x)['valorLista']]));
-      const operacionesPedido: OperacionPedidoReporte[] = pedidos.map((o) => {
-        const valor = esAnulacionPedido(o.id) ? valorDe.get(`nc-${pedidoDeOperacion(o.id)}`) : o.data['valorLista'];
-        return { id: o.id, fechaMs: msDe(o.data['fecha']), ...(valor !== undefined ? { valorLista: valor } : {}) };
-      });
       const rechazados = new Set(rech.docs.slice(0, TOPE_RESUMEN_PERIODO).map((x) => {
         const r = datosDe(x)['resumenDespues'] as { pedidoId?: unknown } | undefined;
         return typeof r?.pedidoId === 'string' ? r.pedidoId : x.id;
@@ -788,12 +825,12 @@ export const accionesInventarios: TablaImplementaciones = {
       const oculto = marcaOcultamiento(c.rol, conteos) !== undefined;
       return resumirPeriodoInventario({
         movimientos: movs.docs.map((m) => movimientoReporte(m.data)),
-        operacionesPedido,
+        operacionesPedido: pedidos.ops,
         rechazados,
         alertas: await alertasInventario(c, oculto),
         conCostos: c.rol === 'adm',
         monedaCosto: monedaCostoDe(comercial),
-        truncado: movs.truncado || ops.truncado || rech.docs.length > TOPE_RESUMEN_PERIODO,
+        truncado: movs.truncado || pedidos.truncado || rech.docs.length > TOPE_RESUMEN_PERIODO,
       });
     },
   }),

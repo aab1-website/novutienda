@@ -33,8 +33,10 @@ const PESTANAS = [
 ];
 
 const ALMACENES: readonly UbicacionId[] = ['tienda', 'deposito-1', 'deposito-2'];
-type Mostrar = '' | 'bajo' | 'inactivo';
-const OPCIONES_MOSTRAR: readonly { valor: Mostrar; texto: string }[] = [{ valor: '', texto: 'Todos' }, { valor: 'bajo', texto: 'Bajo el mínimo' }, { valor: 'inactivo', texto: 'Inactivos' }];
+type Mostrar = '' | 'bajo' | 'agotado' | 'inactivo';
+const OPCIONES_MOSTRAR: readonly { valor: Mostrar; texto: string }[] = [
+  { valor: '', texto: 'Todos' }, { valor: 'bajo', texto: 'Bajo el mínimo' }, { valor: 'agotado', texto: 'Agotados' }, { valor: 'inactivo', texto: 'Inactivos' },
+];
 
 /** Texto del estado; `null` si está oculto por un conteo abierto (no se inventa «Agotado»). */
 const estadoDe = (p: ProductoPanel): string | null => (!p.activo ? 'Inactivo' : p.bajoMinimo === null || p.disponible === null ? null : p.bajoMinimo ? 'Bajo el mínimo' : p.disponible ? 'Disponible' : 'Agotado');
@@ -70,10 +72,10 @@ function Productos({ mostrarInicial = '' }: { mostrarInicial?: Mostrar }): JSX.E
           const marca = marcaDe(productos);
           const ocultas = marca !== undefined;
           const conteos = marca?.conteosAbiertos ?? [];
-          const modo: Mostrar = ocultas && mostrar === 'bajo' ? '' : mostrar;
+          const modo: Mostrar = ocultas && (mostrar === 'bajo' || mostrar === 'agotado') ? '' : mostrar;
           const bajos = ocultas ? 0 : productos.filter((p) => p.bajoMinimo === true).length;
-          const filas = productos.filter((p) => (modo === 'bajo' ? p.bajoMinimo === true : modo === 'inactivo' ? !p.activo : true));
-          const opcionesMostrar = ocultas ? OPCIONES_MOSTRAR.filter((o) => o.valor !== 'bajo') : OPCIONES_MOSTRAR;
+          const filas = productos.filter((p) => (modo === 'bajo' ? p.bajoMinimo === true : modo === 'agotado' ? p.activo && p.stockTotal === 0 : modo === 'inactivo' ? !p.activo : true));
+          const opcionesMostrar = ocultas ? OPCIONES_MOSTRAR.filter((o) => o.valor !== 'bajo' && o.valor !== 'agotado') : OPCIONES_MOSTRAR;
           return (
             <>
               {ocultas && <AvisoConteoAbierto conteos={conteos} nombreAlmacen={nombreAlmacen} />}
@@ -149,7 +151,7 @@ export function separarSub(sub: string): { pestana: string; producto: string; mo
   const q = new URLSearchParams(consulta);
   // El Tablero de Inicio enlaza `#/inventario/productos?mostrar=bajo` (alertas de stock): abre la lista ya filtrada.
   const m = q.get('mostrar');
-  return { pestana, producto: q.get('producto') ?? '', mostrar: m === 'bajo' || m === 'inactivo' ? m : '' };
+  return { pestana, producto: q.get('producto') ?? '', mostrar: m === 'bajo' || m === 'agotado' || m === 'inactivo' ? m : '' };
 }
 
 /** Aviso de conteo para quien no recibe la marca en las listas (el administrador); cajeros y supervisores lo ven en cada pestaña. */

@@ -148,6 +148,7 @@ describe('9.4 mermas: existencia actual y Ver movimientos', () => {
     expect(separarSub('registro?producto=cable-hdmi')).toEqual({ pestana: 'registro', producto: 'cable-hdmi', mostrar: '' });
     expect(separarSub('registro')).toEqual({ pestana: 'registro', producto: '', mostrar: '' });
     expect(separarSub('productos?mostrar=bajo')).toEqual({ pestana: 'productos', producto: '', mostrar: 'bajo' });
+    expect(separarSub('productos?mostrar=agotado')).toEqual({ pestana: 'productos', producto: '', mostrar: 'agotado' });
     expect(separarSub('productos?mostrar=otro')).toEqual({ pestana: 'productos', producto: '', mostrar: '' });
   });
 });

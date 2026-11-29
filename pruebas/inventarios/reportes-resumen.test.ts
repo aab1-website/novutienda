@@ -10,12 +10,12 @@ const valor = (moneda: string, totalCentavos: number, estado: 'completo' | 'parc
 const base: EntradaResumenInventario = { movimientos: [], operacionesPedido: [], rechazados: 0, alertas: null, conCostos: false, monedaCosto: 'USD', truncado: false };
 
 describe('resumirPeriodoInventario', () => {
-  it('cuenta movimientos y unidades por tipo (Σ |delta|)', () => {
+  it('cuenta movimientos y unidades por tipo (Σ |delta|); el traspaso una sola vez, por su entrada', () => {
     const r = resumirPeriodoInventario({
       ...base,
       movimientos: [mov({ tipo: 'venta', delta: -2 }), mov({ tipo: 'venta', delta: -1 }), mov({ tipo: 'traspaso', delta: -3 }), mov({ tipo: 'traspaso', delta: 3 }), mov({ tipo: 'ajuste', delta: 4 })],
     });
-    expect(r.movimientosPorTipo).toEqual({ venta: { movimientos: 2, unidades: 3 }, traspaso: { movimientos: 2, unidades: 6 }, ajuste: { movimientos: 1, unidades: 4 } });
+    expect(r.movimientosPorTipo).toEqual({ venta: { movimientos: 2, unidades: 3 }, traspaso: { movimientos: 1, unidades: 3 }, ajuste: { movimientos: 1, unidades: 4 } });
   });
 
   it('pedidos de WhatsApp: confirmados menos anulados del período, por moneda y a precio de lista', () => {
