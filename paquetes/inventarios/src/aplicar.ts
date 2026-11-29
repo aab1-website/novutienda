@@ -30,6 +30,8 @@ export interface Contexto {
   readonly motivo?: string;
   /** Nota escrita por el cliente en su pedido (solo `nc-{id}`): se guarda en la operación y en sus movimientos. */
   readonly nota?: string;
+  /** Valor a precio de lista del pedido (solo `nc-{id}`, D1): se guarda en la operación, nunca en los movimientos. */
+  readonly valorLista?: Datos;
   readonly resumen?: Resumen;
   /** Cambios de catálogo de la operación: publican `producto.cambiado` en la misma transacción. */
   readonly cambiosProducto?: readonly { readonly productoId: string; readonly cambio: CambioProductoCambiado }[];
@@ -158,6 +160,7 @@ export function aplicarPlan(tx: TransaccionIdentidad, plan: PlanStock, ctx: Cont
     hashCarga: ctx.hashCarga,
     resultado: ctx.resultado,
     ...(ctx.nota !== undefined ? { nota: ctx.nota } : {}),
+    ...(ctx.valorLista !== undefined ? { valorLista: ctx.valorLista } : {}),
     por: ctx.por.uid,
     rol: ctx.por.rol,
     fecha: tx.marcaTiempoServidor(),

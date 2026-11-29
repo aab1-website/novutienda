@@ -11,6 +11,11 @@
 .manual-texto h4 { margin: 14px 0 6px; font-size: 16px; }
 .manual-texto p { margin: 0 0 12px; }
 .manual-texto ul, .manual-texto ol { margin: 0 0 12px; padding-left: 24px; }
+/* El panel quita las viñetas a todas las listas: en el manual se devuelven (los pasos van numerados). */
+.manual-texto ul { list-style: disc; }
+.manual-texto ul ul { list-style: circle; }
+.manual-texto ol { list-style: decimal; }
+.manual-texto ol ol { list-style: lower-alpha; }
 .manual-texto li { margin: 4px 0; }
 .manual-texto code { background: var(--superficie-2); border: 1px solid var(--borde); border-radius: 6px; padding: 0 5px; font-size: .92em; }
 .manual-tabla { overflow-x: auto; margin: 0 0 12px; }

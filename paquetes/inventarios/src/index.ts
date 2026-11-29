@@ -54,3 +54,7 @@ export {
   conteoQueBloqueaTraspaso, conteosAbiertosDe, filtrarUnidadesLista, hayOcultamiento, marcaOcultamiento, proyectarMovimiento, proyectarProducto, puedeVerExistencias, recortarFaltantes, MENSAJE_STOCK_OCULTO,
 } from './visibilidad.js';
 export type { ConteoAbierto, Conteos, FaltantesVisibles, MarcaOcultamiento, ProductoProyectado, ProductoVisible } from './visibilidad.js';
+
+// Valor a precio de lista de los pedidos de WhatsApp (D1).
+export { valorarPedido } from './valor-lista.js';
+export type { LineaValorLista, MotivoSinValor, OpcionesValorLista, ValorLista } from './valor-lista.js';
