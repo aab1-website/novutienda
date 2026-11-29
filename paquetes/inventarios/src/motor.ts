@@ -21,6 +21,7 @@ let reloj: () => number = () => Date.now();
 export function fijarReloj(f: () => number): void {
   reloj = f;
 }
+export const ahoraMs = (): number => reloj();
 export const ahoraIso = (): string => new Date(reloj()).toISOString();
 
 export interface EscrituraPlan {

@@ -7,3 +7,6 @@ export type { PrecioMercadoVista } from '../../util/precio.js';
 export type { CotizacionesVigentes, MercadoDeclarado, ProductoPanel } from '../../api/tipos.js';
 // Resumen del turno del doble (la prueba de pruebas/pos lo compara con `resumirTurno` del módulo).
 export { resumirTurnoDoble } from './resumen-turno.js';
+// Resumen de un período del doble (la prueba de pruebas/pos lo compara con `resumirPeriodo` del módulo).
+export { resumirPeriodoDoble } from './resumen-periodo.js';
+export type { AnulacionPeriodoDoble, EntradaResumenPeriodoDoble } from './resumen-periodo.js';

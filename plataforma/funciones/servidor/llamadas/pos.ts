@@ -5,10 +5,10 @@ import { AggregateField, FieldPath } from 'firebase-admin/firestore';
 import { z } from 'zod';
 import {
   abrirTurno, aprobarAnulacion, cancelarCarrito, crearCarrito, guardarCarrito, FILAS_POR_PAGINA, filaTurno, leerAnulacion, leerCarrito, leerCarritosAbiertos, MAX_DOCS_RESUMEN, misCarritos, paginar, resumirTurnoAgregado, resumirCarrito, cerrarTurno, cerrarTurnoForzado, cobrarCredito, confirmarVenta, csvMovimientosCaja, csvVentas, MAX_FILAS_CSV, recortarExportacion,
-  guardarConfigPos, leerConfigPos, leerTurno, proyectarTurno, registrarMovimientoCaja, resolverAprobacion, solicitarAnulacion, solicitarAprobacion,
+  guardarConfigPos, leerAnulacionPeriodo, leerCobroCredito, leerConfigPos, leerMovimientoCaja, leerTurno, leerVenta, MAX_DOCS_PERIODO, resumirPeriodo, proyectarTurno, registrarMovimientoCaja, resolverAprobacion, solicitarAnulacion, solicitarAprobacion,
   type AgregadoVentasMoneda, type Carrito, type CobroCreditoEntrada, type MovimientoCaja, type MovimientoCajaEntrada, type SolicitudAprobacion, type VentaPos,
 } from '@novutienda/pos';
-import { leerCotizacionDe, mercadosDe, SinCotizacionUtilizable, tieneTipoCambio, type CopiaCotizacion } from '@novutienda/nucleo';
+import { leerCotizacionDe, mercadosDe, validarRangoPeriodo, zonaPrincipal, SinCotizacionUtilizable, tieneTipoCambio, type CopiaCotizacion } from '@novutienda/nucleo';
 import { accion, actorPos, type TablaImplementaciones } from './marco.js';
 import { LIMITE, MS, OBJETO, UID, UUID, VACIO, objeto, validarRango, TEXTO } from './comunes.js';
 
@@ -333,6 +333,55 @@ export const accionesPos: TablaImplementaciones = {
         ultimasVentas: ventas.docs.map(datosDe),
         carritos,
       };
+    },
+  }),
+  /**
+   * Resumen de ventas y caja de un período `[desde, hasta)` por moneda, sin convertir (`sup`/`adm`). Fuente única de las cifras de
+   * Tablero, Reportes y CSV: todo sale de `resumirPeriodo`. Cada colección se lee con un rango sobre un solo campo (sin índices
+   * compuestos), hasta `MAX_DOCS_PERIODO`; si alguna lo supera, `truncado`. Incluye el turno abierto con su proyección.
+   */
+  resumenPeriodo: accion({
+    // Se valida con el núcleo (ISO en UTC, desde < hasta, tope de días, zona IANA canónica); `objeto` es estricto con claves extra.
+    esquema: objeto({ desde: z.string().max(40), hasta: z.string().max(40), zona: z.string().max(64) }),
+    ejecutar: async (c, d) => {
+      const rango = validarRangoPeriodo(d);
+      if (!rango.ok) throw new HttpsError('invalid-argument', rango.error);
+      const { desdeMs, hastaMs, zona } = rango.valor;
+      const comercial = await c.e.comercialDelTenant(c.tenantId);
+      const zonaDelNegocio = zonaPrincipal(comercial);
+      if (zonaDelNegocio !== undefined && zona !== zonaDelNegocio) throw new HttpsError('invalid-argument', 'La zona horaria del período no coincide con la del negocio.');
+      const { monedas } = comercial;
+      const leer = async (col: string, campo: string): Promise<{ docs: Record<string, unknown>[]; truncado: boolean }> => {
+        const snap = await c.e.firestore.collection(ruta(c.tenantId, col)).where(campo, '>=', desdeMs).where(campo, '<', hastaMs).orderBy(campo, 'asc').limit(MAX_DOCS_PERIODO + 1).get();
+        return { docs: snap.docs.slice(0, MAX_DOCS_PERIODO).map(datosDe), truncado: snap.size > MAX_DOCS_PERIODO };
+      };
+      const [creadas, anuladas, anulaciones, cobros, movimientos, activo] = await Promise.all([
+        leer('ventas', 'creadoEnMs'), leer('ventas', 'anuladaEnMs'), leer('anulaciones', 'creadoEnMs'), leer('cobros_credito', 'creadoEnMs'), leer('movimientos_caja', 'creadoEnMs'),
+        c.e.firestore.doc(ruta(c.tenantId, 'pos_config', 'turno_activo')).get(),
+      ]);
+      const resumen = resumirPeriodo({
+        ventasCreadas: creadas.docs.map((x) => leerVenta(x)),
+        ventasAnuladas: anuladas.docs.map((x) => leerVenta(x)),
+        anulaciones: anulaciones.docs.map((x) => leerAnulacionPeriodo(x)),
+        cobros: cobros.docs.map((x) => leerCobroCredito(x)),
+        movimientos: movimientos.docs.map((x) => leerMovimientoCaja(x)),
+        truncado: creadas.truncado || anuladas.truncado || anulaciones.truncado || cobros.truncado || movimientos.truncado,
+        declaradas: monedas,
+      });
+      // Turno abierto: igual que `supervision` (sin carritos ni ventas).
+      let turnoAbierto: Record<string, unknown> | null = null;
+      const activoDatos = activo.data();
+      if (activoDatos !== undefined) {
+        const doc = (await c.e.firestore.doc(ruta(c.tenantId, 'turnos', String(activoDatos['turnoId']))).get()).data();
+        if (doc !== undefined) {
+          const valido = leerTurno(doc, monedas);
+          turnoAbierto = {
+            turnoId: valido.turnoId, cajaId: valido.cajaId, cajeroUid: valido.cajeroUid, abiertoEnMs: valido.abiertoEnMs,
+            proyeccion: proyectarTurno(valido, monedas), abiertoAntesDelPeriodo: valido.abiertoEnMs < desdeMs,
+          };
+        }
+      }
+      return { resumen, turnoAbierto, periodo: { desde: d.desde, hasta: d.hasta, zona: d.zona } };
     },
   }),
   turnos: accion({

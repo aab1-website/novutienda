@@ -1,0 +1,24 @@
+/* Manual */
+.manual { display: grid; gap: 20px; grid-template-columns: minmax(0, 1fr); align-items: start; }
+.manual-indice { background: var(--superficie); border: 1px solid var(--borde); border-radius: 16px; padding: 14px; }
+.manual-indice h2 { font-size: 15px; margin: 0 0 8px; color: var(--texto-suave); }
+.manual-indice ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.manual-indice a { display: block; padding: 10px 12px; border-radius: 10px; color: var(--texto); text-decoration: none; }
+.manual-indice a[aria-current='page'] { background: var(--cta); color: var(--cta-texto); }
+.manual-texto { background: var(--superficie); border: 1px solid var(--borde); border-radius: 16px; padding: 20px; min-width: 0; overflow-wrap: anywhere; }
+.manual-texto h2 { margin: 24px 0 10px; }
+.manual-texto h3 { margin: 18px 0 8px; }
+.manual-texto h4 { margin: 14px 0 6px; font-size: 16px; }
+.manual-texto p { margin: 0 0 12px; }
+.manual-texto ul, .manual-texto ol { margin: 0 0 12px; padding-left: 24px; }
+.manual-texto li { margin: 4px 0; }
+.manual-texto code { background: var(--superficie-2); border: 1px solid var(--borde); border-radius: 6px; padding: 0 5px; font-size: .92em; }
+.manual-tabla { overflow-x: auto; margin: 0 0 12px; }
+.manual-tabla table { border-collapse: collapse; min-width: 100%; }
+.manual-tabla th, .manual-tabla td { border: 1px solid var(--borde); padding: 8px 10px; text-align: left; vertical-align: top; }
+.manual-tabla th { background: var(--superficie-2); }
+.manual-volver { display: inline-block; margin: 0 0 12px; }
+@media (min-width: 900px) {
+  .manual { grid-template-columns: 260px minmax(0, 1fr); }
+  .manual-indice { position: sticky; top: 12px; }
+}

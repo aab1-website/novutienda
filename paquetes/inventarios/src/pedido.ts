@@ -6,6 +6,7 @@ import {
   type DatosVentaAnuladaV1,
   type DatosVentaAnuladaV2,
   type EjecutorTransacciones,
+  type RedondeoPorMoneda,
   type SobreEvento,
   type TransaccionBandeja,
   type TransaccionIdentidad,
@@ -14,7 +15,8 @@ import { EntradaInvalida, EstadoInvalido, ErrorInventario, OperacionConflicto, S
 import { hashSalida, aplicarReversion, aplicarSalida, idOperacionReversion, idOperacionSalida, prepararReversion, prepararSalida, type LineaResuelta, type ReferenciaSalida } from './puerto.js';
 import { exigirCantidad, exigirProducto, exigirSegmento, exigirTenant, MAX_LINEAS } from './ids.js';
 import { verificarFirma } from '@novutienda/nucleo/servidor';
-import { Lector, type Autor, type Datos } from './motor.js';
+import { Lector, ahoraMs, type Autor, type Datos } from './motor.js';
+import { valorarPedido, type OpcionesValorLista } from './valor-lista.js';
 
 
 /** Actor de las operaciones originadas por el sistema (pedidos y anulaciones por evento). */
@@ -55,6 +57,7 @@ export async function confirmarPedido(
   tx: TransaccionIdentidad,
   e: { tenantId: string; pedidoId: string; items: readonly ItemPedido[]; nota?: string },
   por: Autor = ACTOR_SISTEMA,
+  opciones: OpcionesValorLista = {},
 ): Promise<ResultadoPedido> {
   const tenantId = exigirTenant(e.tenantId);
   const pedidoId = exigirSegmento(e.pedidoId, 'pedidoId');
@@ -76,7 +79,9 @@ export async function confirmarPedido(
   }
   try {
     const plan = await prepararSalida(tx, tenantId, lineas);
-    aplicarSalida(tx, plan, ref, por, e.nota === undefined || e.nota === '' ? undefined : exigirNota(e.nota));
+    // D1: valor a precio de lista y cotización del momento, congelados en la operación (lecturas antes de escribir).
+    const valorLista = await valorarPedido(tx, tenantId, lineas, ahoraMs(), opciones);
+    aplicarSalida(tx, plan, ref, por, e.nota === undefined || e.nota === '' ? undefined : exigirNota(e.nota), valorLista);
     return { ok: true, operacionId: opId, repetida: false, lineas: plan.lineas };
   } catch (error) {
     if (!(error instanceof StockInsuficiente)) throw error;
@@ -300,7 +305,10 @@ export async function confirmarPedidoFirmado(
   if (rechazo !== undefined) return rechazo;
   try {
     const p = leerCuerpoPedido(s.cuerpo);
-    const r = await deps.db.runTransaction((tx) => confirmarPedido(tx, { tenantId: s.tenantId, pedidoId: p.pedidoId, items: p.items, ...(p.nota !== undefined ? { nota: p.nota } : {}) }));
+    const opciones = await opcionesDeValor(deps);
+    const r = await deps.db.runTransaction((tx) =>
+      confirmarPedido(tx, { tenantId: s.tenantId, pedidoId: p.pedidoId, items: p.items, ...(p.nota !== undefined ? { nota: p.nota } : {}) }, ACTOR_SISTEMA, opciones),
+    );
     if (r.ok) return { estado: 200, cuerpo: { ok: true, operacionId: r.operacionId, repetida: r.repetida } };
     return { estado: 409, cuerpo: { ok: false, error: 'stock-insuficiente', faltantes: r.faltantes } };
   } catch (error) {
@@ -343,6 +351,18 @@ interface DependenciasFirmadas {
   readonly secreto: string;
   readonly ahora?: () => number;
   readonly autorizado?: () => Promise<boolean>;
+  /** Política de redondeo efectiva del tenant para el valor a precio de lista (D1). Sin ella, la de su configuración comercial. */
+  readonly redondeo?: () => Promise<RedondeoPorMoneda>;
+}
+
+/** D1: la política de redondeo efectiva; si su lector falla, el pedido se confirma igual con el valor `sin-redondeo`. */
+async function opcionesDeValor(deps: DependenciasFirmadas): Promise<OpcionesValorLista> {
+  if (deps.redondeo === undefined) return {};
+  try {
+    return { redondeo: await deps.redondeo() };
+  } catch {
+    return { redondeoNoDisponible: true };
+  }
 }
 
 /** Firma y control de encendido (este solo tras una firma válida: no revela el estado de los módulos a un anónimo). */
