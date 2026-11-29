@@ -46,7 +46,7 @@ describe('Inicio: bloque de Inventario', () => {
   it('las alertas enlazan a su detalle, sin mermas ni conteos (van en «Pendientes»), y avisan si el servidor recortó', () => {
     render(h(ResumenInventario, { r: { ...vacio, truncado: true, alertas: { bajoMinimo: 2, agotados: 1, mermasPorResolver: 1, conteosAbiertos: 1, criticos: [{ productoId: 'p', nombre: 'Cable', stock: 1, minimo: 5 }] } } }));
     expect(screen.getByRole('link', { name: /^Productos bajo el mínimo\s*2$/ }).getAttribute('href')).toBe('#/inventario/productos?mostrar=bajo');
-    expect(screen.getByRole('link', { name: /^Productos agotados\s*1$/ }).getAttribute('href')).toBe('#/inventario/productos');
+    expect(screen.getByRole('link', { name: /^Productos agotados\s*1$/ }).getAttribute('href')).toBe('#/inventario/productos?mostrar=agotado');
     expect(screen.queryByText(/merma/i)).toBeNull();
     expect(screen.queryByText(/conteo abierto/)).toBeNull();
     expect(screen.getByText('quedan 1 (mínimo 5)')).toBeTruthy();

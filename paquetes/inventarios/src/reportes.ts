@@ -58,7 +58,7 @@ export interface MontoPorMoneda {
 }
 
 export interface ResumenInventario {
-  /** Por tipo de movimiento: cuántos movimientos y cuántas unidades movidas (Σ |delta|). */
+  /** Por tipo de movimiento: cuántos movimientos y cuántas unidades movidas (Σ |delta|; el traspaso, solo por su entrada). */
   readonly movimientosPorTipo: Readonly<Record<string, { readonly movimientos: number; readonly unidades: number }>>;
   readonly pedidosWhatsapp: {
     readonly confirmados: number;
@@ -114,8 +114,11 @@ export function resumirPeriodoInventario(e: EntradaResumenInventario): ResumenIn
   const operacionesIngreso = new Set<string>();
   for (const m of e.movimientos) {
     const t = (porTipo[m.tipo] ??= { movimientos: 0, unidades: 0 });
-    t.movimientos += 1;
-    t.unidades += Math.abs(m.delta);
+    // Un traspaso deja dos movimientos por línea (sale de un almacén y entra a otro): se cuenta una vez, por su entrada.
+    if (!(m.tipo === 'traspaso' && m.delta < 0)) {
+      t.movimientos += 1;
+      t.unidades += Math.abs(m.delta);
+    }
     if (m.tipo === 'pedido') unidadesConfirmadas += -m.delta;
     if (m.tipo === 'anulacion' && m.referencia?.tipo === 'pedido') unidadesAnuladas += m.delta;
     if (m.tipo === 'ingreso') {

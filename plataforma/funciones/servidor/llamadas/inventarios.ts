@@ -225,6 +225,10 @@ async function exigirSinVariantes(c: Contexto, lineas: readonly LineaIngreso[]):
 
 /** Tope de documentos leídos por colección en un resumen de período; con más, la respuesta lleva `truncado` y la pantalla avisa. */
 export const TOPE_RESUMEN_PERIODO = 5_000;
+/** Productos bajo el mínimo que se leen para elegir los 5 más críticos (la cifra total sale de un agregado, sin tope). */
+const TOPE_CRITICOS = 500;
+/** Rutas por `getAll`. */
+const LOTE_LECTURA = 300;
 const msDe = (v: unknown): number => {
   if (v instanceof Date) return v.getTime();
   if (typeof v === 'object' && v !== null && typeof (v as { toMillis?: unknown }).toMillis === 'function') return (v as { toMillis(): number }).toMillis();
@@ -261,8 +265,10 @@ async function delPeriodo(c: Contexto, coleccion: string, campo: string, p: { de
   let q = c.e.firestore.collection(ruta(c.tenantId, coleccion)).where(campo, '>=', new Date(p.desdeMs)).where(campo, '<', new Date(p.hastaMs));
   // Con un filtro de igualdad (p. ej. `tipo`) se usa el índice compuesto (igualdad, fecha) que ya existe.
   if (igual !== undefined) q = q.where(igual[0], '==', igual[1]);
-  const docs = (await q.orderBy(campo, 'asc').limit(TOPE_RESUMEN_PERIODO + 1).get()).docs;
-  return { docs: docs.slice(0, TOPE_RESUMEN_PERIODO).map((x) => ({ id: x.id, data: datosDe(x) })), truncado: docs.length > TOPE_RESUMEN_PERIODO };
+  // Orden DESCENDENTE: los índices compuestos existentes son (igualdad ASC, fecha DESC) y Firestore no los recorre al revés. Se
+  // devuelve en orden ascendente; con más del tope se conservan los más recientes y `truncado` lo avisa.
+  const docs = (await q.orderBy(campo, 'desc').limit(TOPE_RESUMEN_PERIODO + 1).get()).docs;
+  return { docs: docs.slice(0, TOPE_RESUMEN_PERIODO).reverse().map((x) => ({ id: x.id, data: datosDe(x) })), truncado: docs.length > TOPE_RESUMEN_PERIODO };
 }
 
 const unidadesDeLineas = (v: unknown): number => {
@@ -278,16 +284,27 @@ async function pedidosDelPeriodo(c: Contexto, p: { desdeMs: number; hastaMs: num
   const rechazosQ = c.e.firestore.collection(ruta(c.tenantId, 'auditoria'))
     .where('accion', '==', 'inventarios.pedido-rechazado').where('en', '>=', new Date(p.desdeMs)).where('en', '<', new Date(p.hastaMs))
     .orderBy('en', 'desc').limit(TOPE_RESUMEN_PERIODO + 1);
-  const [ops, rech] = await Promise.all([delPeriodo(c, 'operaciones', 'fecha', p), rechazosQ.get()]);
-  const pedidos = ops.docs.filter((o) => esConfirmacionPedido(o.id) || esAnulacionPedido(o.id));
-  // Una anulación vale lo que valió su confirmación (quizá de otro período): se leen esas confirmaciones.
-  const originales = pedidos.filter((o) => esAnulacionPedido(o.id)).map((o) => `nc-${pedidoDeOperacion(o.id)}`);
-  const leidos = originales.length === 0 ? [] : await c.e.firestore.getAll(...originales.map((id) => c.e.firestore.doc(ruta(c.tenantId, 'operaciones', id))));
-  const deOriginal = new Map(leidos.filter((x) => x.exists).map((x) => [x.id, datosDe(x)]));
-  const operaciones = pedidos.map((o): OperacionPedidoDetalle => {
-    const origen = esAnulacionPedido(o.id) ? deOriginal.get(`nc-${pedidoDeOperacion(o.id)}`) : o.data;
+  // Las operaciones de pedidos se hallan por sus movimientos (`pedido` y `anulacion`, índice (tipo, fecha)), sin recorrer todas las
+  // operaciones del período (ventas de caja incluidas). Límite aceptado: un pedido cuyas líneas son todas de productos que no
+  // controlan stock no mueve existencias y no aparece.
+  const [movPedidos, movAnulaciones, rech] = await Promise.all([
+    delPeriodo(c, 'movimientos', 'fecha', p, ['tipo', 'pedido']), delPeriodo(c, 'movimientos', 'fecha', p, ['tipo', 'anulacion']), rechazosQ.get(),
+  ]);
+  const ids = new Set<string>();
+  for (const m of [...movPedidos.docs, ...movAnulaciones.docs]) {
+    const id = String(m.data['operacionId'] ?? '');
+    if (esConfirmacionPedido(id) || esAnulacionPedido(id)) ids.add(id);
+  }
+  // Una anulación vale lo que valió su confirmación (quizá de otro período): se leen también esas confirmaciones.
+  const originales = [...ids].filter(esAnulacionPedido).map((id) => `nc-${pedidoDeOperacion(id)}`);
+  const leidos = await leerPorLotes(c, [...new Set([...ids, ...originales])].map((id) => ruta(c.tenantId, 'operaciones', id)));
+  const porId = new Map(leidos.filter((x) => x.existe).map((x) => [x.id, x.data]));
+  const operaciones = [...ids].sort().flatMap((id): OperacionPedidoDetalle[] => {
+    const op = porId.get(id);
+    if (op === undefined) return [];
+    const origen = esAnulacionPedido(id) ? porId.get(`nc-${pedidoDeOperacion(id)}`) : op;
     const valor = origen?.['valorLista'];
-    return { id: o.id, fechaMs: msDe(o.data['fecha']), unidades: unidadesDeLineas(origen?.['resultado']), ...(valor !== undefined ? { valorLista: valor } : {}) };
+    return [{ id, fechaMs: msDe(op['fecha']), unidades: unidadesDeLineas(origen?.['resultado']), ...(valor !== undefined ? { valorLista: valor } : {}) }];
   });
   const rechazos = rech.docs.slice(0, TOPE_RESUMEN_PERIODO).map((x): RechazoPedido => {
     const d = datosDe(x);
@@ -295,16 +312,20 @@ async function pedidosDelPeriodo(c: Contexto, p: { desdeMs: number; hastaMs: num
     const faltantes = Array.isArray(r?.faltantes) ? (r.faltantes as { pedido?: unknown }[]) : [];
     return { pedidoId: typeof r?.pedidoId === 'string' ? r.pedidoId : x.id, fechaMs: msDe(d['en']), unidades: faltantes.reduce((n, f) => n + (typeof f.pedido === 'number' ? f.pedido : 0), 0) };
   });
-  return { operaciones, rechazos, truncado: ops.truncado || rech.docs.length > TOPE_RESUMEN_PERIODO };
+  return { operaciones, rechazos, truncado: movPedidos.truncado || movAnulaciones.truncado || rech.docs.length > TOPE_RESUMEN_PERIODO };
 }
 
 /** Alertas del momento (T10). `null` si el rol no ve existencias por un conteo abierto (visibilidad.ts). */
 async function alertasInventario(c: Contexto, oculto: boolean): Promise<AlertasInventario | null> {
   if (oculto) return null;
   const col = (n: string) => c.e.firestore.collection(ruta(c.tenantId, n));
-  const [bajos, agotados, mermas, conteos] = await Promise.all([
-    col('productos').where('bajoMinimo', '==', true).limit(500).get(),
-    col('productos').where('activo', '==', true).where('stockTotal', '==', 0).count().get(),
+  // Bajo el mínimo y agotados con el MISMO criterio: productos activos. Las cifras salen de agregados (sin tope); los críticos, de
+  // una lectura acotada: con más de `TOPE_CRITICOS` bajo el mínimo, los 5 mostrados son los de menor stock entre esos.
+  const activos = col('productos').where('activo', '==', true);
+  const [bajos, nBajos, agotados, mermas, conteos] = await Promise.all([
+    activos.where('bajoMinimo', '==', true).limit(TOPE_CRITICOS).get(),
+    activos.where('bajoMinimo', '==', true).count().get(),
+    activos.where('stockTotal', '==', 0).count().get(),
     col('mermas').where('estado', '==', 'solicitada').count().get(),
     col('conteos').where('estado', '==', 'abierto').count().get(),
   ]);
@@ -312,7 +333,17 @@ async function alertasInventario(c: Contexto, oculto: boolean): Promise<AlertasI
     .map((x) => ({ productoId: x.id, nombre: String(x.data()['nombre'] ?? x.id), stock: Number(x.data()['stockTotal'] ?? 0), minimo: Number(x.data()['minimo'] ?? 0) }))
     .sort((a, b) => a.stock - b.stock || a.nombre.localeCompare(b.nombre, 'es'))
     .slice(0, 5);
-  return { bajoMinimo: bajos.size, agotados: agotados.data().count, mermasPorResolver: mermas.data().count, conteosAbiertos: conteos.data().count, criticos };
+  return { bajoMinimo: nBajos.data().count, agotados: agotados.data().count, mermasPorResolver: mermas.data().count, conteosAbiertos: conteos.data().count, criticos };
+}
+
+/** Lee documentos por ruta en lotes (un `getAll` con miles de rutas es una sola llamada enorme). */
+async function leerPorLotes(c: Contexto, rutas: readonly string[]): Promise<{ id: string; existe: boolean; data: Record<string, unknown> }[]> {
+  const salida: { id: string; existe: boolean; data: Record<string, unknown> }[] = [];
+  for (let i = 0; i < rutas.length; i += LOTE_LECTURA) {
+    const docs = await c.e.firestore.getAll(...rutas.slice(i, i + LOTE_LECTURA).map((r) => c.e.firestore.doc(r)));
+    for (const d of docs) salida.push({ id: d.id, existe: d.exists, data: d.exists ? datosDe(d) : {} });
+  }
+  return salida;
 }
 
 // ---- Reportes de la página de Reportes (`inventarios.reporte`) -------------------------------------------------------------
@@ -962,7 +993,7 @@ export const accionesInventarios: TablaImplementaciones = {
   /**
    * Resumen del período para el Tablero (plan §2.2: T8 pedidos de WhatsApp, T9 movimientos, T10 alertas) e ingresos de mercadería
    * a costo vigente (D3; el valor solo para `adm`, D5). Recibe el período ya resuelto `{desde, hasta, zona}` (contrato entre
-   * sesiones). Pedidos: confirmados y anulados POR FECHA DE SU OPERACIÓN; el dinero es «a precio de lista» (D1) y la anulación
+   * sesiones). Pedidos: confirmados y anulados POR LA FECHA DE SU OPERACIÓN; el dinero es «a precio de lista» (D1) y la anulación
    * resta el valor de su confirmación original. Rechazados por stock: pedidos distintos auditados en el período.
    */
   resumenPeriodo: accion({
