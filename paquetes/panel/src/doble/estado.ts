@@ -1,4 +1,4 @@
-import type { RedondeoPorMoneda, Rol } from '@novutienda/nucleo';
+import { fechaEnZona, type RedondeoPorMoneda, type Rol } from '@novutienda/nucleo';
 import { ErrorApi } from '../api/errores.js';
 import { UBICACIONES } from '../api/tipos.js';
 import type {
@@ -96,8 +96,8 @@ export interface Contexto {
 }
 
 export const iso = (ms: number): string => new Date(ms).toISOString();
-/** Fecha de calendario en La Paz (UTC-4) como aaaa-mm-dd. */
-export const fechaLaPaz = (ms: number): string => new Date(ms - 4 * 3600_000).toISOString().slice(0, 10);
+/** Día civil en la zona del mercado principal del doble (BO, America/La_Paz), como lo resuelve el núcleo: sin desfase fijo. */
+export const fechaLaPaz = (ms: number): string => fechaEnZona(ms, 'America/La_Paz');
 
 export function auditar(c: Contexto, accion: string, ruta: string, motivo?: string): void {
   c.e.auditoria.push({
@@ -154,8 +154,8 @@ export function crearEstado(ahora: number): EstadoDoble {
     modulos: ['inventarios', 'pos', 'recibos', 'consola', 'website'],
     comercial: {
       mercados: [
-        { id: 'BO', nombre: 'Bolivia', monedaVenta: 'BOB', monedaBase: 'USD', tieneTipoCambio: true },
-        { id: 'AR', nombre: 'Argentina', monedaVenta: 'ARS', monedaBase: 'USD', tieneTipoCambio: true },
+        { id: 'BO', nombre: 'Bolivia', monedaVenta: 'BOB', monedaBase: 'USD', tieneTipoCambio: true, zonaHoraria: 'America/La_Paz' },
+        { id: 'AR', nombre: 'Argentina', monedaVenta: 'ARS', monedaBase: 'USD', tieneTipoCambio: true, zonaHoraria: 'America/Argentina/Buenos_Aires' },
       ],
       monedasCaja: ['BOB', 'USD', 'ARS'],
       monedaCosto: 'USD',

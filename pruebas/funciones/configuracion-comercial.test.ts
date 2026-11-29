@@ -15,8 +15,8 @@ const B = 'comercial-b';
 const C = 'comercial-c';
 const TRES_MONEDAS = {
   mercados: [
-    { id: 'BO', nombre: 'Bolivia', monedaVenta: 'BOB', monedaBase: 'USD', tieneTipoCambio: true },
-    { id: 'AR', nombre: 'Argentina', monedaVenta: 'ARS', monedaBase: 'USD', tieneTipoCambio: true },
+    { id: 'BO', nombre: 'Bolivia', monedaVenta: 'BOB', monedaBase: 'USD', tieneTipoCambio: true, zonaHoraria: 'America/La_Paz' },
+    { id: 'AR', nombre: 'Argentina', monedaVenta: 'ARS', monedaBase: 'USD', tieneTipoCambio: true, zonaHoraria: 'America/Argentina/Buenos_Aires' },
   ],
   monedasCaja: ['BOB', 'USD', 'ARS'],
 };
@@ -57,7 +57,7 @@ describe.skipIf(!hayEmulador)('consola.configuracionComercial (emulador)', () =>
 
   it('un usuario de otro tenant obtiene la suya y no puede pedir la ajena', async () => {
     const suya = await accion('consola', 'configuracionComercial', {}, deB.token, B); // deB es `adm`
-    expect(suya.resultado).toEqual({ mercados: [{ id: 'PE', nombre: 'Perú', monedaVenta: 'PEN', monedaBase: 'USD', tieneTipoCambio: true }], monedasCaja: ['PEN', 'USD'], monedaCosto: 'EUR' });
+    expect(suya.resultado).toEqual({ mercados: [{ id: 'PE', nombre: 'Perú', monedaVenta: 'PEN', monedaBase: 'USD', tieneTipoCambio: true, zonaHoraria: 'America/Lima' }], monedasCaja: ['PEN', 'USD'], monedaCosto: 'EUR' });
     expect((await accion('consola', 'configuracionComercial', {}, deB.token, A)).status).toBe(403);
     expect((await accion('consola', 'configuracionComercial', {}, u.adm.token, B)).status).toBe(403);
   });
