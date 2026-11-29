@@ -1,12 +1,17 @@
 import { describe, expect, it } from 'vitest';
 import { CAPITULOS, INTRODUCCION } from './capitulos.js';
-import { idDePantalla, leerLinea, leerMarkdown, type Bloque, type Linea, type Lista } from './markdown.js';
+import { idDePantalla, leerLinea, leerMarkdown, sinComentarios, type Bloque, type Linea, type Lista } from './markdown.js';
 import { PANTALLAS } from '../../util/pantallas.generado.js';
 
 const resolver = (d: string): string | null => (d === '01-venta.md' ? 'venta' : d === 'README.md' ? '' : null);
 const texto = (ls: readonly Linea[]): string => ls.map((l) => (l.t === 'texto' || l.t === 'codigo' ? l.v : texto(l.hijos))).join('');
 
 describe('lector de markdown', () => {
+  it('quita comentarios anidados o armados al recortar, sin dejar «<!--»', () => {
+    expect(sinComentarios('a<!<!-- x -->-- y -->b')).toBe('ab');
+    expect(sinComentarios('<!-- uno --><!-- dos -->texto')).toBe('texto');
+  });
+
   it('lee títulos, párrafos (unidos por línea) y descarta comentarios', () => {
     const b = leerMarkdown('<!-- pantalla: venta -->\n# Uno\n\n## Dos\n### Tres\n#### Cuatro\n\nlínea a\nlínea b\n<!-- nota\ninterna -->\n', resolver);
     expect(b.map((x) => (x.t === 'titulo' ? x.nivel : x.t))).toEqual([1, 2, 3, 4, 'parrafo']);

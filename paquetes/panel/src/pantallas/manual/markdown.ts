@@ -70,8 +70,19 @@ interface Nivel {
   readonly lista: Lista;
 }
 
+/** Quita los comentarios `<!-- … -->` hasta que no quede ninguno (un recorte puede armar otro, p. ej. `<!<!-- x -->-- y -->`). */
+export function sinComentarios(texto: string): string {
+  let antes: string;
+  let ahora = texto;
+  do {
+    antes = ahora;
+    ahora = ahora.replace(COMENTARIO, '');
+  } while (ahora !== antes);
+  return ahora;
+}
+
 export function leerMarkdown(texto: string, resolver: ResolverEnlace = () => null): Bloque[] {
-  const lineas = texto.replace(COMENTARIO, '').replace(/\r\n?/g, '\n').split('\n');
+  const lineas = sinComentarios(texto).replace(/\r\n?/g, '\n').split('\n');
   const bloques: Bloque[] = [];
   let parrafo: string[] = [];
   let pila: Nivel[] = [];
