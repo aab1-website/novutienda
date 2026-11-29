@@ -250,6 +250,23 @@ describe('barra superior y menú lateral izquierdo', () => {
     expect(screen.getByText(/Administrador/)).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Salir' })).toBeTruthy();
   });
+  it('la barra muestra el nombre del comercio de la caja; sin pos, el del panel; nunca el identificador', async () => {
+    montar();
+    await entrar('adm@ejemplo.test', 'clave-adm-1');
+    await waitFor(() => expect(document.querySelector('.marca-nombre')?.textContent).toBe('Negocio de ejemplo'));
+    expect(document.querySelector('.cabecera')?.textContent).not.toContain('demo');
+    cleanup();
+    montar(['pos']);
+    await entrar('adm@ejemplo.test', 'clave-adm-1');
+    await listo();
+    expect(document.querySelector('.marca-nombre')?.textContent).toBe('Panel de gestión');
+  });
+  it('con el menú abierto, el resto de la página queda inerte y vuelve al cerrarlo', async () => {
+    const { u } = await abrir();
+    expect(document.getElementById('contenido')?.closest('[inert]')).not.toBeNull();
+    await u.keyboard('{Escape}');
+    expect(document.getElementById('contenido')?.closest('[inert]')).toBeNull();
+  });
   it('abre un panel modal con secciones, íconos y la pantalla actual marcada; el foco va a la actual', async () => {
     const { panel } = await abrir();
     expect(panel.getAttribute('role')).toBe('dialog');

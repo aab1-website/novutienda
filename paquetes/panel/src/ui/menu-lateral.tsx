@@ -9,7 +9,7 @@
 import type { JSX } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import type { UsuarioSesion } from '../sesion/sesion.js';
-import { enfocables } from './capas.js';
+import { abrirCapa, enfocables, enfocablesVivos } from './capas.js';
 import { useGuardia } from './guardia.js';
 import { useOrden } from './reordenar.js';
 
@@ -64,7 +64,7 @@ function Icono({ id }: { id: string }): JSX.Element {
 }
 
 /** Una sección del menú con sus opciones reordenables (arrastrar, o Alt+Mayús+flechas). */
-function Seccion(p: { id: string; titulo: string; opciones: readonly OpcionMenu[]; seccionActual: string; alAvisar: (t: string) => void; alElegir: () => void }): JSX.Element {
+function Seccion(p: { id: string; titulo: string; opciones: readonly OpcionMenu[]; seccionActual: string; alAvisar: (t: string) => void; alElegir: (id: string) => void }): JSX.Element {
   const orden = useOrden(`menu.${p.id}`, p.opciones.map((o) => o.id));
   const lista = orden.orden.flatMap((id) => p.opciones.filter((o) => o.id === id));
   const [arrastrando, setArrastrando] = useState<number | null>(null);
@@ -98,9 +98,8 @@ function Seccion(p: { id: string; titulo: string; opciones: readonly OpcionMenu[
             <a
               href={`#/${o.id}`}
               aria-current={p.seccionActual === o.id ? 'page' : undefined}
-              aria-describedby="ayuda-orden-menu"
               // Elegir una opción cierra el menú aunque sea la pantalla actual (la ruta no cambia y no lo cerraría).
-              onClick={p.alElegir}
+              onClick={() => p.alElegir(o.id)}
               draggable
               onDragStart={(e) => {
                 setArrastrando(n);
@@ -125,7 +124,16 @@ function Seccion(p: { id: string; titulo: string; opciones: readonly OpcionMenu[
         ))}
       </ul>
       {orden.propio && (
-        <button type="button" class="boton-enlace menu-restablecer" onClick={() => { orden.restablecer(); p.alAvisar(`Orden de ${p.titulo} restablecido.`); }}>
+        <button
+          type="button"
+          class="boton-enlace menu-restablecer"
+          onClick={() => {
+            orden.restablecer();
+            p.alAvisar(`Orden de ${p.titulo} restablecido.`);
+            // El botón desaparece: el foco pasa a la primera opción de la sección.
+            setTimeout(() => ul.current?.querySelector<HTMLElement>('a[href]')?.focus(), 0);
+          }}
+        >
           Restablecer el orden de {p.titulo}
         </button>
       )}
@@ -174,8 +182,9 @@ export function CabeceraLateral(p: PropsCabeceraLateral): JSX.Element {
     if (!abierto) return undefined;
     const el = panel.current;
     (el?.querySelector<HTMLElement>('a[aria-current="page"]') ?? el?.querySelector<HTMLElement>('a[href]'))?.focus();
-    // La página detrás no se desplaza mientras el menú está abierto (clase, no estilo en línea: lo prohíbe la CSP).
-    document.documentElement.classList.add('menu-abierto');
+    // Capa modal como los diálogos: el resto de la página queda inerte (también para el cursor del lector de pantalla) y no
+    // se desplaza. El velo va marcado `data-capa-viva` para seguir recibiendo el toque que cierra el menú.
+    const soltar = el === null ? () => undefined : abrirCapa(el);
     const alTeclear = (e: KeyboardEvent): void => {
       if (e.key === 'Escape') {
         e.stopPropagation();
@@ -184,7 +193,7 @@ export function CabeceraLateral(p: PropsCabeceraLateral): JSX.Element {
       }
       if (e.key !== 'Tab' || el === null) return;
       // Foco atrapado: Tab y Mayús+Tab dan la vuelta dentro del panel.
-      const lista = enfocables(el);
+      const lista = [...enfocables(el), ...enfocablesVivos()];
       if (lista.length === 0) return;
       const primero = lista[0] as HTMLElement;
       const ultimo = lista[lista.length - 1] as HTMLElement;
@@ -199,7 +208,7 @@ export function CabeceraLateral(p: PropsCabeceraLateral): JSX.Element {
     document.addEventListener('keydown', alTeclear);
     return () => {
       document.removeEventListener('keydown', alTeclear);
-      document.documentElement.classList.remove('menu-abierto');
+      soltar();
     };
   }, [abierto]);
 
@@ -231,11 +240,11 @@ export function CabeceraLateral(p: PropsCabeceraLateral): JSX.Element {
           Salir
         </button>
       </div>
-      {abierto && <div class="menu-velo" aria-hidden="true" onClick={() => cerrar(true)} />}
+      {abierto && <div class="menu-velo" aria-hidden="true" data-capa-viva="" onClick={() => cerrar(true)} />}
       <div
         id="menu-lateral"
         ref={panel}
-        class={abierto ? 'menu-lateral abierto' : 'menu-lateral'}
+        class="menu-lateral"
         role="dialog"
         aria-modal="true"
         aria-label="Menú"
@@ -250,9 +259,13 @@ export function CabeceraLateral(p: PropsCabeceraLateral): JSX.Element {
         {p.cargando ? (
           <p class="texto-suave">Cargando…</p>
         ) : (
-          <nav aria-label="Menú principal" class="menu-principal">
+          <nav aria-label="Menú principal" aria-describedby="ayuda-orden-menu" class="menu-principal">
             {grupos.map((g) => (
-              <Seccion key={g.id} id={g.id} titulo={g.titulo} opciones={g.opciones} seccionActual={p.seccion} alAvisar={setAviso} alElegir={() => cerrar(false)} />
+              <Seccion key={g.id} id={g.id} titulo={g.titulo} opciones={g.opciones} seccionActual={p.seccion} alAvisar={setAviso} alElegir={(id) => {
+                  cerrar(false);
+                  // La pantalla actual no cambia de ruta: el foco va a su título (como al navegar), no se pierde en la página.
+                  if (id === p.seccion) setTimeout(() => document.querySelector<HTMLElement>('#contenido h1')?.focus(), 0);
+                }} />
             ))}
           </nav>
         )}

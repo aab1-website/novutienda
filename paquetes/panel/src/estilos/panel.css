@@ -39,8 +39,8 @@ main:focus { outline: none; }
 .boton.boton-menu { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 44px; min-height: 44px; padding: 0; }
 .hamburguesa { display: flex; flex-direction: column; gap: 4px; }
 .hamburguesa span { display: block; width: 20px; height: 2px; border-radius: 1px; background: currentColor; }
-/* Panel lateral izquierdo: modal, sobre un velo; en todas las pantallas y anchos. */
-html.menu-abierto body { overflow: hidden; }
+/* Panel lateral izquierdo: modal, sobre un velo; en todas las pantallas y anchos. Vive dentro de .cabecera (sticky, z 40):
+   queda sobre el contenido y bajo los diálogos (200) y los avisos (300) de capas.css. */
 .menu-velo { position: fixed; inset: 0; z-index: 45; background: var(--velo); }
 .menu-lateral { position: fixed; top: 0; left: 0; bottom: 0; z-index: 46; width: min(320px, 86vw); display: flex; flex-direction: column; gap: 8px; padding: 12px 12px 16px; background: var(--superficie); border-right: 1px solid var(--borde); box-shadow: var(--sombra); overflow-y: auto; overscroll-behavior: contain; }
 .menu-lateral[hidden] { display: none; }

@@ -84,7 +84,8 @@ function useNombreComercio(api: ClienteApi, usuario: UsuarioSesion | null, conPo
     api.llamar('leerConfigPos', {}).then(
       (c) => {
         const n = c.negocio.nombre.trim();
-        if (vigente && n !== '') setNombre(n.slice(0, 60));
+        // «Mi negocio» es el valor de fábrica de una caja sin configurar: no es el nombre del comercio.
+        if (vigente && n !== '' && n !== 'Mi negocio') setNombre(n.slice(0, 60));
       },
       () => undefined,
     );
