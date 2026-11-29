@@ -24,6 +24,7 @@ export const manifiestoPanel: ManifiestoModulo = {
     { id: 'usuarios', titulo: 'Usuarios', orden: 80, roles: ['adm'] },
     { id: 'tipoCambio', titulo: 'Tipo de cambio', orden: 85, roles: ['adm'] },
     { id: 'configuracion', titulo: 'Configuración', orden: 90, roles: ['adm'] },
+    { id: 'manual', titulo: 'Manual', orden: 95, roles: ['caj', 'sup', 'adm'] },
   ],
   // Las acciones de usuarios y `modulosActivos` (Central) viajan en el callable `consola`.
   acciones: [
