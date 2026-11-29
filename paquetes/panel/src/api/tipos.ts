@@ -987,3 +987,18 @@ export interface ResumenInicio {
   readonly alertas: readonly AlertaSistema[];
   readonly pendientes: PendientesInicio;
 }
+
+/** Una diferencia del diagnóstico de conciliación (ids, nunca datos de clientes). */
+export interface DiferenciaConciliacion {
+  readonly invariante: 'I1' | 'I2' | 'I3' | 'I4';
+  readonly objeto: string;
+  readonly detalle: string;
+}
+
+export interface ResultadoConciliacion {
+  /** `false` si alguna colección tenía más documentos de los que se revisan. */
+  readonly completo: boolean;
+  readonly total: number;
+  readonly diferencias: readonly DiferenciaConciliacion[];
+  readonly revisados: { readonly ventas: number; readonly turnos: number; readonly movimientos: number; readonly productos: number };
+}

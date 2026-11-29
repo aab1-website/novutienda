@@ -190,3 +190,31 @@ describe('registro del sistema: consola.auditoria (Central) y consola.registrarI
     expect(creados).toHaveLength(1);
   });
 });
+
+describe('consola.conciliar (diagnóstico en vivo, PR-13)', () => {
+  /** Firestore con colecciones fijas; `limit` recorta como el real. */
+  const fs = (cols: Record<string, { id: string; datos: Record<string, unknown> }[]>) => ({
+    collection: (ruta: string) => {
+      const docs = cols[ruta.split('/').pop() ?? ''] ?? [];
+      return { limit: (n: number) => ({ get: async () => ({ docs: docs.slice(0, n).map((d) => ({ id: d.id, data: () => d.datos })) }) }) };
+    },
+  });
+  const ctx = (db: unknown, permitido = true): Contexto =>
+    ({ tenantId: T, rol: 'adm', sesion: { uid: 'u1' }, e: { firestore: db, ahora: () => DESDE, limiteConciliar: { intentar: async () => ({ permitido, reintentarEnSeg: 60 }) } } }) as never;
+  const llamar = async (c: Contexto): Promise<unknown> => accionesSistema['conciliar']!.ejecutar(c, {});
+
+  it('devuelve las diferencias del conciliador del coordinador, con lo revisado', async () => {
+    const db = fs({
+      ventas: [{ id: 'v1', datos: { estado: 'confirmada', lineas: [{ productoId: 'p', almacenId: 'tienda', cantidad: 1 }] } }],
+      productos: [{ id: 'p', datos: { stockTotal: 0 } }],
+    });
+    const r = (await llamar(ctx(db))) as { completo: boolean; total: number; diferencias: { invariante: string; objeto: string }[]; revisados: Record<string, number> };
+    expect(r.completo).toBe(true);
+    expect(r.total).toBe(1);
+    expect(r.diferencias[0]).toMatchObject({ invariante: 'I1', objeto: 'venta v1' });
+    expect(r.revisados).toEqual({ ventas: 1, turnos: 0, movimientos: 0, productos: 1 });
+  });
+  it('respeta el tope por hora', async () => {
+    await expect(llamar(ctx(fs({}), false))).rejects.toMatchObject({ code: 'resource-exhausted' });
+  });
+});

@@ -10,7 +10,7 @@ import type {
   ConMarca, ListaConMarca, PagoEntrada, PlantillaRecibo, ProductoPanel, Recibo, Reserva, ResultadoAnulacion, ResultadoCierre, ResultadoEnvio,
   FuenteImportacion, ResultadoImportacion, ResultadoOperacion, ResultadoEstadoSubida, ResultadoPublicacion, ResultadoVenta, Rol, Seccion, Simulacion, SolicitudAprobacion,
   ResumenCarritoSupervision, CursorTurno, CursorVenta, FilaTurnoVista, ResumenTurnoVista, Tablero, TipoMedio, TurnoPos, UbicacionId, UnidadSerie, UsuarioVista, MercadoTipoCambio, IdMercado, VistaRedondeo, ReglaRedondeoVista, VentaPos, EstadoMerma,
-  TipoMovimiento, VistaComercial, RangoPeriodoVista, ResumenInicio, AlertaSistema,
+  TipoMovimiento, VistaComercial, RangoPeriodoVista, ResumenInicio, AlertaSistema, ResultadoConciliacion,
 } from './tipos.js';
 
 type Vacio = Record<string, never>;
@@ -220,6 +220,8 @@ export interface Contrato {
   alertasSistema: { entrada: { limite?: number }; salida: readonly AlertaSistema[] };
   /** Deja en la auditoría el inicio de sesión (D9). */
   registrarInicioSesion: { entrada: Vacio; salida: Ok };
+  /** Diagnóstico de conciliación en vivo (solo administrador): ¿cuadran ventas, pedidos, inventario y caja? */
+  conciliar: { entrada: Vacio; salida: ResultadoConciliacion };
 }
 
 export type NombreCallable = keyof Contrato;
