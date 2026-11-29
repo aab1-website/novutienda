@@ -2,7 +2,7 @@
 
 Este manual explica, pantalla por pantalla, cómo usar el panel de gestión de su tienda. Está escrito para quien vende, para quien supervisa y para la dueña del comercio. No hace falta saber de computación.
 
-Cada pantalla tiene su propio archivo. Todos siguen el mismo orden:
+Cada pantalla tiene su propia sección. Todas siguen el mismo orden:
 
 1. **Para qué sirve**: qué es la pantalla y quién la ve.
 2. **Paso a paso**: las tareas de todos los días.
@@ -14,20 +14,7 @@ Los nombres de botones, pestañas y mensajes están escritos entre comillas «as
 
 ## Las pantallas
 
-| Archivo | Pantalla |
-|---|---|
-| [01-venta.md](01-venta.md) | Venta: cobrar, turno, carritos, créditos, reporte y cierre |
-| [02-recibos.md](02-recibos.md) | Recibos (para quien vende: «Mis recibos») |
-| [03-inventario.md](03-inventario.md) | Inventario: productos, almacenes, ingresos, traspasos, ajustes y conteo |
-| [04-mermas.md](04-mermas.md) | Mermas: mercadería perdida o dañada |
-| [05-aprobaciones.md](05-aprobaciones.md) | Aprobaciones: descuentos, créditos y anulaciones |
-| [06-supervision.md](06-supervision.md) | Supervisión: cajas abiertas, carritos y registro de acciones |
-| [07-catalogo-y-sitio.md](07-catalogo-y-sitio.md) | Catálogo y sitio: la página web de la tienda |
-| [08-usuarios.md](08-usuarios.md) | Usuarios: quién entra al panel |
-| [09-tipo-de-cambio.md](09-tipo-de-cambio.md) | Tipo de cambio |
-| [10-configuracion.md](10-configuracion.md) | Configuración: datos del negocio, caja, recibos y redondeo |
-
-Lo que todavía no está publicado está anotado en [pantallas-nuevas.md](pantallas-nuevas.md).
+Elija una pantalla en el «Índice». Allí aparecen solo las pantallas que usted usa: quien vende ve «Venta» y «Mis recibos»; quien supervisa y el administrador ven además las suyas. Si su comercio no tiene contratada una pantalla, tampoco aparece.
 
 ## Cómo entrar al panel
 
@@ -80,8 +67,9 @@ Hay tres cargos en pantalla: «Vendedor», «Supervisor» y «Administrador». C
 | Usuarios | No | No | Sí |
 | Tipo de cambio | No | No | Sí |
 | Configuración | No | No | Sí |
+| Manual (este manual) | Sí | Sí | Sí |
 
-Dentro de cada pantalla hay cosas que solo hace el Administrador (por ejemplo, ajustar existencias, cancelar un conteo o publicar el sitio). En cada archivo se dice cuáles.
+Dentro de cada pantalla hay cosas que solo hace el Administrador (por ejemplo, ajustar existencias, cancelar un conteo o publicar el sitio). En cada sección se dice cuáles.
 
 ### Algunas pantallas aparecen solo si su comercio las tiene contratadas
 
