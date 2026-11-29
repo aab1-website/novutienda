@@ -221,9 +221,9 @@ describe('claim y utilidades', () => {
 describe('rango de exportación', () => {
   it('último mes en La Paz, con fin de mes y límite de 366 días', async () => {
     const { rangoUltimoMes, restarMeses, validarRango, diasDelRango } = await import('./rango.js');
-    expect(rangoUltimoMes(Date.UTC(2026, 10, 4, 15, 0, 0))).toEqual({ desde: '2026-10-04', hasta: '2026-11-04' });
+    expect(rangoUltimoMes(Date.UTC(2026, 10, 4, 15, 0, 0), 'America/La_Paz')).toEqual({ desde: '2026-10-04', hasta: '2026-11-04' });
     // 02:00 UTC del 1 de marzo todavía es el 28 de febrero en La Paz.
-    expect(rangoUltimoMes(Date.UTC(2026, 2, 1, 2, 0, 0))).toEqual({ desde: '2026-01-28', hasta: '2026-02-28' });
+    expect(rangoUltimoMes(Date.UTC(2026, 2, 1, 2, 0, 0), 'America/La_Paz')).toEqual({ desde: '2026-01-28', hasta: '2026-02-28' });
     expect(restarMeses('2026-03-31', 1)).toBe('2026-02-28');
     expect(restarMeses('2026-01-15', 1)).toBe('2025-12-15');
     expect(diasDelRango('2025-11-04', '2026-11-04')).toBe(366);
@@ -231,6 +231,28 @@ describe('rango de exportación', () => {
     expect(validarRango('2025-11-03', '2026-11-04')).toMatch(/366/);
     expect(validarRango('2026-11-05', '2026-11-04')).toMatch(/posterior/);
     expect(validarRango('', '2026-11-04')).toMatch(/fechas/);
+  });
+  it('fecha y hora, y bordes del día, en la zona dada', async () => {
+    const { fechaHoraLocal, msDeDia } = await import('./rango.js');
+    const ms = Date.UTC(2026, 11, 1, 3, 30);
+    expect(fechaHoraLocal(ms, 'America/La_Paz')).toBe('30/11/2026 23:30');
+    expect(fechaHoraLocal(ms, 'America/Argentina/Buenos_Aires')).toBe('01/12/2026 00:30');
+    expect(new Date(msDeDia('2026-11-30', false, 'America/La_Paz')).toISOString()).toBe('2026-11-30T04:00:00.000Z');
+    expect(new Date(msDeDia('2026-11-30', true, 'America/La_Paz')).toISOString()).toBe('2026-12-01T03:59:59.999Z');
+  });
+  it('la fecha sale de la zona del negocio de la sesión, no de un UTC-4 fijo', async () => {
+    const { fechaLocal, fechaLaPaz, fijarZonaSesion, rangoUltimoMes, zonaSesion } = await import('./rango.js');
+    const previa = zonaSesion();
+    const ms = Date.UTC(2026, 11, 1, 3, 30); // 30/11 23:30 en La Paz; 01/12 00:30 en Buenos Aires
+    try {
+      expect(fechaLocal(ms, 'America/La_Paz')).toBe('2026-11-30');
+      expect(fechaLocal(ms, 'America/Argentina/Buenos_Aires')).toBe('2026-12-01');
+      fijarZonaSesion('America/Argentina/Buenos_Aires');
+      expect(fechaLaPaz(ms)).toBe('2026-12-01');
+      expect(rangoUltimoMes(ms)).toEqual({ desde: '2026-11-01', hasta: '2026-12-01' });
+    } finally {
+      fijarZonaSesion(previa);
+    }
   });
 });
 

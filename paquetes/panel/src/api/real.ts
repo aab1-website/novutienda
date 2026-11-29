@@ -20,6 +20,8 @@ import type {
 } from './tipos.js';
 import { ID_NEGOCIO } from './tipos.js';
 import { fijarRedondeo } from '../util/precio.js';
+import { msDeDia } from '../util/rango.js';
+import { esFechaCivil } from '@novutienda/nucleo';
 
 export type Modulo = 'pos' | 'inventarios' | 'consola' | 'recibos' | 'medios';
 export type ClaveAccion = `${Modulo}.${string}`;
@@ -61,11 +63,10 @@ const OK = { ok: true } as const;
 /** Centavos de USD → dólares decimales. Ninguna acción vigente lo pide (todas van en centavos); queda como utilidad de presentación. */
 export const usd = (centavos: number): number => centavos / 100;
 
-/** aaaa-mm-dd (calendario de La Paz, UTC-4) → milisegundos Unix, al inicio o al final del día. */
+/** aaaa-mm-dd (calendario de la zona del negocio) → milisegundos Unix, al inicio o al final del día. */
 export function msDeFecha(fecha: string, fin: boolean): number {
-  const t = Date.parse(`${fecha}T${fin ? '23:59:59.999' : '00:00:00.000'}-04:00`);
-  if (Number.isNaN(t)) throw new ErrorApi('invalid-argument', 'La fecha debe tener la forma aaaa-mm-dd.');
-  return t;
+  if (!esFechaCivil(fecha)) throw new ErrorApi('invalid-argument', 'La fecha debe tener la forma aaaa-mm-dd.');
+  return msDeDia(fecha, fin);
 }
 
 const quitar = (o: object, ...claves: string[]): Obj => Object.fromEntries(Object.entries(o).filter(([k]) => !claves.includes(k)));
@@ -101,7 +102,8 @@ function vistaComercialDe(r: unknown): VistaComercial {
     const m = x as Obj;
     const { id, nombre, monedaVenta, monedaBase, tieneTipoCambio } = m;
     if (typeof id !== 'string' || typeof nombre !== 'string' || typeof monedaVenta !== 'string' || typeof monedaBase !== 'string' || typeof tieneTipoCambio !== 'boolean') continue;
-    mercados.push({ id, nombre, monedaVenta, monedaBase, tieneTipoCambio });
+    const zona = m['zonaHoraria'];
+    mercados.push({ id, nombre, monedaVenta, monedaBase, tieneTipoCambio, ...(typeof zona === 'string' && zona !== '' ? { zonaHoraria: zona } : {}) });
   }
   return {
     mercados,

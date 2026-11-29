@@ -800,6 +800,8 @@ export interface VistaComercial {
     readonly monedaVenta: string;
     readonly monedaBase: string;
     readonly tieneTipoCambio: boolean;
+    /** Zona horaria IANA del mercado: decide «hoy» en el Tablero y los reportes. Ausente si el servidor no la entregó. */
+    readonly zonaHoraria?: string;
   }[];
   readonly monedasCaja: readonly string[];
   /** Código de la moneda en que se declara el costo (nunca montos). Ausente si el servidor no lo entregó: no se supone ninguna. */

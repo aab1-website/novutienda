@@ -21,6 +21,7 @@ import { PantallaTipoCambio } from '../pantallas/tipo-cambio.js';
 import { PantallaUsuarios } from '../pantallas/usuarios.js';
 import { PantallaVenta } from '../pantallas/pos/venta.js';
 import { restablecerRedondeo } from '../util/precio.js';
+import { restablecerZonaSesion } from '../util/rango.js';
 
 const NOMBRE_APP = 'Panel de gestión';
 const ROL_TEXTO = { caj: 'Vendedor', sup: 'Supervisor', adm: 'Administrador' } as const;
@@ -140,10 +141,12 @@ function AppInterna({ sesion, api, almacen, usuario }: { sesion: Sesion; api: Cl
     if (guardada !== '' && window.location.hash !== guardada) window.location.hash = guardada;
   }, [usuario]);
 
-  // Al cerrar la sesión (o vencerse) no quedan reglas de redondeo de ese comercio para quien entre después.
+  // Al cerrar la sesión (o vencerse) no quedan reglas de redondeo ni zona horaria de ese comercio para quien entre después.
   const sinSesion = usuario === null;
   useEffect(() => {
-    if (sinSesion) restablecerRedondeo();
+    if (!sinSesion) return;
+    restablecerRedondeo();
+    restablecerZonaSesion();
   }, [sinSesion]);
 
   const carga = useModulosActivos(api, usuario?.uid);

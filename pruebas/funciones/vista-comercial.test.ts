@@ -13,4 +13,7 @@ describe('vistaComercial', () => {
     expect(vistaComercial(COMERCIAL_TRES, true).monedaCosto).toBe('USD');
     expect('monedaCosto' in vistaComercial(COMERCIAL_TRES, false)).toBe(false);
   });
+  it('entrega la zona horaria de cada mercado (decide «hoy» en el Tablero y los reportes)', () => {
+    expect(vistaComercial(COMERCIAL_TRES).mercados.map((m) => m.zonaHoraria)).toEqual(COMERCIAL_TRES.mercados.map((m) => m.zonaHoraria));
+  });
 });
