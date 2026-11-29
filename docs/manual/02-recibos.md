@@ -1,3 +1,4 @@
+<!-- pantalla: recibos -->
 # Recibos
 
 ## Para qué sirve

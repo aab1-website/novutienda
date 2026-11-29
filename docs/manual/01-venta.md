@@ -1,3 +1,4 @@
+<!-- pantalla: venta -->
 # Venta
 
 ## Para qué sirve

@@ -157,10 +157,10 @@ const TODOS = ['inventarios', 'pos', 'recibos', 'consola', 'website'] as const;
 
 describe('menú por rol', () => {
   it('vendedor: Venta y Mis recibos', () => {
-    expect(menuPara('caj', TODOS).map((i) => i.titulo)).toEqual(['Venta', 'Mis recibos']);
+    expect(menuPara('caj', TODOS).map((i) => i.titulo)).toEqual(['Venta', 'Mis recibos', 'Manual']);
   });
   it('supervisor agrega inventario, mermas, aprobaciones y supervisión', () => {
-    expect(menuPara('sup', TODOS).map((i) => i.id)).toEqual(['venta', 'recibos', 'inventario', 'mermas', 'aprobaciones', 'supervision', 'catalogo']);
+    expect(menuPara('sup', TODOS).map((i) => i.id)).toEqual(['venta', 'recibos', 'inventario', 'mermas', 'aprobaciones', 'supervision', 'catalogo', 'manual']);
   });
   it('administrador ve todo', () => {
     expect(menuPara('adm', TODOS)).toHaveLength(ITEMS_MENU.length);
@@ -171,13 +171,13 @@ describe('menú por rol', () => {
   });
   it('un módulo apagado quita sus pantallas del menú y de puedeVer; Central no depende de módulos', () => {
     const sinPos = TODOS.filter((m) => m !== 'pos');
-    expect(menuPara('adm', sinPos).map((i) => i.id)).toEqual(['recibos', 'inventario', 'mermas', 'catalogo', 'usuarios', 'tipoCambio', 'configuracion']);
+    expect(menuPara('adm', sinPos).map((i) => i.id)).toEqual(['recibos', 'inventario', 'mermas', 'catalogo', 'usuarios', 'tipoCambio', 'configuracion', 'manual']);
     expect(puedeVer('adm', 'venta', sinPos)).toBe(false);
-    expect(menuPara('adm', []).map((i) => i.id)).toEqual(['usuarios', 'tipoCambio', 'configuracion']);
+    expect(menuPara('adm', []).map((i) => i.id)).toEqual(['usuarios', 'tipoCambio', 'configuracion', 'manual']);
   });
   it('falla cerrado: sin módulos conocidos solo se ven las pantallas de Central', () => {
-    expect(menuPara('adm', null).map((i) => i.id)).toEqual(['usuarios', 'tipoCambio', 'configuracion']);
-    expect(menuPara('caj', null)).toEqual([]);
+    expect(menuPara('adm', null).map((i) => i.id)).toEqual(['usuarios', 'tipoCambio', 'configuracion', 'manual']);
+    expect(menuPara('caj', null).map((i) => i.id)).toEqual(['manual']);
     expect(puedeVer('adm', 'venta', null)).toBe(false);
     expect(puedeVer('adm', 'usuarios', null)).toBe(true);
   });
@@ -186,7 +186,7 @@ describe('menú por rol', () => {
     expect(rutaPorOmision('caj', ['recibos'])).toBe('#/recibos');
     expect(rutaPorOmision('adm', ['inventarios'])).toBe('#/inventario');
     expect(rutaPorOmision('adm', null)).toBe('#/usuarios');
-    expect(rutaPorOmision('caj', null)).toBeNull();
+    expect(rutaPorOmision('caj', null)).toBe('#/manual');
   });
   it('rutas', () => {
     expect(parsearRuta('#/venta/cobro')).toEqual({ seccion: 'venta', sub: 'cobro' });
