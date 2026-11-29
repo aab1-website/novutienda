@@ -78,4 +78,12 @@ describe.skipIf(!hayEmulador)('inventarios: resumen del período (emulador)', ()
     expect(cuerpo(await resumen(sup))['alertas']).toBeNull();
     expect(cuerpo(await resumen(adm))['alertas']).not.toBeNull();
   });
+
+  it('un mismo usuario no puede pedir más de 30 resúmenes por minuto', async () => {
+    const otro = await crearUsuario(h, { rol: 'sup', tenant: A });
+    for (let i = 0; i < 30; i += 1) expect((await resumen(otro)).status).toBe(200);
+    const r = await resumen(otro);
+    expect(r.status).toBe(429);
+    expect(r.error?.status).toBe('RESOURCE_EXHAUSTED');
+  });
 });
