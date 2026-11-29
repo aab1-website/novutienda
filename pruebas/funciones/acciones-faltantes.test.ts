@@ -130,11 +130,13 @@ describe.skipIf(!hayEmulador)('acciones faltantes del panel (emulador)', () => {
   });
 
   describe('pos.resumenPeriodo', () => {
-    const periodo = { desde: '2026-11-01T00:00:00-04:00', hasta: '2026-11-02T00:00:00-04:00', zona: 'America/La_Paz' };
+    const periodo = { desde: '2026-11-01T04:00:00.000Z', hasta: '2026-11-02T04:00:00.000Z', zona: 'America/La_Paz' };
     it('valida el rango y la zona, y niega al vendedor', async () => {
       expect((await accion('pos', 'resumenPeriodo', periodo, caj.token, A)).status).toBe(403);
-      expect((await accion('pos', 'resumenPeriodo', { ...periodo, hasta: '2027-11-05T00:00:00-04:00' }, sup.token, A)).status).toBe(400);
+      expect((await accion('pos', 'resumenPeriodo', { ...periodo, hasta: '2027-11-05T04:00:00.000Z' }, sup.token, A)).status).toBe(400);
       expect((await accion('pos', 'resumenPeriodo', { ...periodo, desde: '2026-11-01T00:00:00' }, sup.token, A)).status).toBe(400);
+      expect((await accion('pos', 'resumenPeriodo', { ...periodo, desde: '2026-11-01T00:00:00-04:00' }, sup.token, A)).status).toBe(400);
+      expect((await accion('pos', 'resumenPeriodo', { ...periodo, zona: 'America/Argentina/Buenos_Aires' }, sup.token, A)).status).toBe(400);
       expect((await accion('pos', 'resumenPeriodo', { ...periodo, hasta: periodo.desde }, sup.token, A)).status).toBe(400);
       expect((await accion('pos', 'resumenPeriodo', { ...periodo, zona: 'No/Existe' }, sup.token, A)).status).toBe(400);
       const ok = cuerpo(await accion('pos', 'resumenPeriodo', periodo, sup.token, A));

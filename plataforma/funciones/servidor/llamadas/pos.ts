@@ -8,23 +8,10 @@ import {
   guardarConfigPos, leerAnulacionPeriodo, leerCobroCredito, leerConfigPos, leerMovimientoCaja, leerTurno, leerVenta, MAX_DOCS_PERIODO, resumirPeriodo, proyectarTurno, registrarMovimientoCaja, resolverAprobacion, solicitarAnulacion, solicitarAprobacion,
   type AgregadoVentasMoneda, type Carrito, type CobroCreditoEntrada, type MovimientoCaja, type MovimientoCajaEntrada, type SolicitudAprobacion, type VentaPos,
 } from '@novutienda/pos';
-import { leerCotizacionDe, mercadosDe, SinCotizacionUtilizable, tieneTipoCambio, type CopiaCotizacion } from '@novutienda/nucleo';
+import { leerCotizacionDe, mercadosDe, validarRangoPeriodo, zonaPrincipal, SinCotizacionUtilizable, tieneTipoCambio, type CopiaCotizacion } from '@novutienda/nucleo';
 import { accion, actorPos, type TablaImplementaciones } from './marco.js';
 import { LIMITE, MS, OBJETO, UID, UUID, VACIO, objeto, validarRango, TEXTO } from './comunes.js';
 
-
-const MS_DIA = 86_400_000;
-/** Instante ISO 8601 con zona explícita (Z o ±hh:mm) y fecha válida. */
-const ISO = z.string().max(40).refine((x) => /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d{1,3})?)?(Z|[+-]\d{2}:\d{2})$/.test(x) && Number.isFinite(Date.parse(x)), 'debe ser un instante ISO con zona (Z o ±hh:mm)');
-/** Zona horaria IANA válida (solo se devuelve para rotular: el corte ya viene resuelto en `desde`/`hasta`). */
-const ZONA = z.string().min(1).max(64).refine((x) => {
-  try {
-    new Intl.DateTimeFormat('es', { timeZone: x });
-    return true;
-  } catch {
-    return false;
-  }
-}, 'zona horaria IANA inválida');
 
 const ruta = (t: string, col: string, id?: string): string => `tenants/${t}/${col}${id === undefined ? '' : `/${id}`}`;
 const datosDe = (d: { data(): unknown }): Record<string, unknown> => d.data() as Record<string, unknown>;
@@ -354,16 +341,20 @@ export const accionesPos: TablaImplementaciones = {
    * compuestos), hasta `MAX_DOCS_PERIODO`; si alguna lo supera, `truncado`. Incluye el turno abierto con su proyección.
    */
   resumenPeriodo: accion({
-    esquema: objeto({ desde: ISO, hasta: ISO, zona: ZONA }),
+    // Se valida con el núcleo (ISO en UTC, desde < hasta, tope de días, zona IANA canónica); `objeto` es estricto con claves extra.
+    esquema: objeto({ desde: z.string().max(40), hasta: z.string().max(40), zona: z.string().max(64) }),
     ejecutar: async (c, d) => {
-      const desdeMs = Date.parse(d.desde);
-      const hastaMs = Date.parse(d.hasta);
-      if (hastaMs <= desdeMs || hastaMs - desdeMs > 366 * MS_DIA) throw new HttpsError('invalid-argument', 'El período debe ser positivo y de hasta 366 días.');
+      const rango = validarRangoPeriodo(d);
+      if (!rango.ok) throw new HttpsError('invalid-argument', rango.error);
+      const { desdeMs, hastaMs, zona } = rango.valor;
+      const comercial = await c.e.comercialDelTenant(c.tenantId);
+      const zonaDelNegocio = zonaPrincipal(comercial);
+      if (zonaDelNegocio !== undefined && zona !== zonaDelNegocio) throw new HttpsError('invalid-argument', 'La zona horaria del período no coincide con la del negocio.');
+      const { monedas } = comercial;
       const leer = async (col: string, campo: string): Promise<{ docs: Record<string, unknown>[]; truncado: boolean }> => {
         const snap = await c.e.firestore.collection(ruta(c.tenantId, col)).where(campo, '>=', desdeMs).where(campo, '<', hastaMs).orderBy(campo, 'asc').limit(MAX_DOCS_PERIODO + 1).get();
         return { docs: snap.docs.slice(0, MAX_DOCS_PERIODO).map(datosDe), truncado: snap.size > MAX_DOCS_PERIODO };
       };
-      const { monedas } = await c.e.comercialDelTenant(c.tenantId);
       const [creadas, anuladas, anulaciones, cobros, movimientos, activo] = await Promise.all([
         leer('ventas', 'creadoEnMs'), leer('ventas', 'anuladaEnMs'), leer('anulaciones', 'creadoEnMs'), leer('cobros_credito', 'creadoEnMs'), leer('movimientos_caja', 'creadoEnMs'),
         c.e.firestore.doc(ruta(c.tenantId, 'pos_config', 'turno_activo')).get(),
