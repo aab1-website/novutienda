@@ -280,7 +280,7 @@ const cierresPeriodo = (c: Contexto, desdeMs: number, hastaMs: number): TurnoPos
   [...c.e.turnos.values()].filter((t) => t.estado !== 'abierto' && t.cerradoEnMs !== undefined && t.cerradoEnMs >= desdeMs && t.cerradoEnMs < hastaMs);
 
 const creditosPendientes = (c: Contexto): Parameters<typeof reporteCreditosDoble>[0] =>
-  [...c.e.creditos.values()].map((x) => ({ ventaId: x.ventaId, estado: x.estado, moneda: x.moneda, monto: x.monto, cobrado: x.cobrado, saldo: x.saldo, cajeroUid: c.e.ventas.get(x.ventaId)?.cajeroUid ?? '', creadoEnMs: x.creadoEnMs }));
+  [...c.e.creditos.values()].map((x) => ({ ventaId: x.ventaId, estado: x.estado, moneda: x.moneda, monto: x.monto, cobrado: x.cobrado, saldo: x.saldo, cajeroUid: c.e.ventas.get(x.ventaId)?.cajeroUid ?? null, creadoEnMs: x.creadoEnMs }));
 
 export const handlersPos: {
   [N in 'abrirTurno' | 'cerrarTurno' | 'cerrarTurnoForzado' | 'confirmarVenta' | 'crearCarrito' | 'guardarCarrito' | 'cancelarCarrito' | 'misCarritos' | 'solicitarAprobacion' | 'resolverAprobacion' | 'solicitarAnulacion' | 'aprobarAnulacion' | 'registrarMovimientoCaja' | 'cobrarCredito' | 'guardarConfigPos' | 'leerConfigPos' | 'turnoActual' | 'resumenTurno' | 'misTurnos' | 'misVentas' | 'listarTurnos' | 'listarVentas' | 'listarAprobaciones' | 'listarMovimientosCaja' | 'listarCreditos' | 'listarAuditoria' | 'exportarVentasCsv' | 'resumenPeriodo' | 'reporteVentas' | 'reporteAnulaciones' | 'reporteDescuentos' | 'reporteCierres' | 'reporteCaja' | 'reporteCreditos' | 'exportarReporteCsv']: H<N>;

@@ -285,6 +285,13 @@ describe('créditos pendientes', () => {
     expect(r.monedas).toEqual(['BOB', 'USD']);
     expect(r.filas.find((f) => f.ventaId === 'e')?.diasDeAntiguedad).toBe(0);
   });
+  it('un crédito anterior al 04/11/2026 (sin cajeroUid) no rompe el reporte: vendedor null y celda vacía en el CSV', () => {
+    const viejo = leerCreditoReporte({ ventaId: 'vieja', moneda: 'BOB', monto: 1000, saldo: 600, cobrado: 400, estado: 'pendiente', creadoEnMs: 1 });
+    expect(viejo.cajeroUid).toBeNull();
+    const r = reporteCreditos([viejo], 5 * DIA);
+    expect(r.filas[0]?.cajeroUid).toBeNull();
+    expect(csvReporteCreditos(r).split('\n')[1]).toMatch(/^vieja,BOB,[^,]+,[^,]+,[^,]+,,/);
+  });
   it('el lector no copia el deudor y la salida no lo lleva', () => {
     const doc = { ventaId: 'v', deudor: 'Ana Pérez', moneda: 'BOB', monto: 1000, saldo: 600, cobrado: 400, cobradoPorMedio: {}, estado: 'pendiente', aprobadoPor: 's', cajeroUid: 'u1', turnoId: 't', creadoEnMs: 1 };
     const c = leerCreditoReporte(doc);

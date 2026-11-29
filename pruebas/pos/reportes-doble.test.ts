@@ -104,7 +104,7 @@ describe('reportes del doble = reportes del módulo', () => {
   it('créditos pendientes: filas, totales por tramo y CSV', () => {
     const ahora = 200 * DIA;
     const credito = (id: string, dias: number, extra: Partial<CreditoReporte> = {}): CreditoReporte => ({ ventaId: id, estado: 'pendiente', moneda: 'BOB', monto: 1000, cobrado: 0, saldo: 1000, cajeroUid: 'u1', creadoEnMs: ahora - dias * DIA, ...extra });
-    const creditos = [credito('d0', 0, { saldo: 500 }), credito('d30', 30), credito('d31', 31), credito('d60', 60), credito('d61', 61), credito('d90', 90), credito('d91', 91), credito('c', 5, { estado: 'cobrado' }), credito('u', 40, { moneda: 'USD' }), credito('f', -3)];
+    const creditos = [credito('d0', 0, { saldo: 500 }), credito('d30', 30), credito('d31', 31), credito('d60', 60), credito('d61', 61), credito('d90', 90), credito('d91', 91), credito('c', 5, { estado: 'cobrado' }), credito('u', 40, { moneda: 'USD' }), credito('f', -3), credito('sin', 8, { cajeroUid: null })];
     const doble = reporteCreditosDoble(creditos, ahora, DECLARADAS);
     const modulo = reporteCreditos(creditos, ahora, DECLARADAS);
     expect(doble).toEqual(modulo);

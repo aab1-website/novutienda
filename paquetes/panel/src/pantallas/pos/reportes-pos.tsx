@@ -372,7 +372,7 @@ export function ReporteCreditos({ periodo }: { periodo: Periodo }): JSX.Element 
       cargar={(llamar) => llamar('reporteCreditos', {})}
       csv={{ reporte: 'creditos' }}
       truncado={(d) => d.truncado}
-      avisoTruncado="Hay más créditos pendientes de los que se pueden mostrar: la lista es parcial."
+      avisoTruncado="Hay más de 5000 créditos pendientes: esta lista muestra los más recientes y faltan los más antiguos; los totales por antigüedad son parciales."
       nota={() => 'Son los créditos que siguen sin cobrarse hoy, sin importar el período elegido. Para ver quién debe, abra Créditos.'}
     >
       {(d, nombreDe) => {
@@ -380,7 +380,7 @@ export function ReporteCreditos({ periodo }: { periodo: Periodo }): JSX.Element 
           { id: 'fecha', titulo: 'Otorgado', valor: (f) => f.creadoEnMs, celda: (f) => fechaDe(f.creadoEnMs), ordenable: true },
           { id: 'dias', titulo: 'Antigüedad', valor: (f) => f.diasDeAntiguedad, celda: (f) => veces(f.diasDeAntiguedad, 'día', 'días'), numerica: true, ordenable: true },
           { id: 'tramo', titulo: 'Tramo', valor: (f) => NOMBRE_TRAMO[f.tramo], encabezadoFila: true },
-          { id: 'vendedor', titulo: 'Vendedor', valor: (f) => nombreDe(f.cajeroUid) },
+          { id: 'vendedor', titulo: 'Vendedor', valor: (f) => (f.cajeroUid === null ? 'usuario no identificado' : nombreDe(f.cajeroUid)) },
           { id: 'monto', titulo: 'Crédito', valor: (f) => f.monto, celda: (f) => con(f.monto, f.moneda), numerica: true },
           { id: 'cobrado', titulo: 'Ya pagó', valor: (f) => f.cobrado, celda: (f) => con(f.cobrado, f.moneda), numerica: true },
           { id: 'saldo', titulo: 'Debe', valor: (f) => f.saldo, celda: (f) => con(f.saldo, f.moneda), numerica: true, ordenable: true },
@@ -407,7 +407,7 @@ export function ReporteCreditos({ periodo }: { periodo: Periodo }): JSX.Element 
 // ---- La lista que monta la página Reportes ----
 
 const VENTAS_Y_CAJA = 'Ventas y caja';
-const SEGUN_VIGENTES = 'según la categoría y marca vigentes';
+// const SEGUN_VIGENTES = 'según la categoría y marca vigentes'; // vuelve con categoría y marca
 const porAgrupacion = (agrupacion: AgrupacionReporteVista) => ({ periodo }: { periodo: Periodo }): JSX.Element => <ReporteVentas periodo={periodo} agrupacion={agrupacion} />;
 const de = (id: string, titulo: string, descripcion: string, Componente: (p: { periodo: Periodo }) => JSX.Element | null, pantalla: 'venta' | 'supervision' = 'supervision'): ReporteDef => ({ id, grupo: VENTAS_Y_CAJA, titulo, descripcion, pantalla, Componente });
 
@@ -419,8 +419,10 @@ export const REPORTES_POS: readonly ReporteDef[] = [
   de('ventas-por-medio', 'Ventas por medio de pago', 'Lo cobrado en efectivo, con QR, por transferencia y a crédito.', porAgrupacion('medio')),
   de('ventas-por-moneda', 'Ventas por moneda', 'Lo vendido en cada moneda, sin convertir.', porAgrupacion('moneda')),
   de('ventas-por-producto', 'Ventas por producto', 'Unidades e importe de cada producto vendido.', porAgrupacion('producto')),
-  de('ventas-por-categoria', 'Ventas por categoría', `Unidades e importe por categoría, ${SEGUN_VIGENTES}.`, porAgrupacion('categoria')),
-  de('ventas-por-marca', 'Ventas por marca', `Unidades e importe por marca, ${SEGUN_VIGENTES}.`, porAgrupacion('marca')),
+  // «Por categoría» y «por marca» vuelven a esta lista al conectar el puerto `datosReporteProductos` (sesión Central, PR #262):
+  // hasta entonces el servidor no tiene catálogo y todo caería en «Sin categoría» / «Sin marca».
+  // de('ventas-por-categoria', 'Ventas por categoría', `Unidades e importe por categoría, ${SEGUN_VIGENTES}.`, porAgrupacion('categoria')),
+  // de('ventas-por-marca', 'Ventas por marca', `Unidades e importe por marca, ${SEGUN_VIGENTES}.`, porAgrupacion('marca')),
   de('anulaciones', 'Anulaciones', 'Ventas anuladas, con quién lo pidió, quién lo aprobó y lo que se devolvió.', ReporteAnulaciones),
   de('descuentos', 'Descuentos', 'Ventas con descuento y quién lo aprobó.', ReporteDescuentos),
   de('cierres-de-turno', 'Cierres de turno', 'Lo esperado y lo contado al cerrar cada turno, con faltantes y sobrantes.', ReporteCierres),

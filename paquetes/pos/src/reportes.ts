@@ -566,7 +566,8 @@ export interface CreditoReporte {
   readonly monto: number;
   readonly cobrado: number;
   readonly saldo: number;
-  readonly cajeroUid: string;
+  /** `null`: los créditos anteriores al 04/11/2026 no guardan quién los otorgó. */
+  readonly cajeroUid: string | null;
   readonly creadoEnMs: number;
 }
 
@@ -576,7 +577,7 @@ export function leerCreditoReporte(d: Datos | undefined): CreditoReporte {
   if (typeof moneda !== 'string' || !MONEDA_ISO.test(moneda)) throw corrupto('moneda del crédito');
   return {
     ventaId: textoDe(d, 'ventaId'), estado: textoDe(d, 'estado'), moneda, monto: enteroDe(d, 'monto'), cobrado: enteroDe(d, 'cobrado'), saldo: enteroDe(d, 'saldo'),
-    cajeroUid: textoDe(d, 'cajeroUid'), creadoEnMs: enteroDe(d, 'creadoEnMs'),
+    cajeroUid: typeof d['cajeroUid'] === 'string' && d['cajeroUid'] !== '' ? d['cajeroUid'] : null, creadoEnMs: enteroDe(d, 'creadoEnMs'),
   };
 }
 
@@ -590,7 +591,8 @@ export interface FilaCredito {
   readonly monto: number;
   readonly cobrado: number;
   readonly saldo: number;
-  readonly cajeroUid: string;
+  /** `null`: los créditos anteriores al 04/11/2026 no guardan quién los otorgó. */
+  readonly cajeroUid: string | null;
   readonly creadoEnMs: number;
   /** Días completos desde que se otorgó (no negativo). */
   readonly diasDeAntiguedad: number;
@@ -633,6 +635,6 @@ export function reporteCreditos(creditos: readonly CreditoReporte[], ahoraMs: nu
 export function csvReporteCreditos(r: ReporteCreditos): string {
   return aCsv(
     ['Venta', 'Moneda', 'Monto del crédito', 'Cobrado', 'Saldo', 'Vendedor', 'Otorgado (UTC)', 'Días de antigüedad', 'Tramo (días)'],
-    r.filas.map((f) => [f.ventaId, f.moneda, monto(f.monto), monto(f.cobrado), monto(f.saldo), f.cajeroUid, fechaUtc(f.creadoEnMs), f.diasDeAntiguedad, f.tramo]),
+    r.filas.map((f) => [f.ventaId, f.moneda, monto(f.monto), monto(f.cobrado), monto(f.saldo), f.cajeroUid ?? '', fechaUtc(f.creadoEnMs), f.diasDeAntiguedad, f.tramo]),
   );
 }

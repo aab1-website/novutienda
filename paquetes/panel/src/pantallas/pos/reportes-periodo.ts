@@ -370,7 +370,7 @@ export interface CreditoReporteDoble {
   readonly monto: number;
   readonly cobrado: number;
   readonly saldo: number;
-  readonly cajeroUid: string;
+  readonly cajeroUid: string | null;
   readonly creadoEnMs: number;
 }
 
@@ -406,6 +406,6 @@ export function reporteCreditosDoble(creditos: readonly CreditoReporteDoble[], a
 export function csvReporteCreditosDoble(r: { readonly filas: readonly FilaCreditoVista[] }): string {
   return aCsv(
     ['Venta', 'Moneda', 'Monto del crédito', 'Cobrado', 'Saldo', 'Vendedor', 'Otorgado (UTC)', 'Días de antigüedad', 'Tramo (días)'],
-    r.filas.map((f) => [f.ventaId, f.moneda, monto(f.monto), monto(f.cobrado), monto(f.saldo), f.cajeroUid, fechaUtc(f.creadoEnMs), f.diasDeAntiguedad, f.tramo]),
+    r.filas.map((f) => [f.ventaId, f.moneda, monto(f.monto), monto(f.cobrado), monto(f.saldo), f.cajeroUid ?? '', fechaUtc(f.creadoEnMs), f.diasDeAntiguedad, f.tramo]),
   );
 }

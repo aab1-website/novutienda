@@ -28,12 +28,13 @@ const ENUM_AGRUPACION = z.enum(AGRUPACIONES_REPORTE as unknown as [AgrupacionRep
  * Valida el período `[desde, hasta)` con el núcleo (instantes ISO en UTC, desde < hasta, tope de días, zona IANA) y contrasta la
  * zona con la del mercado principal del negocio. Compartido por el resumen y todos los reportes.
  */
-async function validarPeriodo(c: Contexto, d: { desde: string; hasta: string; zona: string }): Promise<{ desdeMs: number; hastaMs: number }> {
+async function validarPeriodo(c: Contexto, d: { desde: string; hasta: string; zona: string }): Promise<{ desdeMs: number; hastaMs: number; monedas: readonly string[] }> {
   const rango = validarRangoPeriodo({ desde: d.desde, hasta: d.hasta, zona: d.zona });
   if (!rango.ok) throw new HttpsError('invalid-argument', rango.error);
-  const zonaDelNegocio = zonaPrincipal(await c.e.comercialDelTenant(c.tenantId));
+  const comercial = await c.e.comercialDelTenant(c.tenantId);
+  const zonaDelNegocio = zonaPrincipal(comercial);
   if (zonaDelNegocio !== undefined && rango.valor.zona !== zonaDelNegocio) throw new HttpsError('invalid-argument', 'La zona horaria del período no coincide con la del negocio.');
-  return { desdeMs: rango.valor.desdeMs, hastaMs: rango.valor.hastaMs };
+  return { desdeMs: rango.valor.desdeMs, hastaMs: rango.valor.hastaMs, monedas: comercial.monedas };
 }
 
 /** Una colección del período con un rango sobre un solo campo (sin índices compuestos), hasta `MAX_DOCS_PERIODO`. */
@@ -76,8 +77,7 @@ async function leerCreditosPendientes(c: Contexto): Promise<{ creditos: ReturnTy
  * Cada reporte lee solo lo que necesita y devuelve `{ ...reporte, truncado }`. `catalogo` de categoría y marca: aún sin fuente
  * (TODO: puerto del coordinador pendiente de S1), así que todo cae en «Sin categoría» / «Sin marca».
  */
-async function armarReporte(c: Contexto, desdeMs: number, hastaMs: number, tipo: 'ventas' | 'anulaciones' | 'descuentos' | 'cierres' | 'caja' | 'creditos', agrupacion?: AgrupacionReporte): Promise<{ reporte: Record<string, unknown>; csv: () => string; truncado: boolean }> {
-  const { monedas } = await c.e.comercialDelTenant(c.tenantId);
+async function armarReporte(c: Contexto, desdeMs: number, hastaMs: number, monedas: readonly string[], tipo: 'ventas' | 'anulaciones' | 'descuentos' | 'cierres' | 'caja' | 'creditos', agrupacion?: AgrupacionReporte): Promise<{ reporte: Record<string, unknown>; csv: () => string; truncado: boolean }> {
   switch (tipo) {
     case 'ventas': {
       const entrada = await leerPeriodo(c, desdeMs, hastaMs, monedas);
@@ -439,8 +439,7 @@ export const accionesPos: TablaImplementaciones = {
   resumenPeriodo: accion({
     esquema: objeto(PERIODO),
     ejecutar: async (c, d) => {
-      const { desdeMs, hastaMs } = await validarPeriodo(c, d);
-      const { monedas } = await c.e.comercialDelTenant(c.tenantId);
+      const { desdeMs, hastaMs, monedas } = await validarPeriodo(c, d);
       const [entrada, activo] = await Promise.all([leerPeriodo(c, desdeMs, hastaMs, monedas), c.e.firestore.doc(ruta(c.tenantId, 'pos_config', 'turno_activo')).get()]);
       const resumen = resumirPeriodo(entrada);
       // Turno abierto: igual que `supervision` (sin carritos ni ventas).
@@ -464,8 +463,8 @@ export const accionesPos: TablaImplementaciones = {
   reporteVentas: accion({
     esquema: objeto({ ...PERIODO, agrupacion: ENUM_AGRUPACION }),
     ejecutar: async (c, d) => {
-      const { desdeMs, hastaMs } = await validarPeriodo(c, d);
-      const { reporte, truncado } = await armarReporte(c, desdeMs, hastaMs, 'ventas', d.agrupacion);
+      const { desdeMs, hastaMs, monedas } = await validarPeriodo(c, d);
+      const { reporte, truncado } = await armarReporte(c, desdeMs, hastaMs, monedas, 'ventas', d.agrupacion);
       const { filas, totales, resumen } = reporte as { filas: unknown; totales: unknown; resumen: unknown };
       return { filas, totales, resumen, truncado, ...(reporte['nota'] !== undefined ? { nota: reporte['nota'] } : {}), periodo: { desde: d.desde, hasta: d.hasta, zona: d.zona } };
     },
@@ -473,16 +472,16 @@ export const accionesPos: TablaImplementaciones = {
   reporteAnulaciones: accion({
     esquema: objeto(PERIODO),
     ejecutar: async (c, d) => {
-      const { desdeMs, hastaMs } = await validarPeriodo(c, d);
-      const { reporte, truncado } = await armarReporte(c, desdeMs, hastaMs, 'anulaciones');
+      const { desdeMs, hastaMs, monedas } = await validarPeriodo(c, d);
+      const { reporte, truncado } = await armarReporte(c, desdeMs, hastaMs, monedas, 'anulaciones');
       return { filas: reporte['filas'], totales: reporte['totales'], truncado, periodo: { desde: d.desde, hasta: d.hasta, zona: d.zona } };
     },
   }),
   reporteDescuentos: accion({
     esquema: objeto(PERIODO),
     ejecutar: async (c, d) => {
-      const { desdeMs, hastaMs } = await validarPeriodo(c, d);
-      const { reporte, truncado } = await armarReporte(c, desdeMs, hastaMs, 'descuentos');
+      const { desdeMs, hastaMs, monedas } = await validarPeriodo(c, d);
+      const { reporte, truncado } = await armarReporte(c, desdeMs, hastaMs, monedas, 'descuentos');
       return { filas: reporte['filas'], totales: reporte['totales'], truncado, periodo: { desde: d.desde, hasta: d.hasta, zona: d.zona } };
     },
   }),
@@ -490,16 +489,16 @@ export const accionesPos: TablaImplementaciones = {
   reporteCierres: accion({
     esquema: objeto(PERIODO),
     ejecutar: async (c, d) => {
-      const { desdeMs, hastaMs } = await validarPeriodo(c, d);
-      const { reporte, truncado } = await armarReporte(c, desdeMs, hastaMs, 'cierres');
+      const { desdeMs, hastaMs, monedas } = await validarPeriodo(c, d);
+      const { reporte, truncado } = await armarReporte(c, desdeMs, hastaMs, monedas, 'cierres');
       return { filas: reporte['filas'], totales: reporte['totales'], truncado, periodo: { desde: d.desde, hasta: d.hasta, zona: d.zona } };
     },
   }),
   reporteCaja: accion({
     esquema: objeto(PERIODO),
     ejecutar: async (c, d) => {
-      const { desdeMs, hastaMs } = await validarPeriodo(c, d);
-      const { reporte, truncado } = await armarReporte(c, desdeMs, hastaMs, 'caja');
+      const { desdeMs, hastaMs, monedas } = await validarPeriodo(c, d);
+      const { reporte, truncado } = await armarReporte(c, desdeMs, hastaMs, monedas, 'caja');
       return { filas: reporte['filas'], totales: reporte['totales'], truncado, periodo: { desde: d.desde, hasta: d.hasta, zona: d.zona } };
     },
   }),
@@ -507,7 +506,7 @@ export const accionesPos: TablaImplementaciones = {
   reporteCreditos: accion({
     esquema: VACIO,
     ejecutar: async (c) => {
-      const { reporte, truncado } = await armarReporte(c, 0, 0, 'creditos');
+      const { reporte, truncado } = await armarReporte(c, 0, 0, (await c.e.comercialDelTenant(c.tenantId)).monedas, 'creditos');
       return { filas: reporte['filas'], totales: reporte['totales'], truncado };
     },
   }),
@@ -548,11 +547,12 @@ export const accionesPos: TablaImplementaciones = {
       if (d.reporte === 'ventas' && d.agrupacion === undefined) throw new HttpsError('invalid-argument', 'Falta la agrupación del reporte de ventas.');
       let desdeMs = 0;
       let hastaMs = 0;
+      let monedas: readonly string[];
       if (d.reporte !== 'creditos') {
         if (d.desde === undefined || d.hasta === undefined || d.zona === undefined) throw new HttpsError('invalid-argument', 'Faltan el inicio, el fin o la zona del período.');
-        ({ desdeMs, hastaMs } = await validarPeriodo(c, { desde: d.desde, hasta: d.hasta, zona: d.zona }));
-      }
-      const { csv, truncado } = await armarReporte(c, desdeMs, hastaMs, d.reporte, d.agrupacion);
+        ({ desdeMs, hastaMs, monedas } = await validarPeriodo(c, { desde: d.desde, hasta: d.hasta, zona: d.zona }));
+      } else monedas = (await c.e.comercialDelTenant(c.tenantId)).monedas;
+      const { csv, truncado } = await armarReporte(c, desdeMs, hastaMs, monedas, d.reporte, d.agrupacion);
       return { csv: csv(), truncado };
     },
   }),

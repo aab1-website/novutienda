@@ -1181,7 +1181,8 @@ export interface FilaCreditoVista {
   readonly monto: number;
   readonly cobrado: number;
   readonly saldo: number;
-  readonly cajeroUid: string;
+  /** `null`: créditos anteriores al 04/11/2026, sin quién los otorgó. */
+  readonly cajeroUid: string | null;
   readonly creadoEnMs: number;
   readonly diasDeAntiguedad: number;
   readonly tramo: TramoCreditoVista;

@@ -51,16 +51,17 @@ const celdaTotal = (b: HTMLElement, titulo: string): string | null | undefined =
 };
 
 describe('lista REPORTES_POS', () => {
-  it('trae los 13 reportes del grupo «Ventas y caja» con la forma de ReporteDef', () => {
-    expect(REPORTES_POS).toHaveLength(13);
-    expect(new Set(REPORTES_POS.map((r) => r.id)).size).toBe(13);
+  it('trae los 11 reportes del grupo «Ventas y caja» con la forma de ReporteDef', () => {
+    expect(REPORTES_POS).toHaveLength(11);
+    expect(new Set(REPORTES_POS.map((r) => r.id)).size).toBe(11);
     for (const r of REPORTES_POS) {
       expect(r.grupo).toBe('Ventas y caja');
       expect(['venta', 'supervision']).toContain(r.pantalla);
       expect(typeof r.Componente).toBe('function');
       expect(r.titulo.length).toBeGreaterThan(3);
     }
-    expect(REPORTES_POS.filter((r) => r.id.endsWith('categoria') || r.id.endsWith('marca')).every((r) => r.descripcion.includes('según la categoría y marca vigentes'))).toBe(true);
+    // Categoría y marca salen de la lista hasta conectar el catálogo.
+    expect(REPORTES_POS.some((r) => r.id.endsWith('categoria') || r.id.endsWith('marca'))).toBe(false);
   });
 });
 
