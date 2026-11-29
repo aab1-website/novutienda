@@ -5,10 +5,16 @@ import { fechaEnZona } from '@novutienda/nucleo';
  * `cargarComercial` al recibir la configuración comercial. Hasta entonces rige la zona del navegador (no se supone la de
  * ningún tenant); nunca un desfase fijo de horas.
  */
-let zonaDeSesion: string = Intl.DateTimeFormat().resolvedOptions().timeZone;
+const zonaDelNavegador = (): string => Intl.DateTimeFormat().resolvedOptions().timeZone;
+let zonaDeSesion: string = zonaDelNavegador();
 
 export function fijarZonaSesion(zona: string): void {
   zonaDeSesion = zona;
+}
+
+/** Al cerrar la sesión no queda la zona de ese comercio para quien entre después. */
+export function restablecerZonaSesion(): void {
+  zonaDeSesion = zonaDelNavegador();
 }
 
 export const zonaSesion = (): string => zonaDeSesion;

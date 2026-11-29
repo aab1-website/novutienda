@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'preact/hooks';
 import type { ClienteApi } from '../api/cliente.js';
 import { mensajeDeError } from '../api/errores.js';
-import { zonaPrincipal } from '@novutienda/nucleo';
+import { esZonaHorariaValida, zonaPrincipal } from '@novutienda/nucleo';
 import type { VistaComercial } from '../api/tipos.js';
 import { fijarZonaSesion } from '../util/rango.js';
 import { useApp } from './contexto.js';
@@ -25,7 +25,7 @@ export function cargarComercial(api: ClienteApi, uid: string, tenantId: string, 
   const p = api.llamar('configuracionComercial', {});
   p.then((c) => {
     const zona = zonaDeComercial(c);
-    if (zona !== undefined) fijarZonaSesion(zona);
+    if (zona !== undefined && esZonaHorariaValida(zona)) fijarZonaSesion(zona);
   }, () => undefined);
   const entrada: Entrada = { clave, p };
   porSesion.set(api, entrada);

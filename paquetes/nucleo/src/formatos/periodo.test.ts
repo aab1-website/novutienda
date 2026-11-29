@@ -27,6 +27,12 @@ describe('inicioDelDia', () => {
     expect(new Date(inicioDelDia('2026-11-29', LP)).toISOString()).toBe('2026-11-29T04:00:00.000Z');
     expect(new Date(inicioDelDia('2026-11-29', BA)).toISOString()).toBe('2026-11-29T03:00:00.000Z');
   });
+  it('si la medianoche local no existe, el día empieza en el salto (Chile, 06/09/2026)', () => {
+    const ms = inicioDelDia('2026-09-06', 'America/Santiago');
+    expect(new Date(ms).toISOString()).toBe('2026-09-06T04:00:00.000Z');
+    expect(fechaEnZona(ms, 'America/Santiago')).toBe('2026-09-06');
+    expect(fechaEnZona(ms - 1, 'America/Santiago')).toBe('2026-09-05');
+  });
   it('respeta el horario de verano (sin desfase fijo)', () => {
     expect(new Date(inicioDelDia('2026-01-15', NY)).toISOString()).toBe('2026-01-15T05:00:00.000Z');
     expect(new Date(inicioDelDia('2026-07-15', NY)).toISOString()).toBe('2026-07-15T04:00:00.000Z');
@@ -95,7 +101,8 @@ describe('validarRangoPeriodo (borde del callable)', () => {
   });
   it.each([
     null, [], 'x', { desde: p.desde, hasta: p.hasta }, { ...rangoDe(p), extra: 1 }, { ...rangoDe(p), desde: p.hasta },
-    { ...rangoDe(p), desde: '2026-11-23' }, { ...rangoDe(p), zona: 'UTC-4' }, { desde: '2024-01-01T00:00:00Z', hasta: '2026-01-01T00:00:00Z', zona: LP },
+    { ...rangoDe(p), desde: '2026-11-23' }, { ...rangoDe(p), zona: 'UTC-4' }, { ...rangoDe(p), zona: 'america/la_paz' },
+    { ...rangoDe(p), hasta: '2026-02-30T00:00:00Z', desde: '2026-02-27T00:00:00Z' }, { desde: '2024-01-01T00:00:00Z', hasta: '2026-01-01T00:00:00Z', zona: LP },
   ])('rechaza %j', (x) => {
     expect(validarRangoPeriodo(x).ok).toBe(false);
   });

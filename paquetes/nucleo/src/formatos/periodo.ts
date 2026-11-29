@@ -84,7 +84,11 @@ export function inicioDelDia(fecha: string, zona: string): number {
   const base = Date.parse(`${fecha}T00:00:00Z`);
   const primero = base - desfase(base, zona);
   // Segunda pasada: el desfase en el instante hallado puede diferir (cambio de horario entre medianoche UTC y la local).
-  return base - desfase(primero, zona);
+  const candidato = base - desfase(primero, zona);
+  if (fechaEnZona(candidato, zona) === fecha) return candidato;
+  // La medianoche local no existe (el reloj salta de 23:59 a 01:00, p. ej. Chile): el día empieza en el salto. Con el desfase
+  // de antes del salto se llega justo a ese instante.
+  return base - desfase(base - DIA_MS / 2, zona);
 }
 
 /** Suma `n` días (negativo resta) a una fecha civil. */
@@ -174,6 +178,12 @@ export function periodoAnterior(p: Periodo): Periodo {
 /** Lo que manda el panel a un callable. */
 export const rangoDe = (p: Periodo): RangoPeriodo => ({ desde: p.desde, hasta: p.hasta, zona: p.zona });
 
+/** El texto ISO describe exactamente ese instante (rechaza fechas que no existen, como el 30 de febrero). */
+const esInstanteExacto = (texto: string, ms: number): boolean => new Date(ms).toISOString().slice(0, 19) === texto.slice(0, 19);
+
+/** Escritura canónica de una zona IANA (`america/la_paz` → `America/La_Paz`). */
+export const zonaCanonica = (zona: string): string => new Intl.DateTimeFormat('en-CA', { timeZone: zona }).resolvedOptions().timeZone;
+
 const ISO = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,3})?Z$/;
 
 /** Rango validado en el borde de un callable. */
@@ -185,7 +195,9 @@ export interface RangoValidado {
 
 /**
  * Valida en el servidor el `{ desde, hasta, zona }` que llega del panel: instantes ISO en UTC, `desde < hasta`, a lo sumo
- * `MAX_DIAS_PERIODO` + 1 días (un día de margen por cambios de horario) y zona IANA válida. Claves extra se rechazan.
+ * `MAX_DIAS_PERIODO` + 1 días (un día de margen por cambios de horario) y zona IANA válida en su escritura canónica. Claves
+ * extra se rechazan. La zona que llega del panel NO se cree a ciegas: el callable la compara con `zonaPrincipal` del tenant
+ * (leída en el servidor) y rechaza o usa la del tenant si difieren.
  */
 export function validarRangoPeriodo(x: unknown): Resultado<RangoValidado> {
   if (typeof x !== 'object' || x === null || Array.isArray(x)) return { ok: false, error: 'periodo: debe ser un objeto' };
@@ -198,9 +210,11 @@ export function validarRangoPeriodo(x: unknown): Resultado<RangoValidado> {
   }
   const desdeMs = Date.parse(desde);
   const hastaMs = Date.parse(hasta);
-  if (!Number.isFinite(desdeMs) || !Number.isFinite(hastaMs)) return { ok: false, error: 'periodo: fecha inválida' };
+  if (!Number.isFinite(desdeMs) || !Number.isFinite(hastaMs) || !esInstanteExacto(desde, desdeMs) || !esInstanteExacto(hasta, hastaMs)) {
+    return { ok: false, error: 'periodo: fecha inválida' };
+  }
   if (desdeMs >= hastaMs) return { ok: false, error: 'periodo: desde debe ser anterior a hasta' };
   if (hastaMs - desdeMs > (MAX_DIAS_PERIODO + 1) * DIA_MS) return { ok: false, error: `periodo: abarca más de ${MAX_DIAS_PERIODO} días` };
-  if (!esZonaHorariaValida(zona)) return { ok: false, error: 'periodo: la zona horaria no es válida' };
+  if (!esZonaHorariaValida(zona) || zonaCanonica(zona) !== zona) return { ok: false, error: 'periodo: la zona horaria no es válida' };
   return { ok: true, valor: { desdeMs, hastaMs, zona } };
 }

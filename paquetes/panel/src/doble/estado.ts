@@ -96,7 +96,6 @@ export interface Contexto {
 }
 
 export const iso = (ms: number): string => new Date(ms).toISOString();
-/** Fecha de calendario en La Paz (UTC-4) como aaaa-mm-dd. */
 /** Día civil en la zona del mercado principal del doble (BO, America/La_Paz), como lo resuelve el núcleo: sin desfase fijo. */
 export const fechaLaPaz = (ms: number): string => fechaEnZona(ms, 'America/La_Paz');
 
