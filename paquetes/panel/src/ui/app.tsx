@@ -4,6 +4,7 @@ import type { ClienteApi } from '../api/cliente.js';
 import type { AlmacenSubidas } from '../subidas/almacen.js';
 import type { Sesion, UsuarioSesion } from '../sesion/sesion.js';
 import { ITEMS_MENU, menuPara, parsearRuta, puedeVer, rutaPorOmision, type ModulosActivos } from '../util/menu.js';
+import { BotonAyuda } from './ayuda.js';
 import { ProveedorAvisos } from './avisos.js';
 import { Cargando, Vacio } from './comun.js';
 import { CtxApp, useApp } from './contexto.js';
@@ -234,7 +235,12 @@ function AppInterna({ sesion, api, almacen, usuario }: { sesion: Sesion; api: Cl
         ) : esperando ? (
           <Cargando />
         ) : permitida ? (
-          <Pantalla seccion={ruta.seccion} sub={ruta.sub} />
+          <>
+            <div class="barra-ayuda">
+              <BotonAyuda key={`${ruta.seccion}/${ruta.sub}`} pantalla={ruta.seccion} sub={ruta.sub} />
+            </div>
+            <Pantalla seccion={ruta.seccion} sub={ruta.sub} />
+          </>
         ) : (
           <Vacio titulo="No tiene acceso a esta página" detalle={carga.estado === 'error' ? 'No se pudieron cargar los módulos de su negocio. Recargue la página.' : 'Elija una opción de su menú.'} />
         )}
