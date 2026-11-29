@@ -29,7 +29,7 @@ const ENUM_AGRUPACION = z.enum(AGRUPACIONES_REPORTE as unknown as [AgrupacionRep
  * zona con la del mercado principal del negocio. Compartido por el resumen y todos los reportes.
  */
 async function validarPeriodo(c: Contexto, d: { desde: string; hasta: string; zona: string }): Promise<{ desdeMs: number; hastaMs: number }> {
-  const rango = validarRangoPeriodo(d);
+  const rango = validarRangoPeriodo({ desde: d.desde, hasta: d.hasta, zona: d.zona });
   if (!rango.ok) throw new HttpsError('invalid-argument', rango.error);
   const zonaDelNegocio = zonaPrincipal(await c.e.comercialDelTenant(c.tenantId));
   if (zonaDelNegocio !== undefined && rango.valor.zona !== zonaDelNegocio) throw new HttpsError('invalid-argument', 'La zona horaria del período no coincide con la del negocio.');
