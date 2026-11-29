@@ -12,7 +12,7 @@ export type { ConfigPos } from './config.js';
 export { leerCarrito, leerCarritosAbiertos, leerTurno, leerVenta } from './lectura.js';
 export { abrirTurno, cerrarTurno, cerrarTurnoForzado, leerTurnoAbierto } from './turno.js';
 export {
-  calcularArqueo, efectivoDisponible, efectivoEsperado, proyectarTurno, reconstruirTotales,
+  acumularTotales, calcularArqueo, efectivoDisponible, efectivoEsperado, proyectarTurno, reconstruirTotales,
 } from './arqueo.js';
 export type { OperacionesTurno, ProyeccionMoneda } from './arqueo.js';
 export { centavosDeLinea } from './precio.js';
@@ -34,3 +34,5 @@ export { aCsv, celdaCsv, csvMovimientosCaja, csvVentas, formatoMonto, MAX_FILAS_
 export type { CeldaCsv, CeldaMonto } from './csv.js';
 export { agregarVentas, FILAS_POR_PAGINA, filaTurno, leerAnulacion, MAX_DOCS_RESUMEN, paginar, resumirTurno, resumirTurnoAgregado } from './reporte.js';
 export type { AgregadoVentasMoneda, AnulacionReporte, FilaTurno, MontosPorMedio, ResumenMoneda, ResumenTurno } from './reporte.js';
+export { leerAnulacionPeriodo, leerCobroCredito, leerMovimientoCaja, MAX_DOCS_PERIODO, resumirPeriodo } from './resumen-periodo.js';
+export type { AnulacionPeriodo, CantidadMonto, EntradaResumenPeriodo, ResumenPeriodo, ResumenPeriodoMoneda, VentasYNeto } from './resumen-periodo.js';
