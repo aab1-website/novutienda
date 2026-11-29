@@ -58,6 +58,10 @@ describe.skipIf(!hayEmulador)('inventarios: descarga total (emulador)', () => {
     // Lápiz: precio 100 USD * 7 = 700,00 BOB; costo 50 USD * 7 = 350,00 BOB; margen 50 %, con el tipo de cambio y su fecha.
     const fila = por('Costos y márgenes').filas.find((f) => f[0] === 'Lápiz HB' && f[3] === 'BOB') as (string | number)[];
     expect(fila.slice(4, 12)).toEqual([700, 'USD', 50, 350, 50, 7, hoyLaPaz(), '']);
+    // D8: la descarga queda en la auditoría, a nombre del administrador, sin el contenido de las filas.
+    const aud = await h.firestore.collection(`tenants/${A}/auditoria`).where('accion', '==', 'inventarios.descarga-total').where('uid', '==', adm.uid).get();
+    expect(aud.size).toBe(1);
+    expect(aud.docs[0]?.data()['resumenDespues']).toMatchObject({ recortado: false, hojas: expect.arrayContaining([{ nombre: 'Series', filas: 2 }]) });
   });
 
   it('limita las descargas: la sexta en una hora se rechaza con un mensaje claro y no afecta a otro usuario', async () => {
