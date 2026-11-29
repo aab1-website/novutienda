@@ -12,6 +12,9 @@ const movimientos = [
   mov({ tipo: 'conteo', delta: 3, operacionId: 'c1', fechaMs: 4, productoId: 'p2', costoUSDUnit: 100 }),
   mov({ tipo: 'conteo', delta: 5, operacionId: 'c2', fechaMs: 9, ubicacionId: 'deposito-1', costoUSDUnit: 300 }),
   mov({ tipo: 'venta', delta: -7 }),
+  // Un traspaso de 2 deja dos movimientos (sale de la tienda y entra al depósito): cuenta 2 unidades, no 4.
+  mov({ tipo: 'traspaso', delta: -2, operacionId: 't1', fechaMs: 5 }),
+  mov({ tipo: 'traspaso', delta: 2, operacionId: 't1', fechaMs: 5, ubicacionId: 'deposito-1' }),
 ];
 const base = { movimientos, nombres, conCostos: false, monedaCosto: 'USD' } as const;
 const resumen = resumirPeriodoInventario({ movimientos, operacionesPedido: [], rechazados: 0, alertas: null, conCostos: false, monedaCosto: 'USD', truncado: false });
@@ -44,6 +47,13 @@ describe('operacionesDeInventario', () => {
     ]);
     expect(operacionesDeInventario({ ...base, subtipo: 'conteo' }).porOperacion?.[0]).not.toHaveProperty('valorNetoCentavos');
     expect(operacionesDeInventario({ ...base, subtipo: 'ingreso' })).not.toHaveProperty('porOperacion');
+  });
+
+  it('traspaso: sus dos movimientos suman 2 unidades, como en el resumen', () => {
+    const r = operacionesDeInventario({ ...base, subtipo: 'traspaso' });
+    expect(r.filas).toHaveLength(2);
+    expect(r.totales).toMatchObject({ entraron: 2, salieron: 2, unidades: 2 });
+    expect(resumen.movimientosPorTipo['traspaso']).toEqual({ movimientos: 1, unidades: 2 });
   });
 
   it('I6: Σ unidades de cada subtipo = movimientosPorTipo[subtipo].unidades del resumen', () => {

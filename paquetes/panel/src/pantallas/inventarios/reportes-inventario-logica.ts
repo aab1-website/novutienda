@@ -36,12 +36,18 @@ export function tablaReporteInventario(v: ReporteInventarioVista): TablaReporte 
   switch (v.tipo) {
     case 'kardex': {
       const conCosto = v.ubicaciones.some((u) => u.lineas.some((l) => l.costoUnitCentavos !== undefined));
+      const AVISO = 'El saldo guardado no coincide con el calculado';
       return {
-        encabezados: ['Almacén', 'Fecha', 'Operación', 'Referencia', 'Movimiento', 'Saldo del almacén', ...(conCosto ? [`Costo unitario (${v.monedaCosto})`] : [])],
-        filas: v.ubicaciones.flatMap((u) => u.lineas.map((l) => [
-          nombreAlmacen(u.ubicacionId), fecha(l.fechaMs), nombreTipo(l.tipo), referenciaLegible(l.referencia), l.delta, oculto(l.saldo),
-          ...(conCosto ? [monto(l.costoUnitCentavos, v.monedaCosto)] : []),
-        ])),
+        encabezados: ['Almacén', 'Fecha', 'Operación', 'Referencia', 'Movimiento', 'Saldo del almacén', ...(conCosto ? [`Costo unitario (${v.monedaCosto})`] : []), 'Saldo inicial del almacén', 'Saldo final del almacén', 'Aviso'],
+        // Cada almacén sale siempre: con sus movimientos o, si no tuvo, con una fila de saldos (un almacén en conteo sale con saldos «Oculto»).
+        filas: v.ubicaciones.flatMap((u) => {
+          const cierre = [oculto(u.saldoInicial), oculto(u.saldoFinal), u.coincide === false ? AVISO : ''];
+          if (u.lineas.length === 0) return [[nombreAlmacen(u.ubicacionId), '', 'Sin movimientos en el período', '', '', '', ...(conCosto ? [''] : []), ...cierre]];
+          return u.lineas.map((l) => [
+            nombreAlmacen(u.ubicacionId), fecha(l.fechaMs), nombreTipo(l.tipo), referenciaLegible(l.referencia), l.delta, oculto(l.saldo),
+            ...(conCosto ? [monto(l.costoUnitCentavos, v.monedaCosto)] : []), ...cierre,
+          ]);
+        }),
       };
     }
     case 'valorizacion': {
@@ -50,12 +56,12 @@ export function tablaReporteInventario(v: ReporteInventarioVista): TablaReporte 
       const mercados = v.totalesPorMercado;
       return {
         encabezados: [
-          'Producto', 'SKU', 'Existencia total', ...almacenes.map(nombreAlmacen),
+          'Producto', 'Código', 'Existencia total', ...almacenes.map(nombreAlmacen),
           ...(conCosto ? ['Costo unitario', 'Valor a costo'] : []),
           ...mercados.flatMap((m) => [`Precio de lista (${m.nombre}, ${m.moneda})`, `Valor a precio de lista (${m.nombre}, ${m.moneda})`]),
         ],
         filas: v.filas.map((f) => [
-          f.nombre, f.sku ?? '', oculto(f.stockTotal), ...almacenes.map((a) => (a in f.porAlmacen ? oculto(f.porAlmacen[a] ?? null) : 0)),
+          f.nombre, f.sku ?? '', oculto(f.stockTotal), ...almacenes.map((a) => (a in f.porAlmacen ? oculto(f.porAlmacen[a] ?? null) : '')),
           ...(conCosto ? [f.costoUnitCentavos === undefined || f.costoUnitCentavos === null ? 'Sin costo' : monto(f.costoUnitCentavos, v.totalCosto?.moneda ?? ''), f.valorCostoCentavos === null ? TEXTO_OCULTO : monto(f.valorCostoCentavos, v.totalCosto?.moneda ?? '')] : []),
           ...mercados.flatMap((m) => {
             const p = f.precios[m.mercadoId];
@@ -66,7 +72,7 @@ export function tablaReporteInventario(v: ReporteInventarioVista): TablaReporte 
     }
     case 'rotacion':
       return {
-        encabezados: ['Producto', 'SKU', 'Unidades vendidas', `Monto a precio de lista de hoy (${v.monedaLista})`, 'Existencia', 'Venta diaria promedio', 'Días que alcanza el stock'],
+        encabezados: ['Producto', 'Código', 'Unidades vendidas', `Monto a precio de lista de hoy (${v.monedaLista})`, 'Existencia', 'Venta diaria promedio', 'Días que alcanza el stock'],
         filas: v.filas.map((f) => [
           f.nombre, f.sku ?? '', f.unidades, monto(f.montoCentavos, v.monedaLista), oculto(f.stock), Math.round(f.ventaDiaria * 100) / 100,
           f.coberturaDias === null ? '' : Math.round(f.coberturaDias * 10) / 10,
@@ -74,7 +80,7 @@ export function tablaReporteInventario(v: ReporteInventarioVista): TablaReporte 
       };
     case 'sin-movimiento':
       return {
-        encabezados: ['Producto', 'SKU', 'Existencia', 'Último movimiento', 'Días sin movimiento'],
+        encabezados: ['Producto', 'Código', 'Existencia', 'Último movimiento', 'Días sin movimiento'],
         filas: (v.filas ?? []).map((f) => [f.nombre, f.sku ?? '', f.stock, f.ultimoMovimientoMs === null ? 'Nunca tuvo' : fecha(f.ultimoMovimientoMs), f.diasSinMovimiento ?? '']),
       };
     case 'quiebres':

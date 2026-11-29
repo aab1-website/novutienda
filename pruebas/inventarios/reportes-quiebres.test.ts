@@ -36,6 +36,17 @@ describe('quiebresDeStock', () => {
     expect(r).toHaveLength(1);
   });
 
+  it('un saldo 0 a mitad de una operación que termina con stock no es quiebre; se evalúa con el último movimiento de la operación', () => {
+    const r = quiebresDeStock({
+      movimientos: [
+        mov({ delta: -3, fechaMs: 1, operacionId: 'o1', saldoTotal: 0 }), // intermedio
+        mov({ delta: 5, fechaMs: 1, operacionId: 'o1', ubicacionId: 'deposito-1', tipo: 'traspaso', saldoTotal: 2 }), // termina con 2
+      ],
+      nombres, stockActual: new Map(),
+    });
+    expect(r).toEqual([]);
+  });
+
   it('los movimientos sin saldo total (ocultos) no producen quiebres', () => {
     const { saldoTotal: _s, ...sin } = mov({ delta: -1, fechaMs: 1, saldoTotal: 0 });
     void _s;

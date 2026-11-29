@@ -159,6 +159,22 @@ async function limitarReportes(c: Contexto): Promise<void> {
   }
 }
 
+/** Valorización y garantías leen colecciones completas (productos, existencias, unidades): 5 por minuto por usuario, además del límite general. */
+export const MAXIMO_REPORTES_PESADOS_POR_MINUTO = 5;
+const limitesReportesPesados = new WeakMap<object, LimiteTasa>();
+async function limitarReportesPesados(c: Contexto): Promise<void> {
+  let limite = limitesReportesPesados.get(c.e.firestore);
+  if (limite === undefined) {
+    limite = crearLimiteTasa(c.e.firestore, { maximo: MAXIMO_REPORTES_PESADOS_POR_MINUTO, ventanaMs: 60_000, sal: 'reportes-inventario-pesados-v1' });
+    limitesReportesPesados.set(c.e.firestore, limite);
+  }
+  const r = await limite.intentar(`reportes-pesados:${c.tenantId}:${c.sesion.uid}`, c.e.ahora());
+  if (!r.permitido) {
+    logger.warn('reportes pesados de inventario limitados', { alerta: 'reportes-inventario-pesados', tenantId: c.tenantId });
+    throw new HttpsError('resource-exhausted', 'Pidió demasiadas veces este reporte. Intente de nuevo en un minuto.', { codigo: 'limite-reportes-pesados', reintentarEnSeg: r.reintentarEnSeg });
+  }
+}
+
 export const MAXIMO_EXPORTACIONES_TOTALES_POR_HORA = 5;
 const VENTANA_EXPORTACION_TOTAL_MS = 3_600_000;
 const limitesExportacion = new WeakMap<object, LimiteTasa>();
@@ -411,6 +427,7 @@ async function mercadoValorizable(c: Contexto, comercial: ConfiguracionComercial
 const textoOpcional = (v: unknown): { sku?: string } => (typeof v === 'string' && v !== '' ? { sku: v } : {});
 
 async function reporteInventario(c: Contexto, d: z.infer<typeof REPORTE>): Promise<Record<string, unknown>> {
+  if (d.tipo === 'valorizacion' || d.tipo === 'garantias') await limitarReportesPesados(c);
   const comercial = await c.e.comercialDelTenant(c.tenantId);
   // El núcleo valida el período con claves estrictas: se le pasa solo `{desde, hasta, zona}`, no el resto de la entrada del reporte.
   const p = periodoValido({ desde: d.desde, hasta: d.hasta, zona: d.zona }, comercial);
@@ -418,20 +435,24 @@ async function reporteInventario(c: Contexto, d: z.infer<typeof REPORTE>): Promi
   const col = (n: string) => c.e.firestore.collection(ruta(c.tenantId, n));
   const dias = d.dias ?? 30;
   const ventanaMs = { desdeMs: p.hastaMs - dias * DIA_MS, hastaMs: p.hastaMs };
-  const { conteos } = await conteosAbiertos(c);
-  const marca = marcaOcultamiento(c.rol, conteos);
-  const ocultas = adm ? [] : conteos.map((k) => k.ubicacionId);
+  // Los conteos abiertos se leen DESPUÉS de los datos a entregar (regla de `conteosAbiertos`): si un conteo se abre entre las dos
+  // lecturas, solo se oculta de más.
+  const visibilidad = async () => {
+    const { conteos } = await conteosAbiertos(c);
+    return { conteos, marca: marcaOcultamiento(c.rol, conteos), ocultas: adm ? [] : conteos.map((k) => k.ubicacionId) };
+  };
   const productos = async () => (await col('productos').get()).docs.map((x) => ({ leido: leerDocumentoProducto(x.id, x.data(), comercial) }));
   const nombresDe = (ps: readonly { leido: ProductoLeido }[]) => new Map(ps.map((x) => [x.leido.productoId, x.leido.nombre]));
   const movimientosDe = (rows: { data: Record<string, unknown> }[]) => rows.map((m) => movimientoReporte(m.data));
 
   switch (d.tipo) {
     case 'kardex': {
-      if (d.productoId === undefined) throw new HttpsError('invalid-argument', 'El kardex pide un producto.');
+      if (d.productoId === undefined) throw new HttpsError('invalid-argument', 'Elija un producto para ver su kardex.');
       const [movs, exis] = await Promise.all([
         acotada(col('movimientos').where('productoId', '==', d.productoId).where('fecha', '>=', new Date(p.desdeMs)).orderBy('fecha', 'desc')),
         col('existencias').where('productoId', '==', d.productoId).get(),
       ]);
+      const { marca, ocultas } = await visibilidad();
       return {
         tipo: 'kardex',
         ...kardexProducto({
@@ -454,6 +475,7 @@ async function reporteInventario(c: Contexto, d: z.infer<typeof REPORTE>): Promi
         }
       }
       const mercados = await Promise.all(comercial.mercados.map((m) => mercadoValorizable(c, comercial, m, redondeo[m.monedaVenta])));
+      const { marca, ocultas } = await visibilidad();
       const lista: ProductoValorizable[] = prods.flatMap(({ leido: l }) => l.stockTotal === undefined ? [] : [{
         productoId: l.productoId, nombre: l.nombre, ...textoOpcional(l.sku), stockTotal: l.stockTotal, existencias: porProducto.get(l.productoId) ?? {},
         precioBase: Object.fromEntries(comercial.mercados.flatMap((m) => { const v = precioEnMercado(l, m.id); return v === null ? [] : [[m.id, v] as const]; })),
@@ -468,6 +490,7 @@ async function reporteInventario(c: Contexto, d: z.infer<typeof REPORTE>): Promi
       ]);
       const principal = comercial.mercados[0] as ConfiguracionComercial['mercados'][number];
       const mercado = await mercadoValorizable(c, comercial, principal, redondeo[principal.monedaVenta]);
+      const { marca } = await visibilidad();
       const lista: ProductoRotable[] = prods.flatMap(({ leido: l }) => {
         if (!l.activo || l.stockTotal === undefined) return [];
         const base = precioEnMercado(l, principal.id);
@@ -480,23 +503,29 @@ async function reporteInventario(c: Contexto, d: z.infer<typeof REPORTE>): Promi
       };
     }
     case 'sin-movimiento': {
-      // Depende de «stock > 0»: con un conteo abierto y sin ser `adm` revelaría qué productos tienen stock, así que se oculta.
-      if (marca !== undefined) return { tipo: 'sin-movimiento', dias, total: null, filas: null, ...marca, truncado: false };
       const [movs, prods] = await Promise.all([delPeriodo(c, 'movimientos', 'fecha', ventanaMs), productos()]);
+      // Depende de «stock > 0»: con un conteo abierto y sin ser `adm` revelaría qué productos tienen stock, así que se oculta.
+      const { marca } = await visibilidad();
+      if (marca !== undefined) return { tipo: 'sin-movimiento', dias, total: null, filas: null, ...marca, truncado: false };
       const conStock: ProductoConStock[] = prods.flatMap(({ leido: l }) => (l.activo && l.stockTotal !== undefined && l.stockTotal > 0 ? [{ productoId: l.productoId, nombre: l.nombre, ...textoOpcional(l.sku), stock: l.stockTotal }] : []));
-      const { total, candidatos } = candidatosSinMovimiento(conStock, new Set(movs.docs.map((m) => String(m.data['productoId']))));
+      const primero = candidatosSinMovimiento(conStock, new Set(movs.docs.map((m) => String(m.data['productoId']))));
       const ultimo = new Map<string, number | null>();
-      await Promise.all(candidatos.map(async (x) => {
+      await Promise.all(primero.candidatos.map(async (x) => {
         const r = await col('movimientos').where('productoId', '==', x.productoId).where('fecha', '<', new Date(p.hastaMs)).orderBy('fecha', 'desc').limit(1).get();
         const f = r.docs[0]?.data()['fecha'];
         ultimo.set(x.productoId, f === undefined ? null : msDe(f));
       }));
+      // Con la lectura de la ventana truncada, un producto con movimientos pudo no verse: se confirma cada candidato con su último
+      // movimiento y se descartan los que sí se movieron dentro de la ventana.
+      const candidatos = primero.candidatos.filter((x) => { const u = ultimo.get(x.productoId) ?? null; return u === null || u < ventanaMs.desdeMs; });
+      const total = primero.total - (primero.candidatos.length - candidatos.length);
       return { tipo: 'sin-movimiento', ...sinMovimiento({ dias, hastaMs: p.hastaMs, total, candidatos, ultimo }), truncado: movs.truncado };
     }
     case 'quiebres': {
-      // Depende de `saldoTotal`: oculto con cualquier conteo abierto para quien no es `adm`.
-      if (marca !== undefined) return { tipo: 'quiebres', quiebres: null, ...marca, truncado: false };
       const [movs, prods] = await Promise.all([delPeriodo(c, 'movimientos', 'fecha', p), productos()]);
+      // Depende de `saldoTotal`: oculto con cualquier conteo abierto para quien no es `adm`.
+      const { marca } = await visibilidad();
+      if (marca !== undefined) return { tipo: 'quiebres', quiebres: null, ...marca, truncado: false };
       const stockActual = new Map(prods.flatMap(({ leido: l }) => (l.stockTotal === undefined ? [] : [[l.productoId, l.stockTotal] as const])));
       return { tipo: 'quiebres', quiebres: quiebresDeStock({ movimientos: movimientosDe(movs.docs), nombres: nombresDe(prods), stockActual }), truncado: movs.truncado };
     }
@@ -515,6 +544,7 @@ async function reporteInventario(c: Contexto, d: z.infer<typeof REPORTE>): Promi
     }
     case 'garantias': {
       const [unid, prods] = await Promise.all([acotada(col('unidades').orderBy('__name__')), productos()]);
+      const { conteos, marca } = await visibilidad();
       const visibles = filtrarUnidadesLista(c.rol, conteos, unid.docs.map((u) => u.data as Record<string, unknown> & { estado: unknown; ubicacionId: unknown }));
       const unidades: UnidadGarantia[] = visibles.map((u) => {
         const v = u['ventaRef'] as { tipo?: unknown; id?: unknown } | undefined;
@@ -1022,7 +1052,8 @@ export const accionesInventarios: TablaImplementaciones = {
       const comercial = await c.e.comercialDelTenant(c.tenantId);
       const p = periodoValido(d, comercial);
       await limitarReportes(c);
-      const [movs, pedidos, { conteos }] = await Promise.all([delPeriodo(c, 'movimientos', 'fecha', p), pedidosDelPeriodo(c, p), conteosAbiertos(c)]);
+      const [movs, pedidos] = await Promise.all([delPeriodo(c, 'movimientos', 'fecha', p), pedidosDelPeriodo(c, p)]);
+      const { conteos } = await conteosAbiertos(c);
       const rechazados = new Set(pedidos.rechazos.map((r) => r.pedidoId)).size;
       const oculto = marcaOcultamiento(c.rol, conteos) !== undefined;
       return resumirPeriodoInventario({
@@ -1039,8 +1070,9 @@ export const accionesInventarios: TablaImplementaciones = {
   /**
    * Reportes de la página de Reportes (`sup` y `adm`): kardex, valorización, rotación, sin movimiento, quiebres, operaciones, pedidos de
    * WhatsApp por estado y garantías. Los costos solo llegan a `adm`; con un conteo abierto a quien no es `adm` se le entregan `null`
-   * en lo que se calcula con saldos o stock y la respuesta lleva la marca de ocultamiento. Cada lectura se acota con
-   * `TOPE_RESUMEN_PERIODO` y la respuesta dice `truncado`. Sin datos personales: nunca la nota del pedido ni datos del cliente.
+   * en lo que se calcula con saldos o stock y la respuesta lleva la marca de ocultamiento. Los reportes de período acotan cada lectura
+   * con `TOPE_RESUMEN_PERIODO` y dicen `truncado`; valorización y garantías leen colecciones completas (productos, existencias,
+   * unidades) y tienen además un límite propio de 5 por minuto. Sin datos personales: nunca la nota del pedido ni datos del cliente.
    */
   reporte: accion({
     esquema: REPORTE,

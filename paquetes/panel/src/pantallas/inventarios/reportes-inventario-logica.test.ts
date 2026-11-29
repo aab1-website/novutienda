@@ -14,8 +14,8 @@ describe('tablas de los reportes de Inventarios', () => {
         { fechaMs: Date.UTC(2026, 10, 20, 16, 30), tipo: 'venta', operacionId: 'o1', referencia: 'venta:v1', delta: -3, saldo: null, costoUnitCentavos: 1250 },
       ] }],
     });
-    expect(t.encabezados).toEqual(['Almacén', 'Fecha', 'Operación', 'Referencia', 'Movimiento', 'Saldo del almacén', 'Costo unitario (USD)']);
-    expect(t.filas[0]).toEqual(['Tienda', expect.stringMatching(/^20\/11\/2026 /), 'Venta', 'Venta v1', -3, TEXTO_OCULTO, 'USD 12,50']);
+    expect(t.encabezados).toEqual(['Almacén', 'Fecha', 'Operación', 'Referencia', 'Movimiento', 'Saldo del almacén', 'Costo unitario (USD)', 'Saldo inicial del almacén', 'Saldo final del almacén', 'Aviso']);
+    expect(t.filas[0]).toEqual(['Tienda', expect.stringMatching(/^20\/11\/2026 /), 'Venta', 'Venta v1', -3, TEXTO_OCULTO, 'USD 12,50', 5, 12, '']);
     expect(t.filas.every((f) => f.length === t.encabezados.length)).toBe(true);
   });
 
@@ -25,8 +25,31 @@ describe('tablas de los reportes de Inventarios', () => {
       totalesPorMercado: [{ mercadoId: 'bo', nombre: 'Bolivia', moneda: 'BOB', centavos: 21000 }],
       filas: [{ productoId: 'a', nombre: 'Cable', sku: 'C1', stockTotal: 3, porAlmacen: { tienda: 2, 'deposito-1': null }, precios: { bo: { precioCentavos: 7000, valorCentavos: 21000 } } }],
     });
-    expect(t.encabezados).toEqual(['Producto', 'SKU', 'Existencia total', 'Depósito 1', 'Tienda', 'Precio de lista (Bolivia, BOB)', 'Valor a precio de lista (Bolivia, BOB)']);
+    expect(t.encabezados).toEqual(['Producto', 'Código', 'Existencia total', 'Depósito 1', 'Tienda', 'Precio de lista (Bolivia, BOB)', 'Valor a precio de lista (Bolivia, BOB)']);
     expect(t.filas[0]).toEqual(['Cable', 'C1', 3, TEXTO_OCULTO, 2, 'Bs 70,00', 'Bs 210,00']);
+  });
+
+  it('valorización: un almacén ausente en una fila queda vacío, nunca 0', () => {
+    const t = tablaReporteInventario({
+      tipo: 'valorizacion', ...B, sinPrecio: {}, sinCotizacion: [], totalesPorMercado: [],
+      filas: [
+        { productoId: 'a', nombre: 'A', stockTotal: 3, porAlmacen: { tienda: 3, 'deposito-1': null }, precios: {} },
+        { productoId: 'b', nombre: 'B', stockTotal: 1, porAlmacen: { tienda: 1 }, precios: {} },
+      ],
+    });
+    expect(t.filas.map((f) => f.slice(3))).toEqual([[TEXTO_OCULTO, 3], ['', 1]]);
+  });
+
+  it('kardex: un almacén sin movimientos sale con sus saldos y el aviso si lo guardado no coincide', () => {
+    const t = tablaReporteInventario({
+      tipo: 'kardex', productoId: 'a', monedaCosto: 'USD', ...B,
+      ubicaciones: [
+        { ubicacionId: 'deposito-1', saldoInicial: null, entradas: 0, salidas: 0, saldoFinal: null, coincide: null, lineas: [] },
+        { ubicacionId: 'tienda', saldoInicial: 1, entradas: 1, salidas: 0, saldoFinal: 2, coincide: false, lineas: [{ fechaMs: 1, tipo: 'ingreso', operacionId: 'o', delta: 1, saldo: 2 }] },
+      ],
+    });
+    expect(t.filas[0]).toEqual(['Depósito 1', '', 'Sin movimientos en el período', '', '', '', TEXTO_OCULTO, TEXTO_OCULTO, '']);
+    expect(t.filas[1]?.slice(-3)).toEqual([1, 2, 'El saldo guardado no coincide con el calculado']);
   });
 
   it('rotación, sin movimiento, quiebres, operaciones, pedidos y garantías: encabezados y filas de la misma longitud', () => {

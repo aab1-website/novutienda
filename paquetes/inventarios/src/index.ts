@@ -57,8 +57,8 @@ export type { ConteoAbierto, Conteos, FaltantesVisibles, MarcaOcultamiento, Prod
 
 // Reportes (Tablero, página de Reportes y CSV): funciones puras, una definición por cifra.
 export {
-  candidatosSinMovimiento, DIAS_POR_VENCER, esAnulacionPedido, esConfirmacionPedido, garantiasDeSeries, kardexProducto, leerValorLista, MAX_SIN_MOVIMIENTO, operacionesDeInventario, pedidoDeOperacion,
-  pedidosPorEstado, quiebresDeStock, referenciaTexto, resumirPeriodoInventario, rotacionProductos, sinMovimiento, SUBTIPOS_OPERACION, valorizarInventario,
+  candidatosSinMovimiento, cuentaMovimiento, DIAS_POR_VENCER, esAnulacionPedido, esConfirmacionPedido, garantiasDeSeries, kardexProducto, leerValorLista, MAX_SIN_MOVIMIENTO, operacionesDeInventario, pedidoDeOperacion,
+  pedidosPorEstado, quiebresDeStock, referenciaTexto, resumirPeriodoInventario, rotacionProductos, sinMovimiento, unidadesDeMovimiento, SUBTIPOS_OPERACION, valorizarInventario,
 } from './reportes.js';
 export type {
   AlertasInventario, CriterioRotacion, EntradaKardex, EntradaResumenInventario, EntradaRotacion, EntradaValorizacion, EstadoGarantia, EstadoPedido, FilaGarantia, FilaOperacion, FilaPedido, FilaRotacion, FilaSinMovimiento,

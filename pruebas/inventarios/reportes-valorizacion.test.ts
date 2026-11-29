@@ -35,6 +35,12 @@ describe('valorizarInventario', () => {
     expect(r.filas[0]).not.toHaveProperty('valorCostoCentavos');
   });
 
+  it('un almacén en conteo sale null en TODAS las filas, tenga o no documento de existencia', () => {
+    const r = valorizarInventario({ ...base, conCostos: false, productos, ocultarTotales: true, ubicacionesOcultas: ['deposito-2'] });
+    for (const f of r.filas) expect(f.porAlmacen['deposito-2']).toBeNull();
+    expect(r.filas.map((f) => Object.keys(f.porAlmacen).includes('deposito-2'))).toEqual([true, true]);
+  });
+
   it('con un conteo abierto (no adm): stock y valores en null, y el almacén en conteo en null', () => {
     const r = valorizarInventario({ ...base, conCostos: false, productos, ocultarTotales: true, ubicacionesOcultas: ['deposito-1'] });
     const a = r.filas.find((f) => f.productoId === 'a');

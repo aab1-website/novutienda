@@ -103,6 +103,13 @@ export function leerValorLista(v: unknown): { readonly moneda: string; readonly 
   return { moneda: o['moneda'], totalCentavos: total, parcial: o['estado'] === 'parcial' };
 }
 
+/**
+ * Unidades de un movimiento según su tipo: UNA definición para el resumen y para el reporte de operaciones (I6). Un traspaso deja dos
+ * movimientos por línea (sale de un almacén y entra a otro): cuenta una vez, por su entrada; los demás, |delta|.
+ */
+export const cuentaMovimiento = (m: { readonly tipo: string; readonly delta: number }): boolean => !(m.tipo === 'traspaso' && m.delta < 0);
+export const unidadesDeMovimiento = (m: { readonly tipo: string; readonly delta: number }): number => (cuentaMovimiento(m) ? Math.abs(m.delta) : 0);
+
 /** Resumen del período de Inventarios para el Tablero (T8 pedidos de WhatsApp, T9 movimientos, T10 alertas) e ingresos (D3). */
 export function resumirPeriodoInventario(e: EntradaResumenInventario): ResumenInventario {
   const porTipo: Record<string, { movimientos: number; unidades: number }> = {};
@@ -114,10 +121,9 @@ export function resumirPeriodoInventario(e: EntradaResumenInventario): ResumenIn
   const operacionesIngreso = new Set<string>();
   for (const m of e.movimientos) {
     const t = (porTipo[m.tipo] ??= { movimientos: 0, unidades: 0 });
-    // Un traspaso deja dos movimientos por línea (sale de un almacén y entra a otro): se cuenta una vez, por su entrada.
-    if (!(m.tipo === 'traspaso' && m.delta < 0)) {
+    if (cuentaMovimiento(m)) {
       t.movimientos += 1;
-      t.unidades += Math.abs(m.delta);
+      t.unidades += unidadesDeMovimiento(m);
     }
     if (m.tipo === 'pedido') unidadesConfirmadas += -m.delta;
     if (m.tipo === 'anulacion' && m.referencia?.tipo === 'pedido') unidadesAnuladas += m.delta;
@@ -225,7 +231,8 @@ const porFecha = (a: MovimientoReporte, b: MovimientoReporte): number => a.fecha
 export function kardexProducto(e: EntradaKardex): Kardex {
   const ocultas = new Set(e.ubicacionesOcultas);
   const delProducto = e.movimientos.filter((m) => m.productoId === e.productoId);
-  const ids = new Set<string>([...e.existencias.map((x) => x.ubicacionId), ...delProducto.filter((m) => m.fechaMs >= e.desdeMs && m.fechaMs < e.hastaMs).map((m) => m.ubicacionId)]);
+  // Las ubicaciones ocultas entran SIEMPRE (con saldos null), tengan o no documento: su ausencia delataría cuáles existen.
+  const ids = new Set<string>([...e.ubicacionesOcultas, ...e.existencias.map((x) => x.ubicacionId), ...delProducto.filter((m) => m.fechaMs >= e.desdeMs && m.fechaMs < e.hastaMs).map((m) => m.ubicacionId)]);
   const ubicaciones = [...ids].filter((u) => e.ubicacionId === undefined || u === e.ubicacionId).sort((a, b) => a.localeCompare(b));
   return {
     productoId: e.productoId,
@@ -342,7 +349,9 @@ export function valorizarInventario(e: EntradaValorizacion): Valorizacion {
       precios[m.id] = { precioCentavos: precio, valorCentavos: valor };
     }
     const porAlmacen: Record<string, number | null> = {};
-    for (const [u, n] of Object.entries(p.existencias)) porAlmacen[u] = ocultas.has(u) ? null : n;
+    // Un almacén en conteo sale null en TODAS las filas, tenga o no documento de existencia para ese producto.
+    for (const u of ocultas) porAlmacen[u] = null;
+    for (const [u, n] of Object.entries(p.existencias)) if (!ocultas.has(u)) porAlmacen[u] = n;
     const costo = p.costoCentavos;
     if (e.conCostos && costo === undefined) sinCosto += 1;
     const valorCosto = costo === undefined || e.ocultarTotales ? null : costo * p.stockTotal;
@@ -499,20 +508,23 @@ export function quiebresDeStock(e: {
 }): QuiebreStock[] {
   const orden = [...e.movimientos].filter((m) => m.saldoTotal !== undefined).sort(porFecha);
   const salida: QuiebreStock[] = [];
-  const vistos = new Set<string>();
+  // Una operación puede mover varias veces el mismo producto (varios almacenes): se evalúa UNA vez, con el saldo total del último
+  // movimiento de esa operación para el producto y la suma de sus deltas; un saldo 0 a mitad de la operación no es un quiebre.
+  const finales = new Map<string, { ultimo: MovimientoReporte; indice: number; delta: number }>();
   orden.forEach((m, i) => {
-    if (m.saldoTotal !== 0 || m.delta >= 0) return;
-    // Una salida desde varios almacenes deja un movimiento por almacén con el mismo saldo total: es UN solo quiebre.
-    const clave = `${m.productoId}|${m.operacionId}`;
-    if (vistos.has(clave)) return;
-    vistos.add(clave);
-    const repuesto = orden.slice(i + 1).find((x) => x.productoId === m.productoId && (x.saldoTotal ?? 0) > 0);
+    const k = `${m.productoId}|${m.operacionId}`;
+    finales.set(k, { ultimo: m, indice: i, delta: (finales.get(k)?.delta ?? 0) + m.delta });
+  });
+  for (const { ultimo: m, indice, delta } of finales.values()) {
+    if (m.saldoTotal !== 0 || delta >= 0) continue;
+    const repuesto = orden.slice(indice + 1).find((x) => x.productoId === m.productoId && x.operacionId !== m.operacionId && (x.saldoTotal ?? 0) > 0);
     const ref = referenciaTexto(m.referencia);
     salida.push({
       productoId: m.productoId, nombre: e.nombres.get(m.productoId) ?? m.productoId, agotadoEnMs: m.fechaMs, causaTipo: m.tipo, ...(ref !== undefined ? { causaReferencia: ref } : {}),
       repuestoEnMs: repuesto?.fechaMs ?? null, sigueAgotado: repuesto === undefined && e.stockActual.get(m.productoId) === 0,
     });
-  });
+  }
+  salida.sort((a, b) => a.agotadoEnMs - b.agotadoEnMs || a.productoId.localeCompare(b.productoId));
   return salida;
 }
 
@@ -569,7 +581,7 @@ export function operacionesDeInventario(e: {
     subtipo: e.subtipo,
     filas,
     totales: {
-      entraron, salieron, unidades: entraron + salieron,
+      entraron, salieron, unidades: movs.reduce((n, m) => n + unidadesDeMovimiento(m), 0),
       ...(e.conCostos ? { valorNeto: { moneda: e.monedaCosto, centavos: movs.reduce((n, m) => n + (valor(m) ?? 0), 0), movimientosSinCosto: movs.filter((m) => m.costoUSDUnit === undefined).length } } : {}),
     },
     ...(e.subtipo === 'conteo'

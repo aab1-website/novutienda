@@ -4,7 +4,7 @@
 // el reporte de pedidos sale vacío y la valorización usa el precio base de cada mercado sin tipo de cambio.
 import type { ReporteInventarioVista } from '../../api/tipos.js';
 import { claveDePrecio } from '@novutienda/nucleo';
-import { exigirRol, fallo, marcaDoble, puedeVerExistencias, type Contexto } from '../estado.js';
+import { conteosAbiertosDoble, exigirRol, fallo, fechaLaPaz, marcaDoble, puedeVerExistencias, type Contexto } from '../estado.js';
 
 const DIA_MS = 86_400_000;
 const ms = (iso: string): number => Date.parse(iso);
@@ -29,7 +29,7 @@ export function reporteDoble(c: Contexto, d: Record<string, unknown>): ReporteIn
       const productoId = String(d['productoId'] ?? '');
       if (!c.e.productos.has(productoId)) throw fallo('producto-inexistente', 'El producto no existe.');
       const movs = c.e.movimientos.filter((m) => m.productoId === productoId).sort((a, b) => ms(a.fecha) - ms(b.fecha));
-      const ubicaciones = [...new Set(movs.map((m) => m.ubicacionId))].filter((u) => d['ubicacionId'] === undefined || u === d['ubicacionId']).sort();
+      const ubicaciones = [...new Set([...movs.map((m) => m.ubicacionId), ...(oculto ? conteosAbiertosDoble(c.e).map((k) => k.ubicacionId) : [])])].filter((u) => d['ubicacionId'] === undefined || u === d['ubicacionId']).sort();
       return {
         tipo: 'kardex', productoId, monedaCosto: c.e.comercial.monedaCosto ?? 'USD', truncado: false, ...extra,
         ubicaciones: ubicaciones.map((u) => {
@@ -62,7 +62,7 @@ export function reporteDoble(c: Contexto, d: Record<string, unknown>): ReporteIn
         tipo: 'valorizacion', truncado: false, ...extra,
         filas: conStock.map((p) => ({
           productoId: p.id, nombre: p.nombre, sku: p.sku, stockTotal: oculto ? null : (p.stockTotal ?? 0),
-          porAlmacen: Object.fromEntries(Object.entries(p.existencias).map(([u, n]) => [u, puedeVerExistencias(c, u) ? n : null])),
+          porAlmacen: Object.fromEntries([...new Set([...Object.keys(p.existencias), ...conteosAbiertosDoble(c.e).map((k) => k.ubicacionId)])].map((u) => [u, puedeVerExistencias(c, u) && u in p.existencias ? p.existencias[u as 'tienda'] : null])),
           ...(adm ? { costoUnitCentavos: p.costoUSD, valorCostoCentavos: oculto ? null : p.costoUSD * (p.stockTotal ?? 0) } : {}),
           precios: Object.fromEntries(mercados.map((m) => {
             const precio = p.precioUSD[claveDePrecio(m.id)];
@@ -77,7 +77,7 @@ export function reporteDoble(c: Contexto, d: Record<string, unknown>): ReporteIn
     }
     case 'rotacion': {
       const principal = c.e.comercial.mercados[0];
-      const neto = (id: string): number => ventana.filter((m) => m.productoId === id && (m.tipo === 'venta' || m.tipo === 'pedido' || m.tipo === 'anulacion')).reduce((n, m) => n - m.delta, 0);
+      const neto = (id: string): number => ventana.filter((m) => m.productoId === id && (m.tipo === 'venta' || m.tipo === 'pedido' || (m.tipo === 'anulacion' && /^(venta|pedido):/.test(m.referencia ?? '')))).reduce((n, m) => n - m.delta, 0);
       const filas = productos.filter((p) => p.activo && p.stockTotal !== undefined).map((p) => {
         const unidades = neto(p.id);
         const precio = principal === undefined ? undefined : p.precioUSD[claveDePrecio(principal.id)];
@@ -139,7 +139,8 @@ export function reporteDoble(c: Contexto, d: Record<string, unknown>): ReporteIn
       };
     case 'garantias': {
       const unidades = [...c.e.unidades.values()].filter((u) => u.estado !== 'disponible' || puedeVerExistencias(c, u.ubicacionId));
-      const hoyMs = Math.floor(c.ahora / DIA_MS) * DIA_MS;
+      // «Hoy» es el día civil de la zona del negocio (el doble vende en La Paz), no el del reloj en UTC.
+      const hoyMs = Date.parse(`${fechaLaPaz(c.ahora)}T00:00:00Z`);
       const filas = unidades.filter((u) => u.estado === 'vendida' && u.garantiaHasta !== undefined).map((u) => {
         const dias2 = Math.round((Date.parse(`${u.garantiaHasta as string}T00:00:00Z`) - hoyMs) / DIA_MS);
         return {

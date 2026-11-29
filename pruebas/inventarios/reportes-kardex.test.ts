@@ -48,6 +48,12 @@ describe('kardexProducto', () => {
     expect(u?.lineas.map((l) => [l.delta, l.saldo])).toEqual([[10, null], [-3, null], [5, null]]);
   });
 
+  it('un almacén en conteo sin documento de existencia igual aparece, con saldos null', () => {
+    const r = kardexProducto({ ...entrada, ubicacionesOcultas: ['deposito-2'] });
+    const u = r.ubicaciones.find((x) => x.ubicacionId === 'deposito-2');
+    expect(u).toMatchObject({ saldoInicial: null, saldoFinal: null, coincide: null, lineas: [] });
+  });
+
   it('un producto sin movimientos en el período: saldo inicial = final = existencia, sin líneas', () => {
     const u = kardexProducto({ ...base, existencias: [{ ubicacionId: 'tienda', cantidad: 7 }] }).ubicaciones[0];
     expect(u).toMatchObject({ saldoInicial: 7, saldoFinal: 7, entradas: 0, salidas: 0, coincide: null, lineas: [] });

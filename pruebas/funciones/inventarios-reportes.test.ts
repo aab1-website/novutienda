@@ -41,6 +41,8 @@ describe.skipIf(!hayEmulador)('reportes de inventario (emulador)', () => {
     await h.firestore.doc(`tenants/${A}/operaciones/nc-p2`).update({ valorLista: valor(7_000) });
     await h.db.runTransaction((tx) => anularPedido(tx, { tenantId: A, pedidoId: 'p2' }));
     for (let i = 0; i < 2; i += 1) await h.db.runTransaction((tx) => confirmarPedido(tx, { tenantId: A, pedidoId: 'p3', items: [{ productoId: 'goma', cantidad: 5 }] }));
+    // Un traspaso de 3 lápices de la tienda al depósito 2 (dos movimientos, 3 unidades).
+    expect((await accion('inventarios', 'traspasar', { operacionId: uuid(), origenId: 'tienda', destinoId: 'deposito-2', lineas: [{ productoId: 'lapiz', cantidad: 3 }] }, adm.token, A)).status).toBe(200);
     // Dos unidades con serie vendidas: una vence en 10 días (por vencer) y otra en 90 (vigente).
     await h.firestore.doc(`tenants/${A}/unidades/lapiz__S1`).set({ productoId: 'lapiz', serie: 'S1', estado: 'vendida', ubicacionId: 'tienda', ventaRef: { tipo: 'venta', id: 'v1' }, garantiaHasta: enDias(10) });
     await h.firestore.doc(`tenants/${A}/unidades/lapiz__S2`).set({ productoId: 'lapiz', serie: 'S2', estado: 'vendida', ubicacionId: 'tienda', ventaRef: { tipo: 'pedido', id: 'p1' }, garantiaHasta: enDias(90) });
@@ -54,8 +56,8 @@ describe.skipIf(!hayEmulador)('reportes de inventario (emulador)', () => {
     const r = await reporte(adm, 'kardex', { productoId: 'lapiz' });
     expect(r.status).toBe(200);
     const u = (cuerpo(r)['ubicaciones'] as Obj[]).find((x) => x['ubicacionId'] === 'tienda');
-    // 20 sembrados + 4 ingresados − 2 − 1 + 1 de la anulación = 22.
-    expect(u).toMatchObject({ saldoInicial: 0, entradas: 25, salidas: 3, saldoFinal: 22, coincide: true });
+    // Tienda: 20 sembrados + 4 ingresados − 2 − 1 + 1 de la anulación − 3 del traspaso = 19.
+    expect(u).toMatchObject({ saldoInicial: 0, entradas: 25, salidas: 6, saldoFinal: 19, coincide: true });
     expect(cuerpo(r)['truncado']).toBe(false);
   });
 
@@ -72,6 +74,14 @@ describe.skipIf(!hayEmulador)('reportes de inventario (emulador)', () => {
     expect((s['totales'] as Obj)['unidades']).toBe(unidadesResumen);
     expect(s['totales']).not.toHaveProperty('valorNeto');
     for (const f of s['filas'] as Obj[]) expect(f).not.toHaveProperty('valorCostoCentavos');
+  });
+
+  it('traspaso: las unidades del reporte son las del resumen (3, no 6) (I6)', async () => {
+    const resumenT = ((cuerpo(await resumen(adm))['movimientosPorTipo'] as Obj)['traspaso'] as Obj)['unidades'];
+    expect(resumenT).toBe(3);
+    const r = cuerpo(await reporte(adm, 'operaciones', { subtipo: 'traspaso' }));
+    expect((r['totales'] as Obj)['unidades']).toBe(resumenT);
+    expect(r['filas'] as Obj[]).toHaveLength(2);
   });
 
   it('pedidos por estado: totales iguales a los del resumen y sin datos del cliente', async () => {
@@ -108,5 +118,17 @@ describe.skipIf(!hayEmulador)('reportes de inventario (emulador)', () => {
     expect(qs['existenciasOcultas']).toBe(true);
     expect(Array.isArray(cuerpo(await reporte(adm, 'quiebres'))['quiebres'])).toBe(true);
     expect(cuerpo(await reporte(sup, 'garantias'))['conteo']).toMatchObject({ disponible: null });
+    // Valorización: el almacén en conteo sale null en todas las filas (también en productos sin documento en él).
+    for (const f of vs['filas'] as Obj[]) expect((f['porAlmacen'] as Obj)['deposito-1']).toBeNull();
+    // Kardex: el almacén en conteo aparece siempre, con saldos null; el administrador ve los números.
+    const ks = (cuerpo(await reporte(sup, 'kardex', { productoId: 'goma' }))['ubicaciones'] as Obj[]).find((x) => x['ubicacionId'] === 'deposito-1');
+    expect(ks).toMatchObject({ saldoInicial: null, saldoFinal: null, coincide: null });
+    const ka = (cuerpo(await reporte(adm, 'kardex', { productoId: 'goma' }))['ubicaciones'] as Obj[]).find((x) => x['ubicacionId'] === 'deposito-1');
+    expect(ka).toBeUndefined(); // sin documento ni movimientos en ese almacén, el administrador no tiene nada que ver
+    expect((cuerpo(await reporte(adm, 'kardex', { productoId: 'goma' }))['ubicaciones'] as Obj[]).find((x) => x['ubicacionId'] === 'tienda')).toMatchObject({ saldoFinal: 1 });
+    // Rotación: stock y cobertura null para el supervisor.
+    const rs = cuerpo(await reporte(sup, 'rotacion'));
+    for (const f of rs['filas'] as Obj[]) expect([f['stock'], f['coberturaDias']]).toEqual([null, null]);
+    expect((cuerpo(await reporte(adm, 'rotacion'))['filas'] as Obj[]).every((f) => f['stock'] !== null)).toBe(true);
   });
 });
