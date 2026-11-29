@@ -9,7 +9,7 @@ import { anularPedidoFirmado, ajustar, confirmarPedidoFirmado, ingresar, resolve
 import { abrirTurno, aprobarAnulacion, cerrarTurno, cobrarCredito, confirmarVenta, registrarMovimientoCaja, solicitarAnulacion } from '@novutienda/pos';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { conciliar, type DatosConciliacion } from '../../plataforma/coordinador/conciliacion.js';
-import { ADM, COTIZACION_AR, COTIZACION_BO, SUP, T, UUID, adm, caj, entornoListo, op, sup, type Entorno } from './entorno.js';
+import { ADM, COTIZACION_AR, COTIZACION_BO, SUP, T, UUID, adm, altaProducto, caj, entornoListo, op, producto, sup, type Entorno } from './entorno.js';
 import { verificarInvariantes } from './invariantes.js';
 
 const SECRETO = 'secreto-de-prueba';
@@ -81,6 +81,8 @@ let brutoAyerAntes: Record<string, number>;
 
 beforeAll(async () => {
   e = await entornoListo();
+  // Un servicio que no controla stock: se vende sin mover inventario y no debe dar diferencia (I1).
+  await altaProducto(e, T, producto('instalacion', { nombre: 'Instalación', controlaStock: false, precioUSD: { bo: 500, ar: 500 } }));
 
   // ---- Ayer: turno del cajero con una venta en bolivianos, otra en pesos y un egreso. ----
   e.reloj.ahora = AYER_MS;
@@ -89,10 +91,10 @@ beforeAll(async () => {
     await cargarManual(e.almacen, { mercado, valor, fecha: '2026-11-03', actor: { uid: 'u-adm', rol: 'adm', proveedor: 'password' }, ahoraMs: AYER_MS }, { tenantId: T });
   }
   await abrirTurno(e.deps, T, caj, T1, { BOB: 10_000 });
-  await confirmarVenta(e.deps, T, caj, V1, { mercado: 'BO', moneda: 'BOB', lineas: [{ productoId: 'lapiz', cantidad: 2 }] }, [{ medio: 'efectivo', moneda: 'BOB', monto: 15_000, cambio: 1_000 }]);
+  await confirmarVenta(e.deps, T, caj, V1, { mercado: 'BO', moneda: 'BOB', lineas: [{ productoId: 'lapiz', cantidad: 2 }, { productoId: 'instalacion', cantidad: 1 }] }, [{ medio: 'efectivo', moneda: 'BOB', monto: 18_500, cambio: 1_000 }]);
   await confirmarVenta(e.deps, T, caj, V2, { mercado: 'AR', moneda: 'ARS', lineas: [{ productoId: 'lapiz', cantidad: 1 }] }, [{ medio: 'qr', moneda: 'ARS', monto: 1_000_000, referencia: 'QR-9' }]);
   await registrarMovimientoCaja(e.deps, T, caj, UUID(60), { tipo: 'egreso', moneda: 'BOB', monto: 2_000, motivo: 'bolsas' });
-  await cerrarTurno(e.deps, T, caj, T1, { BOB: 22_000, ARS: 0, USD: 0 });
+  await cerrarTurno(e.deps, T, caj, T1, { BOB: 25_500, ARS: 0, USD: 0 });
   brutoAyerAntes = brutoPorMoneda(periodo('ayer'));
 
   // ---- Hoy: turno del supervisor, crédito y cobro, anulación de la venta de ayer, pedidos e inventario. ----
@@ -114,7 +116,7 @@ beforeAll(async () => {
   const merma = op('merma');
   await e.db.runTransaction((tx) => solicitarMerma(tx, { tenantId: T, operacionId: merma, por: SUP, productoId: 'lapiz', ubicacionId: 'tienda', cantidad: 1, motivo: 'roto' }));
   await e.db.runTransaction((tx) => resolverMerma(tx, { tenantId: T, operacionId: op('mres'), por: ADM, mermaId: merma, decision: 'aprobada' }));
-  await cerrarTurno(e.deps, T, sup, T2, { BOB: 9_000, ARS: 0, USD: 0 }); // 200 + 30 del cobro − 140 del reembolso
+  await cerrarTurno(e.deps, T, sup, T2, { BOB: 5_500, ARS: 0, USD: 0 }); // 200 + 30 del cobro − 175 del reembolso
 });
 
 describe('conciliación de un día de trabajo', () => {
@@ -125,11 +127,17 @@ describe('conciliación de un día de trabajo', () => {
 
   it('«ayer» no cambia cuando hoy se anula una venta de ayer; la anulación cuenta hoy (H3)', () => {
     expect(brutoPorMoneda(periodo('ayer'))).toEqual(brutoAyerAntes);
-    expect(brutoAyerAntes).toEqual({ BOB: 14_000, ARS: 1_000_000 });
+    expect(brutoAyerAntes).toEqual({ BOB: 17_500, ARS: 1_000_000 });
     expect(anuladoPorMoneda(periodo('ayer'))).toEqual({});
-    expect(anuladoPorMoneda(periodo('hoy'))).toEqual({ BOB: 14_000 });
+    expect(anuladoPorMoneda(periodo('hoy'))).toEqual({ BOB: 17_500 });
     // Neto de hoy = bruto de hoy − anulado de hoy (la venta a crédito de hoy menos la anulación de la de ayer).
     expect(brutoPorMoneda(periodo('hoy'))).toEqual({ BOB: 7_000 });
+  });
+
+  it('una salida cambiada de almacén (mismo total) también se detecta (I1 por producto y almacén)', () => {
+    const d = datos();
+    const movimientos = d.movimientos.map((m) => (m.id === `venta-${V2}__lapiz__tienda` ? { ...m, datos: { ...m.datos, ubicacionId: 'deposito-1' } } : m));
+    expect(conciliar({ ...d, movimientos }).find((x) => x.invariante === 'I1')?.objeto).toBe(`venta ${V2}`);
   });
 
   it('el conciliador detecta una salida de inventario alterada (I1, I3)', () => {

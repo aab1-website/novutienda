@@ -6,11 +6,12 @@
 // hora de un movimiento la pone Firestore y la de una venta el servidor de funciones; cerca de la medianoche difieren.
 //
 // Invariantes:
-//  I1 ventas ↔ inventario: cada venta tiene su operación `venta-{id}` y movimientos cuya salida suma las cantidades de sus
-//     líneas; una venta anulada tiene además `venta-anula-{id}` que devuelve exactamente lo mismo.
+//  I1 ventas ↔ inventario: cada venta tiene su operación `venta-{id}` y, por producto y almacén, la salida de sus movimientos
+//     es la cantidad de sus líneas; una venta anulada tiene además `venta-anula-{id}` que devuelve exactamente lo mismo. Las
+//     líneas de productos que no controlan stock (sin `stockTotal`, `controlaStock: false`) no mueven inventario y no cuentan.
 //  I2 pedidos de WhatsApp ↔ inventario: cada `nc-anula-{id}` tiene su `nc-{id}` y devuelve exactamente lo que salió.
-//  I3 kardex: por producto y almacén, la suma de todos los movimientos es la existencia; el stock total del producto es la
-//     suma de sus existencias.
+//  I3 kardex: por producto y almacén, la suma de todos los movimientos es la existencia (y no hay movimientos sin
+//     existencia); el stock total del producto es la suma de sus existencias. Necesita el kardex completo del tenant.
 //  I4/I5 caja: los totales guardados de cada turno cerrado son los que salen de reconstruirlos desde sus ventas, cobros,
 //     movimientos de caja y anulaciones (la fórmula del arqueo, `reconstruirTotales` de pos).
 import { reconstruirTotales, type OperacionesTurno } from '@novutienda/pos';
@@ -46,14 +47,26 @@ const num = (x: unknown): number => (typeof x === 'number' && Number.isFinite(x)
 const txt = (x: unknown): string => (typeof x === 'string' ? x : '');
 const lista = (x: unknown): readonly Record<string, unknown>[] => (Array.isArray(x) ? (x as Record<string, unknown>[]) : []);
 
-/** Suma de deltas de los movimientos de cada operación. */
-function deltasPorOperacion(movs: readonly DocConciliacion[]): Map<string, number> {
-  const m = new Map<string, number>();
+/** Por operación, la suma de deltas de cada `producto__almacén`. */
+function deltasPorOperacion(movs: readonly DocConciliacion[]): Map<string, Map<string, number>> {
+  const m = new Map<string, Map<string, number>>();
   for (const x of movs) {
     const op = txt(x.datos['operacionId']);
-    if (op !== '') m.set(op, (m.get(op) ?? 0) + num(x.datos['delta']));
+    if (op === '') continue;
+    const k = `${txt(x.datos['productoId'])}__${txt(x.datos['ubicacionId'])}`;
+    const porClave = m.get(op) ?? new Map<string, number>();
+    porClave.set(k, (porClave.get(k) ?? 0) + num(x.datos['delta']));
+    m.set(op, porClave);
   }
   return m;
+}
+
+const totalDe = (m: ReadonlyMap<string, number> | undefined): number => [...(m?.values() ?? [])].reduce((a, b) => a + b, 0);
+
+/** Primera clave en que dos mapas difieren (cero y ausente son lo mismo), o `undefined` si son iguales. */
+function primeraDiferencia(a: ReadonlyMap<string, number>, b: ReadonlyMap<string, number>): string | undefined {
+  for (const k of new Set([...a.keys(), ...b.keys()])) if ((a.get(k) ?? 0) !== (b.get(k) ?? 0)) return k;
+  return undefined;
 }
 
 /** Totales sin las cifras en cero, con claves ordenadas: dos totales iguales dan el mismo texto. */
@@ -79,19 +92,28 @@ export function conciliar(d: DatosConciliacion): Diferencia[] {
   const ops = new Set(d.operaciones.map((o) => o.id));
   const deltas = deltasPorOperacion(d.movimientos);
 
-  // I1: ventas ↔ inventario.
+  // I1: ventas ↔ inventario, por producto y almacén, solo con los productos que controlan stock.
+  const controla = new Set(d.productos.filter((p) => typeof p.datos['stockTotal'] === 'number').map((p) => p.id));
   for (const v of d.ventas) {
-    const unidades = lista(v.datos['lineas']).reduce((s, l) => s + num(l['cantidad']), 0);
+    const esperado = new Map<string, number>();
+    for (const l of lista(v.datos['lineas'])) {
+      if (!controla.has(txt(l['productoId']))) continue;
+      const k = `${txt(l['productoId'])}__${txt(l['almacenId'])}`;
+      esperado.set(k, (esperado.get(k) ?? 0) + num(l['cantidad']));
+    }
     const salida = `venta-${v.id}`;
+    const salio = new Map([...(deltas.get(salida) ?? new Map<string, number>())].map(([k, x]) => [k, -x] as const));
     if (!ops.has(salida)) dif.push({ invariante: 'I1', objeto: `venta ${v.id}`, detalle: 'La venta no tiene su salida de inventario.' });
-    else if (-(deltas.get(salida) ?? 0) !== unidades) {
-      dif.push({ invariante: 'I1', objeto: `venta ${v.id}`, detalle: `La venta tiene ${unidades} unidades y el inventario descontó ${-(deltas.get(salida) ?? 0)}.` });
+    else {
+      const k = primeraDiferencia(esperado, salio);
+      if (k !== undefined) dif.push({ invariante: 'I1', objeto: `venta ${v.id}`, detalle: `En ${k} la venta tiene ${esperado.get(k) ?? 0} unidades y el inventario descontó ${salio.get(k) ?? 0}.` });
     }
     const vuelta = `venta-anula-${v.id}`;
     if (v.datos['estado'] === 'anulada') {
       if (!ops.has(vuelta)) dif.push({ invariante: 'I1', objeto: `venta ${v.id}`, detalle: 'La venta está anulada y el inventario no devolvió la mercadería.' });
-      else if ((deltas.get(vuelta) ?? 0) !== unidades) {
-        dif.push({ invariante: 'I1', objeto: `venta ${v.id}`, detalle: `La anulación debía devolver ${unidades} unidades y devolvió ${deltas.get(vuelta) ?? 0}.` });
+      else {
+        const k = primeraDiferencia(esperado, deltas.get(vuelta) ?? new Map<string, number>());
+        if (k !== undefined) dif.push({ invariante: 'I1', objeto: `venta ${v.id}`, detalle: `En ${k} la anulación debía devolver ${esperado.get(k) ?? 0} unidades y devolvió ${deltas.get(vuelta)?.get(k) ?? 0}.` });
       }
     } else if (ops.has(vuelta)) {
       dif.push({ invariante: 'I1', objeto: `venta ${v.id}`, detalle: 'El inventario devolvió la mercadería de una venta que no está anulada.' });
@@ -106,9 +128,11 @@ export function conciliar(d: DatosConciliacion): Diferencia[] {
       dif.push({ invariante: 'I2', objeto: `pedido ${pedido}`, detalle: 'Hay una anulación de un pedido que no se confirmó.' });
       continue;
     }
-    const salio = -(deltas.get(`nc-${pedido}`) ?? 0);
-    const volvio = deltas.get(id) ?? 0;
-    if (salio !== volvio) dif.push({ invariante: 'I2', objeto: `pedido ${pedido}`, detalle: `El pedido sacó ${salio} unidades y su anulación devolvió ${volvio}.` });
+    const salio = new Map([...(deltas.get(`nc-${pedido}`) ?? new Map<string, number>())].map(([k, x]) => [k, -x] as const));
+    const volvio = deltas.get(id) ?? new Map<string, number>();
+    if (primeraDiferencia(salio, volvio) !== undefined) {
+      dif.push({ invariante: 'I2', objeto: `pedido ${pedido}`, detalle: `El pedido sacó ${totalDe(salio)} unidades y su anulación devolvió ${totalDe(volvio)}.` });
+    }
   }
 
   // I3: kardex por producto y almacén, y stock total del producto.
@@ -118,13 +142,18 @@ export function conciliar(d: DatosConciliacion): Diferencia[] {
     sumaMovs.set(k, (sumaMovs.get(k) ?? 0) + num(x.datos['delta']));
   }
   const porProducto = new Map<string, number>();
+  const conExistencia = new Set<string>();
   for (const e of d.existencias) {
     const producto = txt(e.datos['productoId']);
     const k = `${producto}__${txt(e.datos['ubicacionId'])}`;
     const cantidad = num(e.datos['cantidad']);
     porProducto.set(producto, (porProducto.get(producto) ?? 0) + cantidad);
+    conExistencia.add(k);
     const movida = sumaMovs.get(k) ?? 0;
     if (movida !== cantidad) dif.push({ invariante: 'I3', objeto: `existencia ${k}`, detalle: `La existencia es ${cantidad} y la suma de sus movimientos da ${movida}.` });
+  }
+  for (const [k, movida] of sumaMovs) {
+    if (!conExistencia.has(k) && movida !== 0) dif.push({ invariante: 'I3', objeto: `existencia ${k}`, detalle: `Hay movimientos que suman ${movida} y no existe la existencia.` });
   }
   for (const p of d.productos) {
     if (typeof p.datos['stockTotal'] !== 'number') continue; // stock oculto o sin control: no se concilia
