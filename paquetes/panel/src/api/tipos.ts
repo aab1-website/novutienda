@@ -403,13 +403,6 @@ export interface MovimientoVista {
   readonly nota?: string;
 }
 
-/** Período ya resuelto que viaja a los callables de resumen y reportes (contrato entre sesiones del 29/11/2026). */
-export interface RangoPeriodoVista {
-  readonly desde: string;
-  readonly hasta: string;
-  readonly zona: string;
-}
-
 /** Resumen del período de Inventarios (`inventarios.resumenPeriodo`): misma forma que `ResumenInventario` del módulo. */
 export interface ResumenInventarioVista {
   readonly movimientosPorTipo: Readonly<Record<string, { readonly movimientos: number; readonly unidades: number }>>;
