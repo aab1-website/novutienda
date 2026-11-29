@@ -10,6 +10,9 @@ import { Tabla } from '../../ui/tabla.js';
 import { rangoUltimoMes, zonaSesion } from '../../util/rango.js';
 import { formatearMonto } from '../../util/dinero.js';
 
+/** Texto que guarda el servidor como motivo cuando el depósito no trae nota. */
+const NOTA_POR_OMISION = 'Depósito en banco';
+
 /** Un depósito del reporte de caja: el egreso con el tipo del sistema «Depósito en banco». */
 export const esFilaDeposito = (f: FilaCajaVista): boolean => f.tipo === 'egreso' && f.categoriaId === 'deposito-banco';
 
@@ -93,6 +96,7 @@ export function DepositosDelPeriodo(): JSX.Element {
             { id: 'monto', titulo: 'Monto', valor: (f) => f.monto, celda: (f) => formatearMonto(f.monto, f.moneda), numerica: true, ordenable: true },
             { id: 'banco', titulo: 'Banco', valor: (f) => f.banco ?? '' },
             { id: 'comprobante', titulo: 'N.º de comprobante', valor: (f) => f.comprobante ?? '' },
+            { id: 'nota', titulo: 'Nota', valor: (f) => f.motivo, celda: (f) => (f.motivo === NOTA_POR_OMISION ? 'Sin nota' : f.motivo) },
             { id: 'por', titulo: 'Lo registró', valor: (f) => nombreDe(f.registradoPor) },
             {
               id: 'estado', titulo: 'Estado', valor: (f) => (f.anulacion === null ? 'Vigente' : 'Anulado'),

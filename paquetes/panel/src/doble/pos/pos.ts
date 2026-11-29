@@ -627,11 +627,12 @@ export const handlersPos: {
     const turno = turnoAbierto(c);
     if (turno === undefined) throw fallo('sin-turno');
     mismoTurno(c, turno);
-    const tipo = m.categoriaId === undefined ? undefined : tipoElegibleDoble(c, m.tipo, m.categoriaId, m.comprobante);
+    // Como el borde real: el tipo es obligatorio (sin él, `entrada-invalida`).
+    const tipo = tipoElegibleDoble(c, m.tipo, m.categoriaId as string, m.comprobante);
     const t = turno.totales[m.moneda] ?? TOTALES_VACIOS;
     if (m.tipo === 'egreso' && efectivoEsperado(turno.apertura[m.moneda] ?? 0, t) < m.monto) throw fallo('egreso-excede-efectivo');
     c.e.turnos.set(turno.turnoId, agregarMonedas(turno, { [m.moneda]: m.tipo === 'ingreso' ? { ingresos: m.monto } : { egresos: m.monto } }));
-    const mov: MovimientoCaja = { ...m, motivo: m.motivo.trim(), ...(tipo !== undefined ? { categoriaNombre: tipo.nombre } : {}), requestId: id, turnoId: turno.turnoId, registradoPor: c.uid, creadoEnMs: c.ahora };
+    const mov: MovimientoCaja = { ...m, motivo: m.motivo.trim(), categoriaNombre: tipo.nombre, requestId: id, turnoId: turno.turnoId, registradoPor: c.uid, creadoEnMs: c.ahora };
     c.e.movCaja.set(id, mov);
     auditar(c, `pos.caja.${m.tipo}`, `movimientos_caja/${id}`, m.motivo);
     return { movimiento: mov, repetido: false };

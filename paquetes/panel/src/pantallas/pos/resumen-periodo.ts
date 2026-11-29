@@ -1,4 +1,4 @@
-import type { CobroCredito, MontoPorTipoVista, MovimientoCaja, ResumenPeriodoMonedaVista, ResumenPeriodoVista, TotalesTurno, VentaPos, VentasYNetoVista } from '../../api/tipos.js';
+import type { CobroCredito, MovimientoCaja, ResumenPeriodoMonedaVista, ResumenPeriodoVista, TotalesTurno, VentaPos, VentasYNetoVista } from '../../api/tipos.js';
 import { ordenarMonedas, sumarTotales, TOTALES_VACIOS } from './arqueo.js';
 
 // Resumen de un período que calcula el doble del panel: la misma cuenta que `resumirPeriodo` del módulo (la prueba de
@@ -37,9 +37,10 @@ const vacio = (): Acum => ({
 });
 
 /** Mismo criterio que `sumarPorTipo` del módulo: los movimientos anteriores al catálogo van a «Sin tipo». */
-export function sumarPorTipoDoble(acc: Record<string, MontoPorTipoVista & { cantidad: number; monto: number }>, m: { categoriaId?: string | undefined; categoriaNombre?: string | undefined; monto: number }): void {
+export function sumarPorTipoDoble(acc: Record<string, { nombre: string; cantidad: number; monto: number }>, m: { categoriaId?: string | undefined; categoriaNombre?: string | undefined; monto: number }): void {
   const id = m.categoriaId ?? 'sin-tipo';
-  const x = (acc[id] ??= { nombre: m.categoriaId === undefined ? 'Sin tipo' : (m.categoriaNombre ?? m.categoriaId), cantidad: 0, monto: 0 });
+  const x = (acc[id] ??= { nombre: '', cantidad: 0, monto: 0 });
+  x.nombre = m.categoriaId === undefined ? 'Sin tipo' : (m.categoriaNombre ?? m.categoriaId);
   x.cantidad += 1;
   x.monto += m.monto;
 }
@@ -91,7 +92,7 @@ export function resumirPeriodoDoble(e: EntradaResumenPeriodoDoble): ResumenPerio
     a.cobrosMonto += c.monto;
     sumar(c.moneda, delta(c.medio, c.monto));
   }
-  for (const m of e.movimientos) {
+  for (const m of [...e.movimientos].sort((x, y) => x.creadoEnMs - y.creadoEnMs)) {
     const a = de(m.moneda);
     if (m.tipo === 'ingreso') {
       a.ingN += 1;
