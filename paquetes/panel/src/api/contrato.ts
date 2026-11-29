@@ -184,6 +184,8 @@ export interface Contrato {
   exportarVentasCsv: { entrada: { desde?: string; hasta?: string }; salida: { csv: string; truncado: boolean } };
   listarCreditos: { entrada: { estado?: 'pendiente' | 'cobrado' | 'anulado' }; salida: readonly CreditoVista[] };
   listarAuditoria: { entrada: { desde?: string; hasta?: string; accion?: string; uid?: string; limite?: number }; salida: readonly EntradaAuditoriaVista[] };
+  /** sup/adm: resumen de ventas y caja de un período `[desde, hasta)` por moneda, sin convertir (`desde`/`hasta` ISO en UTC; `zona` es la del negocio). */
+  resumenPeriodo: { entrada: { desde: string; hasta: string; zona: string }; salida: import('./tipos.js').ResumenPeriodoVista };
   /** Recibo emitido para una venta (el módulo lo emite al consumir el evento: puede tardar), o `null`. */
   obtenerRecibo: { entrada: { ventaId: string }; salida: Recibo | null };
   listarFichas: { entrada: Vacio; salida: readonly { productoId: string; ficha: FichaWeb }[] };
