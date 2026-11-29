@@ -13,6 +13,7 @@ import {
 import { validarRangoPeriodo, zonaPrincipal } from '@novutienda/nucleo';
 import { aCsv } from '../../util/csv.js';
 import type { CursorTurno, CursorVenta, ResumenTurnoVista } from '../../api/tipos.js';
+import { catalogoDoble, guardarCatalogoDoble, TIPO_ANULACION_DOBLE, TIPO_DEPOSITO_DOBLE, tipoElegibleDoble } from './tipos-caja.js';
 import { auditar, detalleDeFaltantes, fallo, fechaLaPaz, iso, recalcular, type Contexto, type EstadoDoble } from '../estado.js';
 
 /** Debe coincidir con `MAX_CARRITOS_ABIERTOS` de `@novutienda/pos`. */
@@ -283,7 +284,7 @@ const creditosPendientes = (c: Contexto): Parameters<typeof reporteCreditosDoble
   [...c.e.creditos.values()].map((x) => ({ ventaId: x.ventaId, estado: x.estado, moneda: x.moneda, monto: x.monto, cobrado: x.cobrado, saldo: x.saldo, cajeroUid: c.e.ventas.get(x.ventaId)?.cajeroUid ?? null, creadoEnMs: x.creadoEnMs }));
 
 export const handlersPos: {
-  [N in 'abrirTurno' | 'cerrarTurno' | 'cerrarTurnoForzado' | 'confirmarVenta' | 'crearCarrito' | 'guardarCarrito' | 'cancelarCarrito' | 'misCarritos' | 'solicitarAprobacion' | 'resolverAprobacion' | 'solicitarAnulacion' | 'aprobarAnulacion' | 'registrarMovimientoCaja' | 'cobrarCredito' | 'guardarConfigPos' | 'leerConfigPos' | 'turnoActual' | 'resumenTurno' | 'misTurnos' | 'misVentas' | 'listarTurnos' | 'listarVentas' | 'listarAprobaciones' | 'listarMovimientosCaja' | 'listarCreditos' | 'listarAuditoria' | 'exportarVentasCsv' | 'resumenPeriodo' | 'reporteVentas' | 'reporteAnulaciones' | 'reporteDescuentos' | 'reporteCierres' | 'reporteCaja' | 'reporteCreditos' | 'exportarReporteCsv']: H<N>;
+  [N in 'abrirTurno' | 'cerrarTurno' | 'cerrarTurnoForzado' | 'confirmarVenta' | 'crearCarrito' | 'guardarCarrito' | 'cancelarCarrito' | 'misCarritos' | 'solicitarAprobacion' | 'resolverAprobacion' | 'solicitarAnulacion' | 'aprobarAnulacion' | 'registrarMovimientoCaja' | 'cobrarCredito' | 'guardarConfigPos' | 'leerConfigPos' | 'turnoActual' | 'resumenTurno' | 'misTurnos' | 'misVentas' | 'listarTurnos' | 'listarVentas' | 'listarAprobaciones' | 'listarMovimientosCaja' | 'listarCreditos' | 'listarAuditoria' | 'exportarVentasCsv' | 'resumenPeriodo' | 'reporteVentas' | 'reporteAnulaciones' | 'reporteDescuentos' | 'reporteCierres' | 'reporteCaja' | 'reporteCreditos' | 'exportarReporteCsv' | 'leerTiposCaja' | 'guardarTiposCaja' | 'registrarDeposito' | 'anularDeposito']: H<N>;
 } = {
   abrirTurno(c, e) {
     const id = exigirUuid(e.turnoId, 'turnoId');
@@ -626,13 +627,84 @@ export const handlersPos: {
     const turno = turnoAbierto(c);
     if (turno === undefined) throw fallo('sin-turno');
     mismoTurno(c, turno);
+    const tipo = m.categoriaId === undefined ? undefined : tipoElegibleDoble(c, m.tipo, m.categoriaId, m.comprobante);
     const t = turno.totales[m.moneda] ?? TOTALES_VACIOS;
     if (m.tipo === 'egreso' && efectivoEsperado(turno.apertura[m.moneda] ?? 0, t) < m.monto) throw fallo('egreso-excede-efectivo');
     c.e.turnos.set(turno.turnoId, agregarMonedas(turno, { [m.moneda]: m.tipo === 'ingreso' ? { ingresos: m.monto } : { egresos: m.monto } }));
-    const mov: MovimientoCaja = { ...m, motivo: m.motivo.trim(), requestId: id, turnoId: turno.turnoId, registradoPor: c.uid, creadoEnMs: c.ahora };
+    const mov: MovimientoCaja = { ...m, motivo: m.motivo.trim(), ...(tipo !== undefined ? { categoriaNombre: tipo.nombre } : {}), requestId: id, turnoId: turno.turnoId, registradoPor: c.uid, creadoEnMs: c.ahora };
     c.e.movCaja.set(id, mov);
     auditar(c, `pos.caja.${m.tipo}`, `movimientos_caja/${id}`, m.motivo);
     return { movimiento: mov, repetido: false };
+  },
+
+  leerTiposCaja: (c) => catalogoDoble(c),
+  guardarTiposCaja(c, e) {
+    const r = guardarCatalogoDoble(c, e);
+    auditar(c, 'pos.tipos_caja.guardar', 'pos_config/tipos_caja');
+    return r;
+  },
+
+  registrarDeposito(c, e) {
+    const id = exigirUuid(e.requestId, 'requestId');
+    const previo = c.e.movCaja.get(id);
+    if (previo !== undefined) {
+      if (previo.registradoPor !== c.uid || previo.categoriaId !== 'deposito-banco') throw fallo('request-en-uso');
+      return { movimiento: previo, repetido: true };
+    }
+    const d = e.deposito;
+    if (!c.e.comercial.monedasCaja.includes(d.moneda)) throw fallo('entrada-invalida', 'moneda desconocida');
+    exigirMonto(d.monto, 'monto', 1);
+    const banco = exigirTexto(d.banco, 'El banco', 60);
+    const comprobante = exigirTexto(d.comprobante, 'El número de comprobante', 100);
+    const nota = d.nota === undefined ? undefined : exigirTexto(d.nota, 'La nota');
+    const turno = turnoAbierto(c);
+    if (turno === undefined) throw fallo('sin-turno');
+    mismoTurno(c, turno);
+    if (efectivoEsperado(turno.apertura[d.moneda] ?? 0, turno.totales[d.moneda] ?? TOTALES_VACIOS) < d.monto) throw fallo('egreso-excede-efectivo', 'El depósito supera el efectivo disponible');
+    c.e.turnos.set(turno.turnoId, agregarMonedas(turno, { [d.moneda]: { egresos: d.monto } }));
+    const mov: MovimientoCaja = {
+      tipo: 'egreso', moneda: d.moneda, monto: d.monto, motivo: nota ?? TIPO_DEPOSITO_DOBLE.nombre, comprobante, categoriaId: TIPO_DEPOSITO_DOBLE.id, categoriaNombre: TIPO_DEPOSITO_DOBLE.nombre, banco,
+      requestId: id, turnoId: turno.turnoId, registradoPor: c.uid, creadoEnMs: c.ahora,
+    };
+    c.e.movCaja.set(id, mov);
+    auditar(c, 'pos.caja.deposito', `movimientos_caja/${id}`, mov.motivo);
+    return { movimiento: mov, repetido: false };
+  },
+
+  anularDeposito(c, e) {
+    const requestId = exigirUuid(e.requestId, 'requestId');
+    const depositoId = exigirUuid(e.depositoId, 'depositoId');
+    const motivo = exigirTexto(e.motivo, 'El motivo');
+    if (requestId === depositoId) throw fallo('entrada-invalida', 'requestId y depositoId deben ser distintos');
+    const dep = c.e.movCaja.get(depositoId);
+    if (dep === undefined || dep.categoriaId !== 'deposito-banco' || dep.tipo !== 'egreso') throw fallo('movimiento-inexistente');
+    if (dep.registradoPor === c.uid) throw fallo('autoaprobacion', 'Nadie puede anular un depósito que registró');
+    if (dep.anulacion !== undefined) {
+      if (dep.anulacion.requestId === requestId && dep.anulacion.por === c.uid) {
+        const contra = dep.anulacion.contramovimientoId === undefined ? undefined : c.e.movCaja.get(dep.anulacion.contramovimientoId);
+        return { deposito: dep, ...(contra !== undefined ? { contramovimiento: contra } : {}), repetido: true };
+      }
+      throw fallo('movimiento-ya-anulado');
+    }
+    if (c.e.movCaja.has(requestId)) throw fallo('request-en-uso');
+    const turno = turnoAbierto(c);
+    const base = { requestId, por: c.uid, rol: c.rol, motivo, enMs: c.ahora };
+    if (turno === undefined || turno.turnoId !== dep.turnoId) {
+      const deposito: MovimientoCaja = { ...dep, anulacion: { ...base, efectoCaja: 'ninguno' } };
+      c.e.movCaja.set(depositoId, deposito);
+      auditar(c, 'pos.caja.deposito_anular', `movimientos_caja/${depositoId}`, motivo);
+      return { deposito, repetido: false };
+    }
+    c.e.turnos.set(turno.turnoId, agregarMonedas(turno, { [dep.moneda]: { ingresos: dep.monto } }));
+    const contramovimiento: MovimientoCaja = {
+      tipo: 'ingreso', moneda: dep.moneda, monto: dep.monto, motivo, categoriaId: TIPO_ANULACION_DOBLE.id, categoriaNombre: TIPO_ANULACION_DOBLE.nombre, anulaA: depositoId,
+      requestId, turnoId: turno.turnoId, registradoPor: c.uid, creadoEnMs: c.ahora,
+    };
+    const deposito: MovimientoCaja = { ...dep, anulacion: { ...base, efectoCaja: 'contramovimiento', contramovimientoId: requestId } };
+    c.e.movCaja.set(requestId, contramovimiento);
+    c.e.movCaja.set(depositoId, deposito);
+    auditar(c, 'pos.caja.deposito_anular', `movimientos_caja/${depositoId}`, motivo);
+    return { deposito, contramovimiento, repetido: false };
   },
 
   cobrarCredito(c, e) {

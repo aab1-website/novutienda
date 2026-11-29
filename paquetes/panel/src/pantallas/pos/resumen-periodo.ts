@@ -1,4 +1,4 @@
-import type { CobroCredito, MovimientoCaja, ResumenPeriodoMonedaVista, ResumenPeriodoVista, TotalesTurno, VentaPos, VentasYNetoVista } from '../../api/tipos.js';
+import type { CobroCredito, MontoPorTipoVista, MovimientoCaja, ResumenPeriodoMonedaVista, ResumenPeriodoVista, TotalesTurno, VentaPos, VentasYNetoVista } from '../../api/tipos.js';
 import { ordenarMonedas, sumarTotales, TOTALES_VACIOS } from './arqueo.js';
 
 // Resumen de un período que calcula el doble del panel: la misma cuenta que `resumirPeriodo` del módulo (la prueba de
@@ -28,8 +28,21 @@ const delta = (medio: Medio, monto: number): Partial<Record<Medio, number>> => (
 interface Acum {
   cantidad: number; bruto: number; total: number; conDescuento: number; anuladoN: number; anuladoMonto: number; luegoN: number; luegoMonto: number;
   cobrosN: number; cobrosMonto: number; ingN: number; ingMonto: number; egrN: number; egrMonto: number;
+  ingTipos: Record<string, { nombre: string; cantidad: number; monto: number }>; egrTipos: Record<string, { nombre: string; cantidad: number; monto: number }>;
+  depN: number; depMonto: number; depAnuladosN: number; depAnuladosMonto: number;
 }
-const vacio = (): Acum => ({ cantidad: 0, bruto: 0, total: 0, conDescuento: 0, anuladoN: 0, anuladoMonto: 0, luegoN: 0, luegoMonto: 0, cobrosN: 0, cobrosMonto: 0, ingN: 0, ingMonto: 0, egrN: 0, egrMonto: 0 });
+const vacio = (): Acum => ({
+  cantidad: 0, bruto: 0, total: 0, conDescuento: 0, anuladoN: 0, anuladoMonto: 0, luegoN: 0, luegoMonto: 0, cobrosN: 0, cobrosMonto: 0, ingN: 0, ingMonto: 0, egrN: 0, egrMonto: 0,
+  ingTipos: {}, egrTipos: {}, depN: 0, depMonto: 0, depAnuladosN: 0, depAnuladosMonto: 0,
+});
+
+/** Mismo criterio que `sumarPorTipo` del módulo: los movimientos anteriores al catálogo van a «Sin tipo». */
+export function sumarPorTipoDoble(acc: Record<string, MontoPorTipoVista & { cantidad: number; monto: number }>, m: { categoriaId?: string | undefined; categoriaNombre?: string | undefined; monto: number }): void {
+  const id = m.categoriaId ?? 'sin-tipo';
+  const x = (acc[id] ??= { nombre: m.categoriaId === undefined ? 'Sin tipo' : (m.categoriaNombre ?? m.categoriaId), cantidad: 0, monto: 0 });
+  x.cantidad += 1;
+  x.monto += m.monto;
+}
 
 type Agrupado = Record<string, Record<string, { ventas: number; total: number; anulado: number }>>;
 function sumarGrupo(g: Agrupado, clave: string, moneda: string, d: { ventas?: number; total?: number; anulado?: number }): void {
@@ -83,10 +96,20 @@ export function resumirPeriodoDoble(e: EntradaResumenPeriodoDoble): ResumenPerio
     if (m.tipo === 'ingreso') {
       a.ingN += 1;
       a.ingMonto += m.monto;
+      sumarPorTipoDoble(a.ingTipos, m);
       sumar(m.moneda, { ingresos: m.monto });
     } else {
       a.egrN += 1;
       a.egrMonto += m.monto;
+      sumarPorTipoDoble(a.egrTipos, m);
+      if (m.categoriaId === 'deposito-banco') {
+        a.depN += 1;
+        a.depMonto += m.monto;
+        if (m.anulacion !== undefined) {
+          a.depAnuladosN += 1;
+          a.depAnuladosMonto += m.monto;
+        }
+      }
       sumar(m.moneda, { egresos: m.monto });
     }
   }
@@ -108,8 +131,9 @@ export function resumirPeriodoDoble(e: EntradaResumenPeriodoDoble): ResumenPerio
       luegoAnuladas: { cantidad: a.luegoN, monto: a.luegoMonto },
       cobradoPorMedio: { efectivo: x.efectivo, qr: x.qr, transferencia: x.transferencia, credito: x.credito },
       cobrosCredito: { cantidad: a.cobrosN, monto: a.cobrosMonto },
-      ingresos: { cantidad: a.ingN, monto: a.ingMonto },
-      egresos: { cantidad: a.egrN, monto: a.egrMonto },
+      ingresos: { cantidad: a.ingN, monto: a.ingMonto, porTipo: a.ingTipos },
+      egresos: { cantidad: a.egrN, monto: a.egrMonto, porTipo: a.egrTipos },
+      depositos: { cantidad: a.depN, monto: a.depMonto, luegoAnulados: { cantidad: a.depAnuladosN, monto: a.depAnuladosMonto }, neto: a.depMonto - a.depAnuladosMonto },
     };
   }
   return { monedas, porMoneda, porCaja: aVentasYNeto(cajas), porCajero: aVentasYNeto(cajeros), truncado: e.truncado };

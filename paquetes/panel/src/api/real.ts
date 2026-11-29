@@ -386,6 +386,11 @@ export const TRADUCCION: { readonly [N in NombreCallable]: Traduccion<N> } = {
     usa: ['pos.exportarReporteCsv'],
     ejecutar: async (c, e) => (await c.llamar('pos', 'exportarReporteCsv', sinVacios({ reporte: e.reporte, agrupacion: e.agrupacion, desde: e.desde, hasta: e.hasta, zona: e.zona }))) as never,
   },
+  // Tipos de ingreso y egreso de la caja y depósitos en banco.
+  leerTiposCaja: directa('pos', 'leerTiposCaja'),
+  guardarTiposCaja: directa('pos', 'guardarTiposCaja'),
+  registrarDeposito: directa('pos', 'registrarDeposito'),
+  anularDeposito: directa('pos', 'anularDeposito'),
 
   // ---- Inventarios ----
   // Alta, edición y cambio de precio viven en Inventarios: precios y costo en centavos de USD, sin conversión; `null` vacía

@@ -81,6 +81,8 @@ const ACCIONES: Readonly<Record<string, WireHandler>> = {
   'pos.reporteCaja': igual('reporteCaja'),
   'pos.reporteCreditos': igual('reporteCreditos'),
   'pos.exportarReporteCsv': igual('exportarReporteCsv'),
+  'pos.leerTiposCaja': igual('leerTiposCaja'), 'pos.guardarTiposCaja': igual('guardarTiposCaja'),
+  'pos.registrarDeposito': igual('registrarDeposito'), 'pos.anularDeposito': igual('anularDeposito'),
   'pos.resumenTurno': async (c, d) => ({ resumen: await legado(c, 'resumenTurno', { ...(d['turnoId'] !== undefined ? { turnoId: d['turnoId'] } : {}), ...(d['cajeroUid'] !== undefined ? { cajeroUid: d['cajeroUid'] } : {}) }) }),
   'pos.misTurnos': (c, d) =>
     legado(c, 'misTurnos', {
