@@ -1,7 +1,8 @@
 // Descarga total del inventario en hojas (para un libro de Excel): funciones puras, sin lectura de base. El servidor reúne los
 // datos (`llamadas/inventarios.ts`, acción `exportarTotal`) y el panel escribe el .xlsx. Las celdas van SIN neutralizar: el
 // escritor del .xlsx neutraliza todo texto que empiece con = + - @, y la importación lo deshace.
-import { aCentavos, monedaCostoDe, precioDeMercado, type ConfiguracionComercial } from '@novutienda/nucleo';
+import { aCentavos, monedaCostoDe, precioDeMercado, registrarAuditoria, type ConfiguracionComercial, type TransaccionAuditoria } from '@novutienda/nucleo';
+import type { Autor } from './motor.js';
 import { claveDePrecio, zonaPrincipalDe } from './comercial.js';
 import { columnasDeExportacion, type ProductoExportable } from './importacion.js';
 
@@ -157,4 +158,31 @@ function hojaMargenes(e: EntradaExportacionTotal): HojaTotal {
     }
   }
   return { nombre: HOJAS_EXPORTACION_TOTAL[4], filas: [[...ENCABEZADO_MARGENES], ...filas] };
+}
+
+/** Acción de la auditoría que deja cada descarga total (D8: la copia de seguridad es solo del administrador y queda registrada). */
+export const ACCION_DESCARGA_TOTAL = 'inventarios.descarga-total';
+
+/**
+ * Registra en la auditoría una descarga total ya armada: quién, cuándo y cuántas filas tenía cada hoja (sin datos de las filas).
+ * Va en su propia transacción, después de reunir las filas y antes de devolverlas (el .xlsx lo escribe el panel): si la auditoría
+ * falla, la descarga no se entrega. Registra lo que el servidor entregó, no si el archivo llegó a guardarse.
+ */
+export function registrarDescargaTotal(
+  tx: TransaccionAuditoria,
+  e: { readonly tenantId: string; readonly por: Autor; readonly resultado: ResultadoExportacionTotal },
+): void {
+  registrarAuditoria(tx, {
+    tenantId: e.tenantId,
+    uid: e.por.uid,
+    rol: e.por.rol,
+    accion: ACCION_DESCARGA_TOTAL,
+    ruta: 'inventarios/descarga-total',
+    resumenDespues: {
+      // Filas de datos por hoja (sin el encabezado).
+      hojas: e.resultado.hojas.map((h) => ({ nombre: h.nombre, filas: Math.max(0, h.filas.length - 1) })),
+      recortado: e.resultado.recortado,
+      seriesRecortadas: e.resultado.seriesRecortadas,
+    },
+  });
 }

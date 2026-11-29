@@ -16,7 +16,7 @@ import { ErrorApi } from './errores.js';
 import { ponerMarca } from './marca.js';
 import type {
   AprobacionPos, CarritoGuardado, ResumenCarritoSupervision, ConteoAbierto, ConteoVista, ListaConMarca, MarcaOcultamiento, ProductoDeConteo, CotizacionesVigentes, CreditoVista, Medio, MedioLogo, MermaVista, MovimientoVista, ProductoPanel,
-  Rol, TurnoPos, UbicacionId, UnidadSerie, UsuarioVista, VentaPos, VistaComercial, VistaRedondeo,
+  Rol, TurnoPos, UbicacionId, UnidadSerie, UsuarioVista, VentaPos, VistaComercial, VistaRedondeo, CotizacionInicio, ResumenInicio,
 } from './tipos.js';
 import { ID_NEGOCIO } from './tipos.js';
 import { fijarRedondeo } from '../util/precio.js';
@@ -358,6 +358,34 @@ export const TRADUCCION: { readonly [N in NombreCallable]: Traduccion<N> } = {
     usa: ['pos.resumenPeriodo'],
     ejecutar: async (c, e) => (await c.llamar('pos', 'resumenPeriodo', { desde: e.desde, hasta: e.hasta, zona: e.zona })) as never,
   },
+  reporteVentas: {
+    usa: ['pos.reporteVentas'],
+    ejecutar: async (c, e) => (await c.llamar('pos', 'reporteVentas', { desde: e.desde, hasta: e.hasta, zona: e.zona, agrupacion: e.agrupacion })) as never,
+  },
+  reporteAnulaciones: {
+    usa: ['pos.reporteAnulaciones'],
+    ejecutar: async (c, e) => (await c.llamar('pos', 'reporteAnulaciones', { desde: e.desde, hasta: e.hasta, zona: e.zona })) as never,
+  },
+  reporteDescuentos: {
+    usa: ['pos.reporteDescuentos'],
+    ejecutar: async (c, e) => (await c.llamar('pos', 'reporteDescuentos', { desde: e.desde, hasta: e.hasta, zona: e.zona })) as never,
+  },
+  reporteCierres: {
+    usa: ['pos.reporteCierres'],
+    ejecutar: async (c, e) => (await c.llamar('pos', 'reporteCierres', { desde: e.desde, hasta: e.hasta, zona: e.zona })) as never,
+  },
+  reporteCaja: {
+    usa: ['pos.reporteCaja'],
+    ejecutar: async (c, e) => (await c.llamar('pos', 'reporteCaja', { desde: e.desde, hasta: e.hasta, zona: e.zona })) as never,
+  },
+  reporteCreditos: {
+    usa: ['pos.reporteCreditos'],
+    ejecutar: async (c) => (await c.llamar('pos', 'reporteCreditos', {})) as never,
+  },
+  exportarReporteCsv: {
+    usa: ['pos.exportarReporteCsv'],
+    ejecutar: async (c, e) => (await c.llamar('pos', 'exportarReporteCsv', sinVacios({ reporte: e.reporte, agrupacion: e.agrupacion, desde: e.desde, hasta: e.hasta, zona: e.zona }))) as never,
+  },
 
   // ---- Inventarios ----
   // Alta, edición y cambio de precio viven en Inventarios: precios y costo en centavos de USD, sin conversión; `null` vacía
@@ -635,7 +663,40 @@ export const TRADUCCION: { readonly [N in NombreCallable]: Traduccion<N> } = {
       return { ok: true };
     },
   },
+  resumenInicio: {
+    usa: ['consola.resumenInicio'],
+    ejecutar: async (c, e) => resumenInicioDe(await c.llamar('consola', 'resumenInicio', { periodo: { desde: e.periodo.desde, hasta: e.periodo.hasta, zona: e.periodo.zona } })),
+  },
 };
+
+const numeroONulo = (x: unknown): number | null => (typeof x === 'number' && Number.isFinite(x) && x >= 0 ? x : null);
+const texto = (x: unknown): string => (typeof x === 'string' ? x : '');
+
+/** Lectura defensiva del Tablero de inicio: lo que no tiene la forma esperada se descarta (nunca se inventa una cifra). */
+function resumenInicioDe(r: unknown): ResumenInicio {
+  const o = (r ?? {}) as Obj;
+  const cotizaciones: CotizacionInicio[] = [];
+  for (const k of lista(o, 'cotizaciones')) {
+    const mercado = texto(k['mercado']);
+    if (mercado === '') continue;
+    if (k['estado'] === 'sin_cotizacion') cotizaciones.push({ mercado, estado: 'sin_cotizacion' });
+    else if ((k['estado'] === 'vigente' || k['estado'] === 'ultimo_verificado') && typeof k['valor'] === 'number') {
+      cotizaciones.push({ mercado, estado: k['estado'], par: texto(k['par']), valor: k['valor'], fecha: texto(k['fecha']), fuente: texto(k['fuente']) });
+    }
+  }
+  const sitio = (o['sitio'] ?? {}) as Obj;
+  const hosts = Array.isArray(sitio['hosts']) ? sitio['hosts'].filter((h): h is string => typeof h === 'string' && /^[a-z0-9.-]+$/.test(h)) : [];
+  const p = (o['pendientes'] ?? {}) as Obj;
+  return {
+    cotizaciones,
+    sitio: { hosts },
+    alertas: lista(o, 'alertas').map((a) => ({ id: texto(a['id']), tipo: texto(a['tipo']), mercado: texto(a['mercado']), fecha: texto(a['fecha']) })),
+    pendientes: {
+      aprobaciones: numeroONulo(p['aprobaciones']), mermas: numeroONulo(p['mermas']), conteos: numeroONulo(p['conteos']),
+      recibosFallidos: numeroONulo(p['recibosFallidos']), pedidosRechazados: numeroONulo(p['pedidosRechazados']),
+    },
+  };
+}
 
 export const NOMBRES_CALLABLE = Object.keys(TRADUCCION) as NombreCallable[];
 

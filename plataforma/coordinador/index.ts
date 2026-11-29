@@ -13,3 +13,5 @@ export { ComercialInvalida, crearLectorComercial, vistaComercial, TTL_COMERCIAL_
 export type { LectorComercial, VistaComercial } from './comercial.js';
 export { crearLogoDelNegocio } from './logo-negocio.js';
 export type { DepsLogoNegocio, LogoDelNegocio } from './logo-negocio.js';
+export { crearPuertoReportesPos, MAX_IDS_REPORTE } from './reportes-pos.js';
+export type { CostoOperacion, DatosProductoReporte, FirestoreReportes, PuertoReportesPos } from './reportes-pos.js';
