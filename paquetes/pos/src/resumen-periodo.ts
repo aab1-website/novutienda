@@ -9,7 +9,7 @@ import { MEDIOS_PAGO, MONEDA_ISO, ORDEN_MONEDAS_POR_OMISION, type MedioPago, typ
 import type { MovimientoCaja } from './caja.js';
 
 /** Documentos que el resumen de un período lee como máximo por colección; si hay más, `truncado`. */
-export const MAX_DOCS_PERIODO = 5000;
+export const MAX_DOCS_PERIODO = 2000;
 
 type Datos = Readonly<Record<string, unknown>>;
 const corrupto = (que: string): ErrorPos => new ErrorPos('dato-corrupto', `Documento inválido: ${que}`);
