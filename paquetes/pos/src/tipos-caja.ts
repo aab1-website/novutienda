@@ -1,9 +1,9 @@
 // Catálogos de tipos de ingreso y de egreso de la caja (`pos_config/tipos_caja`, documento aparte: guardar la configuración
 // del POS no los toca). Lo que se elige a mano vive aquí; los tipos del sistema son constantes y nunca se eligen ni se editan.
 import type { Resumen, TransaccionIdentidad } from '@novutienda/nucleo';
-import { ahoraDe, auditar, exigirActor, exigirRol, exigirTenant, leerObligatorio, rutaTiposCaja, type DepsPos } from './contexto.js';
+import { ahoraDe, auditar, exigirActor, exigirCentavos, exigirMonedaDeCaja, exigirRol, exigirTenant, leerObligatorio, rutaTiposCaja, type DepsPos } from './contexto.js';
 import { ErrorPos } from './errores.js';
-import type { ActorPos } from './tipos.js';
+import { MONEDA_ISO, type ActorPos } from './tipos.js';
 
 export interface TipoCaja {
   /** Slug del nombre, lo genera el servidor y no cambia nunca. */
@@ -15,9 +15,20 @@ export interface TipoCaja {
 
 export type ListaTipos = 'ingreso' | 'egreso';
 
+/** Tope de monto por multa, por moneda, en centavos. Sin entrada para una moneda, no hay tope. Solo lo fija el administrador y solo limita al supervisor. */
+export type TopeMulta = Readonly<Record<string, number>>;
+
 export interface CatalogoTiposCaja {
   readonly egreso: readonly TipoCaja[];
   readonly ingreso: readonly TipoCaja[];
+  readonly topeMulta?: TopeMulta;
+}
+
+/** El catálogo tal como lo ve una pantalla: editables y del sistema, y el tope de multas (vacío si no hay ninguno). */
+export interface CatalogoVista {
+  readonly egreso: readonly TipoCajaVista[];
+  readonly ingreso: readonly TipoCajaVista[];
+  readonly topeMulta: TopeMulta;
 }
 
 export interface TipoCajaVista extends TipoCaja {
@@ -27,7 +38,7 @@ export interface TipoCajaVista extends TipoCaja {
 
 export const ID_DEPOSITO_BANCO = 'deposito-banco';
 export const ID_ANULACION_DEPOSITO = 'anulacion-deposito';
-/** Reservado para las multas (D12b). */
+/** Tipo del sistema del pago de una multa (D12b). */
 export const ID_PAGO_MULTA = 'pago-multa';
 /** Solo para leer documentos anteriores a los tipos: nunca se guarda. */
 export const ID_SIN_TIPO = 'sin-tipo';
@@ -37,11 +48,12 @@ export const TIPOS_RESERVADOS: readonly string[] = [ID_DEPOSITO_BANCO, ID_ANULAC
 
 export const TIPO_DEPOSITO_BANCO: TipoCajaVista = { id: ID_DEPOSITO_BANCO, nombre: 'Depósito en banco', activo: true, exigeComprobante: true, sistema: true };
 export const TIPO_ANULACION_DEPOSITO: TipoCajaVista = { id: ID_ANULACION_DEPOSITO, nombre: 'Anulación de depósito', activo: true, exigeComprobante: false, sistema: true };
+export const TIPO_PAGO_MULTA: TipoCajaVista = { id: ID_PAGO_MULTA, nombre: 'Pago de multa', activo: true, exigeComprobante: false, sistema: true };
 
-/** Tipos del sistema por lista (el pago de multa entra en D12b). */
+/** Tipos del sistema por lista. */
 export const TIPOS_SISTEMA: Readonly<Record<ListaTipos, readonly TipoCajaVista[]>> = {
   egreso: [TIPO_DEPOSITO_BANCO],
-  ingreso: [TIPO_ANULACION_DEPOSITO],
+  ingreso: [TIPO_ANULACION_DEPOSITO, TIPO_PAGO_MULTA],
 };
 
 /** Valores iniciales de un comercio sin documento. */
@@ -81,16 +93,38 @@ function leerLista(x: unknown, que: string): TipoCaja[] {
 export async function leerCatalogoTx(tx: TransaccionIdentidad, tenantId: string): Promise<CatalogoTiposCaja> {
   const d = await leerObligatorio(tx, rutaTiposCaja(tenantId));
   if (d === undefined) return CATALOGO_INICIAL;
-  return { egreso: leerLista(d['egreso'], 'egreso'), ingreso: leerLista(d['ingreso'], 'ingreso') };
+  const tope = d['topeMulta'];
+  return { egreso: leerLista(d['egreso'], 'egreso'), ingreso: leerLista(d['ingreso'], 'ingreso'), ...(tope === undefined ? {} : { topeMulta: leerTope(tope) }) };
+}
+
+function leerTope(x: unknown): TopeMulta {
+  if (!esObjeto(x)) throw new ErrorPos('dato-corrupto', 'El tope de multas guardado es inválido');
+  const salida: Record<string, number> = {};
+  for (const [moneda, v] of Object.entries(x)) {
+    if (!MONEDA_ISO.test(moneda) || typeof v !== 'number' || !Number.isSafeInteger(v) || v < 1) throw new ErrorPos('dato-corrupto', 'El tope de multas guardado es inválido');
+    salida[moneda] = v;
+  }
+  return salida;
+}
+
+/** Valida el tope que llega a guardar: monedas de la caja del comercio y centavos enteros positivos. */
+function validarTope(deps: DepsPos, x: unknown): TopeMulta {
+  if (!esObjeto(x)) throw invalido('topeMulta debe ser un objeto de moneda a monto');
+  const salida: Record<string, number> = {};
+  for (const [moneda, v] of Object.entries(x)) {
+    exigirMonedaDeCaja(deps, moneda, 'Tope de multa');
+    salida[moneda] = exigirCentavos(v, `El tope de multa en ${moneda}`, 1);
+  }
+  return salida;
 }
 
 /** Catálogo completo para pantalla: los editables y los del sistema (marcados `sistema: true`). */
-export function conTiposDelSistema(c: CatalogoTiposCaja): { readonly egreso: readonly TipoCajaVista[]; readonly ingreso: readonly TipoCajaVista[] } {
-  return { egreso: [...c.egreso, ...TIPOS_SISTEMA.egreso], ingreso: [...c.ingreso, ...TIPOS_SISTEMA.ingreso] };
+export function conTiposDelSistema(c: CatalogoTiposCaja): CatalogoVista {
+  return { egreso: [...c.egreso, ...TIPOS_SISTEMA.egreso], ingreso: [...c.ingreso, ...TIPOS_SISTEMA.ingreso], topeMulta: c.topeMulta ?? {} };
 }
 
 /** Lo puede ver cualquiera que opere la caja: los tipos son los de su propio comercio. */
-export async function leerTiposCaja(deps: DepsPos, tenantId: string, actor: ActorPos): Promise<{ readonly egreso: readonly TipoCajaVista[]; readonly ingreso: readonly TipoCajaVista[] }> {
+export async function leerTiposCaja(deps: DepsPos, tenantId: string, actor: ActorPos): Promise<CatalogoVista> {
   exigirTenant(tenantId);
   exigirActor(actor);
   return conTiposDelSistema(await deps.db.runTransaction((tx) => leerCatalogoTx(tx, tenantId)));
@@ -179,25 +213,28 @@ function cambiosDelCatalogo(previo: CatalogoTiposCaja, nuevo: CatalogoTiposCaja)
 }
 
 /** Guarda los dos catálogos (solo el administrador). Un tipo existente no desaparece: se desactiva. */
-export async function guardarTiposCaja(deps: DepsPos, tenantId: string, actor: ActorPos, entrada: unknown): Promise<{ readonly egreso: readonly TipoCajaVista[]; readonly ingreso: readonly TipoCajaVista[] }> {
+export async function guardarTiposCaja(deps: DepsPos, tenantId: string, actor: ActorPos, entrada: unknown): Promise<CatalogoVista> {
   exigirTenant(tenantId);
   exigirActor(actor);
   exigirRol(actor, ['adm'], 'cambiar los tipos de ingreso y egreso');
   if (!esObjeto(entrada)) throw invalido('debe ser un objeto');
-  for (const k of Object.keys(entrada)) if (k !== 'egreso' && k !== 'ingreso') throw invalido(`no admite «${k}»`);
+  for (const k of Object.keys(entrada)) if (k !== 'egreso' && k !== 'ingreso' && k !== 'topeMulta') throw invalido(`no admite «${k}»`);
   const ahora = ahoraDe(deps);
   const nuevo = await deps.db.runTransaction(async (tx) => {
     const previo = await leerCatalogoTx(tx, tenantId);
+    // Sin `topeMulta` en la entrada se conserva el anterior; con él se reemplaza entero (una moneda omitida queda sin tope).
+    const tope = entrada['topeMulta'] === undefined ? (previo.topeMulta ?? {}) : validarTope(deps, entrada['topeMulta']);
     const catalogo: CatalogoTiposCaja = {
       egreso: validarEntradaLista(entrada['egreso'], 'egreso', previo.egreso),
       ingreso: validarEntradaLista(entrada['ingreso'], 'ingreso', previo.ingreso),
+      ...(Object.keys(tope).length === 0 ? {} : { topeMulta: tope }),
     };
-    tx.set(rutaTiposCaja(tenantId), { egreso: catalogo.egreso, ingreso: catalogo.ingreso, actualizadoPor: actor.uid, actualizadoEnMs: ahora });
+    tx.set(rutaTiposCaja(tenantId), { egreso: catalogo.egreso, ingreso: catalogo.ingreso, ...(catalogo.topeMulta === undefined ? {} : { topeMulta: catalogo.topeMulta }), actualizadoPor: actor.uid, actualizadoEnMs: ahora });
     auditar(tx, tenantId, actor, {
       accion: 'pos.tipos_caja.guardar',
       ruta: rutaTiposCaja(tenantId),
-      antes: { egresos: previo.egreso.length, ingresos: previo.ingreso.length },
-      despues: { egresos: catalogo.egreso.length, ingresos: catalogo.ingreso.length, cambios: cambiosDelCatalogo(previo, catalogo) },
+      antes: { egresos: previo.egreso.length, ingresos: previo.ingreso.length, topeMulta: { ...(previo.topeMulta ?? {}) } },
+      despues: { egresos: catalogo.egreso.length, ingresos: catalogo.ingreso.length, cambios: cambiosDelCatalogo(previo, catalogo), topeMulta: { ...(catalogo.topeMulta ?? {}) } },
     });
     return catalogo;
   });

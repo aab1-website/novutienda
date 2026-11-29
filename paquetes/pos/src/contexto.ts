@@ -113,6 +113,7 @@ export const rutaAprobacion = (t: string, id: string): string => `tenants/${t}/a
 export const rutaMovimiento = (t: string, id: string): string => `tenants/${t}/movimientos_caja/${id}`;
 export const rutaCredito = (t: string, id: string): string => `tenants/${t}/creditos/${id}`;
 export const rutaCobroCredito = (t: string, id: string): string => `tenants/${t}/cobros_credito/${id}`;
+export const rutaMulta = (t: string, id: string): string => `tenants/${t}/multas/${id}`;
 /** El contador vive en `contadores` (colección del núcleo); aquí solo se escribe, por el servidor. */
 export const rutaContadorRecibo = (t: string, serie: string): string => `tenants/${t}/contadores/recibo_${serie}`;
 

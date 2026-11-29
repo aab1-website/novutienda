@@ -5,11 +5,11 @@ import { HttpsError } from 'firebase-functions/v2/https';
 import { AggregateField, FieldPath } from 'firebase-admin/firestore';
 import { z } from 'zod';
 import {
-  abrirTurno, anularDeposito, armarRespaldoPos, guardarTiposCaja, leerTiposCaja, registrarDeposito, MAX_DOCS_RESPALDO, aprobarAnulacion, cancelarCarrito, crearCarrito, guardarCarrito, FILAS_POR_PAGINA, filaTurno, leerAnulacion, leerCarrito, leerCarritosAbiertos, MAX_DOCS_RESUMEN, misCarritos, paginar, resumirTurnoAgregado, resumirCarrito, cerrarTurno, cerrarTurnoForzado, cobrarCredito, confirmarVenta, csvMovimientosCaja, csvVentas, MAX_FILAS_CSV, recortarExportacion,
+  abrirTurno, anularDeposito, anularMulta, imponerMulta, pagarMulta, leerMulta, reporteMultas, csvReporteMultas, ESTADOS_MULTA, armarRespaldoPos, guardarTiposCaja, leerTiposCaja, registrarDeposito, MAX_DOCS_RESPALDO, aprobarAnulacion, cancelarCarrito, crearCarrito, guardarCarrito, FILAS_POR_PAGINA, filaTurno, leerAnulacion, leerCarrito, leerCarritosAbiertos, MAX_DOCS_RESUMEN, misCarritos, paginar, resumirTurnoAgregado, resumirCarrito, cerrarTurno, cerrarTurnoForzado, cobrarCredito, confirmarVenta, csvMovimientosCaja, csvVentas, MAX_FILAS_CSV, recortarExportacion,
   guardarConfigPos, leerAnulacionPeriodo, leerCobroCredito, leerConfigPos, leerMovimientoCaja, leerTurno, leerVenta, MAX_DOCS_PERIODO, resumirPeriodo, proyectarTurno, registrarMovimientoCaja, resolverAprobacion, solicitarAnulacion, solicitarAprobacion,
   AGRUPACIONES_REPORTE, csvReporteAgrupado, csvReporteAnulaciones, csvReporteCaja, csvReporteCierres, csvReporteCreditos, csvReporteDescuentos, leerAnulacionDetalle, leerCreditoReporte, leerTurnoCerrado,
   reporteAgrupado, reporteAnulaciones, reporteCaja, reporteCierres, reporteCreditos, reporteDescuentos,
-  type AgregadoVentasMoneda, type AgrupacionReporte, type Carrito, type CobroCreditoEntrada, type EntradaResumenPeriodo, type MovimientoCaja, type MovimientoCajaEntrada, type SolicitudAprobacion, type VentaPos,
+  type AgregadoVentasMoneda, type AgrupacionReporte, type Carrito, type CobroCreditoEntrada, type EntradaResumenPeriodo, type EstadoMulta, type MovimientoCaja, type MultaEntrada, type MovimientoCajaEntrada, type SolicitudAprobacion, type VentaPos,
 } from '@novutienda/pos';
 import { leerCotizacionDe, mercadosDe, registrarAuditoria, validarRangoPeriodo, zonaPrincipal, SinCotizacionUtilizable, tieneTipoCambio, type CopiaCotizacion, type LimiteTasa } from '@novutienda/nucleo';
 import { crearLimiteTasa } from '../../../conectores/firebase/index.js';
@@ -79,7 +79,7 @@ async function leerCreditosPendientes(c: Contexto): Promise<{ creditos: ReturnTy
  * Cada reporte lee solo lo que necesita y devuelve `{ ...reporte, truncado }`. `catalogo` de categoría y marca: aún sin fuente
  * (TODO: puerto del coordinador pendiente de S1), así que todo cae en «Sin categoría» / «Sin marca».
  */
-async function armarReporte(c: Contexto, desdeMs: number, hastaMs: number, monedas: readonly string[], tipo: 'ventas' | 'anulaciones' | 'descuentos' | 'cierres' | 'caja' | 'creditos', agrupacion?: AgrupacionReporte): Promise<{ reporte: Record<string, unknown>; csv: () => string; truncado: boolean }> {
+async function armarReporte(c: Contexto, desdeMs: number, hastaMs: number, monedas: readonly string[], tipo: 'ventas' | 'anulaciones' | 'descuentos' | 'cierres' | 'caja' | 'creditos' | 'multas', agrupacion?: AgrupacionReporte): Promise<{ reporte: Record<string, unknown>; csv: () => string; truncado: boolean }> {
   switch (tipo) {
     case 'ventas': {
       const entrada = await leerPeriodo(c, desdeMs, hastaMs, monedas);
@@ -111,6 +111,13 @@ async function armarReporte(c: Contexto, desdeMs: number, hastaMs: number, moned
       const r = reporteCreditos(creditos, c.e.ahora(), monedas);
       return { reporte: { ...r }, csv: () => csvReporteCreditos(r), truncado };
     }
+    case 'multas': {
+      // Por fecha de imposición (`creadoEnMs`), con el estado vigente de cada multa.
+      const { docs, truncado } = await leerColeccionPeriodo(c, 'multas', 'creadoEnMs', desdeMs, hastaMs);
+      // El supervisor solo ve las multas de vendedores; las de supervisores, el administrador y el propio multado.
+      const r = reporteMultas(docs.map((x) => leerMulta(x)).filter((m) => visibleParaRol(m, c.rol)), monedas);
+      return { reporte: { ...r }, csv: () => csvReporteMultas(r), truncado };
+    }
   }
 }
 
@@ -131,6 +138,12 @@ async function limitarRespaldo(c: Contexto): Promise<void> {
     throw new HttpsError('resource-exhausted', 'Ya descargó el respaldo de ventas y caja varias veces en esta hora. Intente de nuevo en unos minutos.', { codigo: 'limite-respaldo-pos', reintentarEnSeg: r.reintentarEnSeg });
   }
 }
+
+const MAX_MIS_MULTAS = 500;
+/** Documentos que `multas` revisa en memoria para un supervisor (filtra por `vendedorRol` sin un índice más). */
+const MAX_ESCANEO_MULTAS = 1000;
+/** El administrador ve todas las multas; el supervisor, solo las de vendedores. */
+const visibleParaRol = (m: { readonly vendedorRol: string }, rol: string | undefined): boolean => rol === 'adm' || m.vendedorRol === 'caj';
 
 export const accionesPos: TablaImplementaciones = {
   // ---- Turno ------------------------------------------------------------------------------------------------
@@ -226,6 +239,22 @@ export const accionesPos: TablaImplementaciones = {
     esquema: objeto({ requestId: UUID, depositoId: UUID, motivo: TEXTO(200) }),
     ejecutar: async (c, d) => anularDeposito(await c.e.depsPos(c.tenantId), c.tenantId, actorPos(c), d.requestId, d.depositoId, d.motivo),
   }),
+  // ---- Multas -----------------------------------------------------------------------------------------------
+  /** Impone una multa (`sup` a vendedores; `adm` a vendedores y supervisores). Rige al imponerse; no toca ninguna caja. Idempotente por `requestId`. */
+  imponerMulta: accion({
+    esquema: objeto({ requestId: UUID, multa: objeto({ vendedorUid: UID, moneda: z.string().max(10), monto: z.number(), motivo: z.string().max(400) }) }),
+    ejecutar: async (c, d) => imponerMulta(await c.e.depsPos(c.tenantId), c.tenantId, actorPos(c), d.requestId, d.multa as MultaEntrada),
+  }),
+  /** Cobra la multa entera en efectivo y en su moneda, como ingreso del turno abierto. El vendedor solo paga la suya. */
+  pagarMulta: accion({
+    esquema: objeto({ requestId: UUID, multaId: UUID }),
+    ejecutar: async (c, d) => pagarMulta(await c.e.depsPos(c.tenantId), c.tenantId, actorPos(c), d.requestId, d.multaId),
+  }),
+  /** Anula una multa pendiente, con motivo: solo quien la impuso o un administrador; nunca el multado. */
+  anularMulta: accion({
+    esquema: objeto({ multaId: UUID, motivo: TEXTO(400) }),
+    ejecutar: async (c, d) => anularMulta(await c.e.depsPos(c.tenantId), c.tenantId, actorPos(c), d.multaId, d.motivo),
+  }),
   cobrarCredito: accion({
     esquema: objeto({ requestId: UUID, ventaId: UUID, cobro: OBJETO }),
     ejecutar: async (c, d) => cobrarCredito(await c.e.depsPos(c.tenantId), c.tenantId, actorPos(c), d.requestId, d.ventaId, d.cobro as unknown as CobroCreditoEntrada),
@@ -249,8 +278,9 @@ export const accionesPos: TablaImplementaciones = {
     esquema: VACIO,
     ejecutar: async (c) => leerTiposCaja(await c.e.depsPos(c.tenantId), c.tenantId, actorPos(c)),
   }),
+  /** Solo `adm`. `topeMulta` (moneda → centavos) fija lo máximo que un supervisor puede imponer; sin la clave se conserva el anterior. */
   guardarTiposCaja: accion({
-    esquema: objeto({ egreso: z.array(OBJETO).max(60), ingreso: z.array(OBJETO).max(60) }),
+    esquema: objeto({ egreso: z.array(OBJETO).max(60), ingreso: z.array(OBJETO).max(60), topeMulta: z.record(z.string().max(10), z.number()).optional() }),
     ejecutar: async (c, d) => guardarTiposCaja(await c.e.depsPos(c.tenantId), c.tenantId, actorPos(c), d),
   }),
 
@@ -424,6 +454,37 @@ export const accionesPos: TablaImplementaciones = {
     },
   }),
   /**
+   * Multas, de la más reciente a la más antigua, con filtro de estado. El administrador ve todas; el supervisor, solo las de vendedores
+   * (se filtra en memoria por `vendedorRol` sobre las últimas `MAX_ESCANEO_MULTAS`; `truncado` avisa si pudo quedar alguna sin revisar).
+   * Índice: `multas(estado, creadoEnMs desc)`.
+   */
+  multas: accion({
+    esquema: objeto({ estado: z.enum(ESTADOS_MULTA as unknown as [EstadoMulta, ...EstadoMulta[]]).optional(), limite: LIMITE.optional() }),
+    ejecutar: async (c, d) => {
+      const limite = d.limite ?? 100;
+      const filtra = c.rol !== 'adm';
+      let q = c.e.firestore.collection(ruta(c.tenantId, 'multas')).orderBy('creadoEnMs', 'desc');
+      if (d.estado !== undefined) q = q.where('estado', '==', d.estado);
+      const snap = await q.limit(filtra ? MAX_ESCANEO_MULTAS : limite).get();
+      const visibles = snap.docs.map((x) => leerMulta(datosDe(x))).filter((m) => visibleParaRol(m, c.rol));
+      return { multas: visibles.slice(0, limite), truncado: filtra && snap.size === MAX_ESCANEO_MULTAS && visibles.length < limite };
+    },
+  }),
+  /**
+   * Las multas propias (cualquier rol), con motivo: `vendedorUid ==` (más `estado ==` si se pide) ordenado por `creadoEnMs`. Índices:
+   * `multas(vendedorUid, creadoEnMs desc)` y `multas(vendedorUid, estado, creadoEnMs desc)`. El filtro de estado lo hace la consulta, así que
+   * ninguna pendiente se pierde por el tope; `truncado` avisa si hay más de `MAX_MIS_MULTAS`.
+   */
+  misMultas: accion({
+    esquema: objeto({ estado: z.enum(ESTADOS_MULTA as unknown as [EstadoMulta, ...EstadoMulta[]]).optional() }),
+    ejecutar: async (c, d) => {
+      let q = c.e.firestore.collection(ruta(c.tenantId, 'multas')).where('vendedorUid', '==', c.sesion.uid);
+      if (d.estado !== undefined) q = q.where('estado', '==', d.estado);
+      const snap = await q.orderBy('creadoEnMs', 'desc').limit(MAX_MIS_MULTAS + 1).get();
+      return { multas: snap.docs.slice(0, MAX_MIS_MULTAS).map((x) => leerMulta(datosDe(x))), truncado: snap.size > MAX_MIS_MULTAS };
+    },
+  }),
+  /**
    * Cotizaciones vigentes de los mercados declarados (`null` si no hay una utilizable o el mercado no tiene tipo de cambio) y la política de redondeo del tenant,
    * para que el POS calcule el precio final con la misma regla que el servidor. No devuelve nada sensible.
    */
@@ -538,6 +599,15 @@ export const accionesPos: TablaImplementaciones = {
       return { filas: reporte['filas'], totales: reporte['totales'], truncado, periodo: { desde: d.desde, hasta: d.hasta, zona: d.zona } };
     },
   }),
+  /** Multas impuestas en el período (por fecha de imposición), con su estado vigente, y totales por persona multada y moneda. El supervisor solo ve las de vendedores. */
+  reporteMultas: accion({
+    esquema: objeto(PERIODO),
+    ejecutar: async (c, d) => {
+      const { desdeMs, hastaMs, monedas } = await validarPeriodo(c, d);
+      const { reporte, truncado } = await armarReporte(c, desdeMs, hastaMs, monedas, 'multas');
+      return { filas: reporte['filas'], totales: reporte['totales'], truncado, periodo: { desde: d.desde, hasta: d.hasta, zona: d.zona } };
+    },
+  }),
   reporteCaja: accion({
     esquema: objeto(PERIODO),
     ejecutar: async (c, d) => {
@@ -584,7 +654,7 @@ export const accionesPos: TablaImplementaciones = {
   /** CSV de un reporte de período, desde las mismas funciones y filas que la acción del reporte. `creditos` no lleva período. */
   exportarReporteCsv: accion({
     esquema: objeto({
-      reporte: z.enum(['ventas', 'anulaciones', 'descuentos', 'cierres', 'caja', 'creditos']),
+      reporte: z.enum(['ventas', 'anulaciones', 'descuentos', 'cierres', 'caja', 'creditos', 'multas']),
       agrupacion: ENUM_AGRUPACION.optional(), desde: ISO.optional(), hasta: ISO.optional(), zona: ZONA.optional(),
     }),
     ejecutar: async (c, d) => {

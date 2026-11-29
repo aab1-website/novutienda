@@ -36,7 +36,12 @@ export type CodigoErrorPos =
   | 'carrito-cerrado'
   | 'carrito-ajeno'
   | 'carrito-conflicto'
-  | 'limite-carritos';
+  | 'limite-carritos'
+  | 'multa-inexistente'
+  | 'multa-no-pendiente'
+  | 'automulta'
+  | 'multa-propia'
+  | 'multa-supera-tope';
 
 export class ErrorPos extends Error {
   constructor(

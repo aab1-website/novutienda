@@ -6,6 +6,7 @@ import type { MovimientoCaja } from './caja.js';
 import { resumirDepositos, sumarPorTipo, tipoDeMovimiento, type MontoPorTipo, type ResumenDepositos } from './tipos-caja.js';
 import type { CobroCredito } from './creditos.js';
 import { aCsv, type CeldaCsv } from './csv.js';
+import type { EstadoMulta, Multa } from './multas.js';
 import { ErrorPos } from './errores.js';
 import { enteroDe, leerTurno, ordenarMonedas, textoDe } from './lectura.js';
 import { resumirPeriodo, type AnulacionPeriodo, type EntradaResumenPeriodo } from './resumen-periodo.js';
@@ -525,7 +526,7 @@ export interface FilaCaja {
   readonly estado: 'vigente' | 'anulado';
   /** Anulación (solo en un depósito anulado). */
   readonly anulacion: { readonly por: string; readonly motivo: string; readonly enMs: number; readonly efectoCaja: 'contramovimiento' | 'ninguno' } | null;
-  /** Depósito que anula (en su contramovimiento) o contramovimiento que lo anuló (en el depósito). */
+  /** Depósito que anula (en su contramovimiento), contramovimiento que lo anuló (en el depósito) o multa que salda (en su pago). */
   readonly referencia: string | null;
 }
 
@@ -556,7 +557,7 @@ export function reporteCaja(entrada: { readonly movimientos: readonly Movimiento
         fecha: m.creadoEnMs, turnoId: m.turnoId, tipo: m.tipo, moneda: m.moneda, monto: m.monto, medio: null, motivo: m.motivo, comprobante: m.comprobante ?? null, registradoPor: m.registradoPor,
         movimientoId: m.requestId, categoriaId: t.id, categoria: t.nombre, banco: m.banco ?? null, estado: m.anulacion !== undefined ? 'anulado' : 'vigente',
         anulacion: m.anulacion === undefined ? null : { por: m.anulacion.por, motivo: m.anulacion.motivo, enMs: m.anulacion.enMs, efectoCaja: m.anulacion.efectoCaja },
-        referencia: m.anulaA ?? m.anulacion?.contramovimientoId ?? null,
+        referencia: m.anulaA ?? m.anulacion?.contramovimientoId ?? m.multaId ?? null,
       };
     }),
     ...entrada.cobros.map((c): FilaCaja => ({
@@ -676,5 +677,84 @@ export function csvReporteCreditos(r: ReporteCreditos): string {
   return aCsv(
     ['Venta', 'Moneda', 'Monto del crédito', 'Cobrado', 'Saldo', 'Vendedor', 'Otorgado (UTC)', 'Días de antigüedad', 'Tramo (días)'],
     r.filas.map((f) => [f.ventaId, f.moneda, monto(f.monto), monto(f.cobrado), monto(f.saldo), f.cajeroUid ?? '', fechaUtc(f.creadoEnMs), f.diasDeAntiguedad, f.tramo]),
+  );
+}
+
+// ================================================================================================================
+// Multas (por fecha de imposición, con el estado vigente)
+// ================================================================================================================
+
+export interface FilaMulta {
+  readonly multaId: string;
+  /** Instante en que se impuso, en milisegundos (el período se mide por él). */
+  readonly fecha: number;
+  readonly vendedorUid: string;
+  readonly moneda: string;
+  readonly monto: number;
+  readonly motivo: string;
+  readonly estado: EstadoMulta;
+  readonly impuestaPor: string;
+  /** Cuándo se pagó o se anuló, según el estado vigente; `null` si sigue pendiente. */
+  readonly pagadaEnMs: number | null;
+  readonly anuladaEnMs: number | null;
+}
+
+export interface CantidadMontoMulta {
+  readonly cantidad: number;
+  readonly monto: number;
+}
+
+/** Totales de un vendedor en una moneda: lo impuesto en el período y cómo está hoy. `impuestas` = pagadas + pendientes + anuladas. */
+export interface TotalMultasVendedor {
+  readonly vendedorUid: string;
+  readonly moneda: string;
+  readonly impuestas: CantidadMontoMulta;
+  readonly pagadas: CantidadMontoMulta;
+  readonly pendientes: CantidadMontoMulta;
+  readonly anuladas: CantidadMontoMulta;
+}
+
+export interface ReporteMultas {
+  readonly monedas: readonly string[];
+  readonly filas: readonly FilaMulta[];
+  readonly totales: readonly TotalMultasVendedor[];
+}
+
+/** Reporte de las multas impuestas en el período (el borde las lee por `creadoEnMs`), con su estado vigente. */
+export function reporteMultas(multas: readonly Multa[], declaradas: readonly string[] = ORDEN_MONEDAS_POR_OMISION): ReporteMultas {
+  const filas = multas
+    .map((m): FilaMulta => ({
+      multaId: m.multaId, fecha: m.creadoEnMs, vendedorUid: m.vendedorUid, moneda: m.moneda, monto: m.monto, motivo: m.motivo, estado: m.estado, impuestaPor: m.impuestaPor,
+      pagadaEnMs: m.pago?.enMs ?? null, anuladaEnMs: m.anulacion?.enMs ?? null,
+    }))
+    .sort((a, b) => a.fecha - b.fecha || textoOrden(a.multaId, b.multaId));
+  const monedas = ordenarMonedas(filas.map((f) => f.moneda), declaradas);
+  const indice = ordenDe(monedas);
+  const vendedores = [...new Set(filas.map((f) => f.vendedorUid))].sort(textoOrden);
+  const totales: TotalMultasVendedor[] = [];
+  for (const moneda of monedas) {
+    for (const vendedorUid of vendedores) {
+      const de = filas.filter((f) => f.moneda === moneda && f.vendedorUid === vendedorUid);
+      if (de.length === 0) continue;
+      const suma = (estado?: EstadoMulta): CantidadMontoMulta => {
+        const x = estado === undefined ? de : de.filter((f) => f.estado === estado);
+        return { cantidad: x.length, monto: x.reduce((s, f) => s + f.monto, 0) };
+      };
+      totales.push({ vendedorUid, moneda, impuestas: suma(), pagadas: suma('pagada'), pendientes: suma('pendiente'), anuladas: suma('anulada') });
+    }
+  }
+  totales.sort((a, b) => indice(a.moneda) - indice(b.moneda) || textoOrden(a.vendedorUid, b.vendedorUid));
+  return { monedas, filas, totales };
+}
+
+const ROTULO_ESTADO_MULTA: Readonly<Record<EstadoMulta, string>> = { pendiente: 'Pendiente', pagada: 'Pagada', anulada: 'Anulada' };
+
+export function csvReporteMultas(r: ReporteMultas): string {
+  return aCsv(
+    ['Impuesta (UTC)', 'Multa', 'Persona multada', 'Moneda', 'Monto', 'Estado', 'Motivo', 'Impuesta por', 'Pagada (UTC)', 'Anulada (UTC)'],
+    r.filas.map((f) => [
+      fechaUtc(f.fecha), f.multaId, f.vendedorUid, f.moneda, monto(f.monto), ROTULO_ESTADO_MULTA[f.estado], f.motivo, f.impuestaPor,
+      f.pagadaEnMs === null ? null : fechaUtc(f.pagadaEnMs), f.anuladaEnMs === null ? null : fechaUtc(f.anuladaEnMs),
+    ]),
   );
 }
