@@ -28,8 +28,8 @@ describe('quiebresDeStock', () => {
       movimientos: [
         mov({ delta: 3, fechaMs: 1, tipo: 'ingreso', saldoTotal: 0 }),
         mov({ delta: -1, fechaMs: 2, saldoTotal: 4 }),
+        mov({ delta: -2, fechaMs: 3, operacionId: 'v9', ubicacionId: 'deposito-1', saldoTotal: 2 }),
         mov({ delta: -2, fechaMs: 3, operacionId: 'v9', saldoTotal: 0 }),
-        mov({ delta: -2, fechaMs: 3, operacionId: 'v9', ubicacionId: 'deposito-1', saldoTotal: 0 }),
       ],
       nombres, stockActual: new Map(),
     });
@@ -39,12 +39,33 @@ describe('quiebresDeStock', () => {
   it('un saldo 0 a mitad de una operación que termina con stock no es quiebre; se evalúa con el último movimiento de la operación', () => {
     const r = quiebresDeStock({
       movimientos: [
-        mov({ delta: -3, fechaMs: 1, operacionId: 'o1', saldoTotal: 0 }), // intermedio
-        mov({ delta: 5, fechaMs: 1, operacionId: 'o1', ubicacionId: 'deposito-1', tipo: 'traspaso', saldoTotal: 2 }), // termina con 2
+        mov({ delta: 1, fechaMs: 1, operacionId: 'o1', ubicacionId: 'deposito-1', tipo: 'traspaso', saldoTotal: 1 }), // llega primero (por id) pero el motor lo escribió después
+        mov({ delta: -2, fechaMs: 1, operacionId: 'o1', tipo: 'traspaso', saldoTotal: 0 }), // el motor lo escribió primero: 2 → 0, luego 0 → 1
       ],
       nombres, stockActual: new Map(),
     });
     expect(r).toEqual([]);
+  });
+
+  it('con los saldos reales del motor, llegando por id (deposito-1 antes que tienda), una venta de 5 que agota el producto es un quiebre', () => {
+    // El motor escribe tienda (3 → saldo total 2) y luego deposito-1 (2 → saldo total 0); por id llegan al revés.
+    const r = quiebresDeStock({
+      movimientos: [
+        mov({ delta: -2, fechaMs: 1, operacionId: 'v5', ubicacionId: 'deposito-1', saldoTotal: 0 }),
+        mov({ delta: -3, fechaMs: 1, operacionId: 'v5', ubicacionId: 'tienda', saldoTotal: 2 }),
+      ],
+      nombres, stockActual: new Map([['p1', 0]]),
+    });
+    expect(r).toHaveLength(1);
+    expect(r[0]).toMatchObject({ productoId: 'p1', agotadoEnMs: 1, sigueAgotado: true });
+  });
+
+  it('sin orden reconstruible usa el siguiente movimiento del producto, o el stock actual', () => {
+    const roto = [mov({ delta: -2, fechaMs: 1, operacionId: 'x', saldoTotal: 0 }), mov({ delta: -2, fechaMs: 1, operacionId: 'x', ubicacionId: 'deposito-1', saldoTotal: 0 })];
+    expect(quiebresDeStock({ movimientos: roto, nombres, stockActual: new Map([['p1', 0]]) })).toHaveLength(1);
+    expect(quiebresDeStock({ movimientos: roto, nombres, stockActual: new Map([['p1', 6]]) })).toHaveLength(0);
+    const conSiguiente = [...roto, mov({ delta: 4, fechaMs: 2, operacionId: 'y', tipo: 'ingreso', saldoTotal: 4 })]; // saldo antes = 0
+    expect(quiebresDeStock({ movimientos: conSiguiente, nombres, stockActual: new Map() })).toHaveLength(1);
   });
 
   it('los movimientos sin saldo total (ocultos) no producen quiebres', () => {

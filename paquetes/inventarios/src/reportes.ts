@@ -499,6 +499,27 @@ export interface QuiebreStock {
   readonly sigueAgotado: boolean;
 }
 
+const permutaciones = <T,>(a: readonly T[]): T[][] => (a.length <= 1 ? [[...a]] : a.flatMap((x, i) => permutaciones([...a.slice(0, i), ...a.slice(i + 1)]).map((r) => [x, ...r])));
+
+/**
+ * Saldo total al terminar una operación para un producto, a partir de sus movimientos (en cualquier orden). Un orden es válido si el
+ * saldo corrido (inicial = saldo₁ − delta₁) coincide con el saldoTotal de cada movimiento; si todos los órdenes válidos terminan igual,
+ * ese es el saldo. `null` si ninguno es válido, si terminan distinto o si hay demasiados movimientos para probar.
+ */
+function saldoFinalDeOperacion(movs: readonly MovimientoReporte[]): number | null {
+  if (movs.length > 3) return null;
+  const finales = new Set<number>();
+  for (const orden of permutaciones(movs)) {
+    let saldo = (orden[0]?.saldoTotal ?? 0) - (orden[0]?.delta ?? 0);
+    const valido = orden.every((m) => {
+      saldo += m.delta;
+      return saldo === m.saldoTotal;
+    });
+    if (valido) finales.add(saldo);
+  }
+  return finales.size === 1 ? ([...finales][0] as number) : null;
+}
+
 /** Movimientos del período cuyo saldo total quedó en 0 tras una salida. */
 export function quiebresDeStock(e: {
   readonly movimientos: readonly MovimientoReporte[];
@@ -508,20 +529,34 @@ export function quiebresDeStock(e: {
 }): QuiebreStock[] {
   const orden = [...e.movimientos].filter((m) => m.saldoTotal !== undefined).sort(porFecha);
   const salida: QuiebreStock[] = [];
-  // Una operación puede mover varias veces el mismo producto (varios almacenes): se evalúa UNA vez, con el saldo total del último
-  // movimiento de esa operación para el producto y la suma de sus deltas; un saldo 0 a mitad de la operación no es un quiebre.
-  const finales = new Map<string, { ultimo: MovimientoReporte; indice: number; delta: number }>();
+  // Una operación puede mover varias veces el mismo producto (uno por almacén, a lo sumo 3), todos con la misma fecha y el saldo total
+  // que dejó el motor tras cada uno. Llegan ordenados por id, no por el orden del motor: se evalúa UNA vez por (operación, producto) con
+  // el saldo FINAL de la operación, que se reconstruye probando los órdenes posibles.
+  const grupos = new Map<string, { movs: MovimientoReporte[]; ultimoIndice: number }>();
   orden.forEach((m, i) => {
     const k = `${m.productoId}|${m.operacionId}`;
-    finales.set(k, { ultimo: m, indice: i, delta: (finales.get(k)?.delta ?? 0) + m.delta });
+    const g = grupos.get(k) ?? { movs: [], ultimoIndice: i };
+    g.movs.push(m);
+    g.ultimoIndice = i;
+    grupos.set(k, g);
   });
-  for (const { ultimo: m, indice, delta } of finales.values()) {
-    if (m.saldoTotal !== 0 || delta >= 0) continue;
-    const repuesto = orden.slice(indice + 1).find((x) => x.productoId === m.productoId && x.operacionId !== m.operacionId && (x.saldoTotal ?? 0) > 0);
-    const ref = referenciaTexto(m.referencia);
+  for (const { movs, ultimoIndice } of grupos.values()) {
+    const delta = movs.reduce((n, m) => n + m.delta, 0);
+    if (delta >= 0) continue;
+    const primero = movs[0] as MovimientoReporte;
+    const otra = (x: MovimientoReporte): boolean => x.productoId === primero.productoId && x.operacionId !== primero.operacionId;
+    const posterior = orden.slice(ultimoIndice + 1).find(otra);
+    let final = saldoFinalDeOperacion(movs);
+    if (final === null) {
+      // Orden no reconstruible: el saldo anterior al siguiente movimiento del producto (otra operación) o, si no hay, el stock actual.
+      final = posterior !== undefined ? (posterior.saldoTotal as number) - posterior.delta : (e.stockActual.get(primero.productoId) ?? null);
+    }
+    if (final !== 0) continue;
+    const repuesto = orden.slice(ultimoIndice + 1).find((x) => otra(x) && (x.saldoTotal ?? 0) > 0);
+    const ref = referenciaTexto(primero.referencia);
     salida.push({
-      productoId: m.productoId, nombre: e.nombres.get(m.productoId) ?? m.productoId, agotadoEnMs: m.fechaMs, causaTipo: m.tipo, ...(ref !== undefined ? { causaReferencia: ref } : {}),
-      repuestoEnMs: repuesto?.fechaMs ?? null, sigueAgotado: repuesto === undefined && e.stockActual.get(m.productoId) === 0,
+      productoId: primero.productoId, nombre: e.nombres.get(primero.productoId) ?? primero.productoId, agotadoEnMs: primero.fechaMs, causaTipo: primero.tipo, ...(ref !== undefined ? { causaReferencia: ref } : {}),
+      repuestoEnMs: repuesto?.fechaMs ?? null, sigueAgotado: repuesto === undefined && e.stockActual.get(primero.productoId) === 0,
     });
   }
   salida.sort((a, b) => a.agotadoEnMs - b.agotadoEnMs || a.productoId.localeCompare(b.productoId));

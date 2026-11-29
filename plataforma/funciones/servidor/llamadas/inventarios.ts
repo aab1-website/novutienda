@@ -427,10 +427,14 @@ async function mercadoValorizable(c: Contexto, comercial: ConfiguracionComercial
 const textoOpcional = (v: unknown): { sku?: string } => (typeof v === 'string' && v !== '' ? { sku: v } : {});
 
 async function reporteInventario(c: Contexto, d: z.infer<typeof REPORTE>): Promise<Record<string, unknown>> {
-  if (d.tipo === 'valorizacion' || d.tipo === 'garantias') await limitarReportesPesados(c);
+  // Primero se valida la entrada (parámetros requeridos y período) y solo después se cuentan los límites de uso.
+  if (d.tipo === 'kardex' && d.productoId === undefined) throw new HttpsError('invalid-argument', 'Elija un producto para ver su kardex.');
+  if (d.tipo === 'operaciones' && d.subtipo === undefined) throw new HttpsError('invalid-argument', 'El reporte de operaciones pide el tipo de operación.');
   const comercial = await c.e.comercialDelTenant(c.tenantId);
   // El núcleo valida el período con claves estrictas: se le pasa solo `{desde, hasta, zona}`, no el resto de la entrada del reporte.
   const p = periodoValido({ desde: d.desde, hasta: d.hasta, zona: d.zona }, comercial);
+  await limitarReportes(c);
+  if (d.tipo === 'valorizacion' || d.tipo === 'garantias') await limitarReportesPesados(c);
   const adm = c.rol === 'adm';
   const col = (n: string) => c.e.firestore.collection(ruta(c.tenantId, n));
   const dias = d.dias ?? 30;
@@ -1053,14 +1057,16 @@ export const accionesInventarios: TablaImplementaciones = {
       const p = periodoValido(d, comercial);
       await limitarReportes(c);
       const [movs, pedidos] = await Promise.all([delPeriodo(c, 'movimientos', 'fecha', p), pedidosDelPeriodo(c, p)]);
-      const { conteos } = await conteosAbiertos(c);
       const rechazados = new Set(pedidos.rechazos.map((r) => r.pedidoId)).size;
+      // Las alertas se leen ANTES de los conteos abiertos; si al final hay ocultamiento, se descartan.
+      const alertas = await alertasInventario(c, false);
+      const { conteos } = await conteosAbiertos(c);
       const oculto = marcaOcultamiento(c.rol, conteos) !== undefined;
       return resumirPeriodoInventario({
         movimientos: movs.docs.map((m) => movimientoReporte(m.data)),
         operacionesPedido: pedidos.operaciones,
         rechazados,
-        alertas: await alertasInventario(c, oculto),
+        alertas: oculto ? null : alertas,
         conCostos: c.rol === 'adm',
         monedaCosto: monedaCostoDe(comercial),
         truncado: movs.truncado || pedidos.truncado,
@@ -1076,9 +1082,6 @@ export const accionesInventarios: TablaImplementaciones = {
    */
   reporte: accion({
     esquema: REPORTE,
-    ejecutar: async (c, d) => {
-      await limitarReportes(c);
-      return reporteInventario(c, d);
-    },
+    ejecutar: (c, d) => reporteInventario(c, d),
   }),
 };
