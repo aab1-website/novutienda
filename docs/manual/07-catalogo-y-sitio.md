@@ -1,3 +1,4 @@
+<!-- pantalla: catalogo -->
 # Catálogo y sitio
 
 ## Para qué sirve

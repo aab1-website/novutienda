@@ -1,3 +1,4 @@
+<!-- pantalla: supervision -->
 # Supervisión
 
 ## Para qué sirve

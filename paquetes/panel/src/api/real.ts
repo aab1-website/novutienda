@@ -354,6 +354,10 @@ export const TRADUCCION: { readonly [N in NombreCallable]: Traduccion<N> } = {
     usa: ['consola.auditoria'],
     ejecutar: async (c, e) => lista(await c.llamar('consola', 'auditoria', sinVacios({ desde: e.desde === undefined ? undefined : msDeFecha(e.desde, false), hasta: e.hasta === undefined ? undefined : msDeFecha(e.hasta, true), accion: e.accion, uid: e.uid, limite: e.limite })), 'entradas') as never,
   },
+  resumenPeriodo: {
+    usa: ['pos.resumenPeriodo'],
+    ejecutar: async (c, e) => (await c.llamar('pos', 'resumenPeriodo', { desde: e.desde, hasta: e.hasta, zona: e.zona })) as never,
+  },
 
   // ---- Inventarios ----
   // Alta, edición y cambio de precio viven en Inventarios: precios y costo en centavos de USD, sin conversión; `null` vacía
