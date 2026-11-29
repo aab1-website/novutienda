@@ -74,6 +74,13 @@ const ACCIONES: Readonly<Record<string, WireHandler>> = {
       ...(d['despuesDe'] !== undefined ? { despuesDe: d['despuesDe'] } : {}),
     }),
   'pos.resumenPeriodo': igual('resumenPeriodo'),
+  'pos.reporteVentas': igual('reporteVentas'),
+  'pos.reporteAnulaciones': igual('reporteAnulaciones'),
+  'pos.reporteDescuentos': igual('reporteDescuentos'),
+  'pos.reporteCierres': igual('reporteCierres'),
+  'pos.reporteCaja': igual('reporteCaja'),
+  'pos.reporteCreditos': igual('reporteCreditos'),
+  'pos.exportarReporteCsv': igual('exportarReporteCsv'),
   'pos.resumenTurno': async (c, d) => ({ resumen: await legado(c, 'resumenTurno', { ...(d['turnoId'] !== undefined ? { turnoId: d['turnoId'] } : {}), ...(d['cajeroUid'] !== undefined ? { cajeroUid: d['cajeroUid'] } : {}) }) }),
   'pos.misTurnos': (c, d) =>
     legado(c, 'misTurnos', {
