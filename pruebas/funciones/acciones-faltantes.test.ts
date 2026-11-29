@@ -284,7 +284,10 @@ describe.skipIf(!hayEmulador)('acciones faltantes del panel (emulador)', () => {
       expect(otro.status, JSON.stringify(otro.error)).toBe(200);
       expect((cuerpo(otro)['contramovimiento'] as Obj)['categoriaId']).toBe('anulacion-deposito');
       const otra = await accion('pos', 'anularDeposito', { requestId: '00000000-0000-4000-8000-0000000000d7', depositoId: depId, motivo: 'otra vez' }, admD.token, TD);
-      expect(otra.status).toBe(412);
+      // El callable traduce failed-precondition a HTTP 400 (no 412) y lleva el código del módulo en details.
+      expect(otra.status).toBe(400);
+      expect(otra.error?.status).toBe('FAILED_PRECONDITION');
+      expect(otra.error?.details).toMatchObject({ codigo: 'movimiento-ya-anulado' });
     });
   });
 
