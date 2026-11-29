@@ -5,9 +5,13 @@ import { userEvent } from '@testing-library/user-event';
 import { afterEach, describe, expect, it } from 'vitest';
 import { TEXTOS_AYUDA, type TextoAyuda } from '../ayuda/textos.js';
 import { crearEntorno } from '../ayuda-pruebas.js';
+import { CAPITULOS } from '../pantallas/manual/capitulos.js';
 import { BotonAyuda, textoAyudaDe } from './ayuda.js';
 
-afterEach(() => cleanup());
+afterEach(() => {
+  cleanup();
+  window.location.hash = '';
+});
 
 const TEXTOS: Record<string, TextoAyuda> = {
   venta: { titulo: 'Venta', parrafos: ['Aquí se cobra.'], ejemplo: 'Un cliente paga 50 Bs en efectivo.' },
@@ -59,6 +63,10 @@ describe('BotonAyuda', () => {
     expect(enlace.getAttribute('href')).toBe('#/manual/venta');
     await u.click(enlace);
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
-    window.location.hash = '';
+  });
+  it('cada pantalla con texto de ayuda tiene su capítulo en el Manual (el enlace no cae en la introducción)', () => {
+    const capitulos = new Set(CAPITULOS.map((c) => c.id));
+    const pantallas = [...new Set(Object.keys(TEXTOS_AYUDA).map((k) => k.split('/')[0] ?? k))];
+    expect(pantallas.filter((p) => !capitulos.has(p))).toEqual([]);
   });
 });
