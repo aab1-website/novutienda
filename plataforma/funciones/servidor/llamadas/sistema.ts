@@ -58,6 +58,17 @@ export const FRESCURA_INICIO_SESION_MS = 10 * 60_000;
 
 /** Filas de auditoría que entran en la copia de seguridad (las más recientes; más allá, `recortado`). */
 export const MAX_FILAS_RESPALDO_AUDITORIA = 20_000;
+/**
+ * El motivo es texto libre del personal: antes de salir del sistema en una planilla se recorta a 200 caracteres y se
+ * enmascaran las secuencias que parecen teléfonos o documentos (7 o más dígitos) y los correos.
+ */
+export function motivoExportable(m: string): string {
+  return m
+    .slice(0, 200)
+    .replace(/[\w.+-]+@[\w-]+(\.[\w-]+)+/g, '[correo]')
+    .replace(/\d(?:[\s.-]?\d){6,}/g, '[número]');
+}
+
 /** Descargas de la copia de seguridad de auditoría por persona y hora. */
 export const MAXIMO_RESPALDOS_POR_HORA = 5;
 
@@ -194,12 +205,14 @@ export const accionesSistema: TablaImplementaciones = {
       if (limite === undefined) throw new HttpsError('internal', 'Error interno.');
       const r = await limite.intentar(`respaldo-auditoria:${c.tenantId}:${c.sesion.uid}`, c.e.ahora());
       if (!r.permitido) throw new HttpsError('resource-exhausted', 'Ya descargó la copia de seguridad varias veces en esta hora. Intente más tarde.', { codigo: 'limite-respaldo', reintentarEnSeg: r.reintentarEnSeg });
-      const snap = await c.e.firestore.collection(ruta(c.tenantId, 'auditoria')).orderBy('en', 'desc').limit(MAX_FILAS_RESPALDO_AUDITORIA + 1).get();
+      // Solo los campos de la lista blanca: los resúmenes antes/después ni siquiera se leen (memoria y privacidad).
+      const snap = await c.e.firestore.collection(ruta(c.tenantId, 'auditoria')).select('en', 'uid', 'rol', 'accion', 'ruta', 'motivo')
+        .orderBy('en', 'desc').limit(MAX_FILAS_RESPALDO_AUDITORIA + 1).get();
       const recortado = snap.docs.length > MAX_FILAS_RESPALDO_AUDITORIA;
       const texto = (x: unknown): string => (typeof x === 'string' ? x : '');
       const filas = snap.docs.slice(0, MAX_FILAS_RESPALDO_AUDITORIA).map((e) => {
         const x = datosDe(e);
-        return [fechaIso(x['en']), texto(x['uid']), texto(x['rol']), texto(x['accion']), texto(x['ruta']), texto(x['motivo'])];
+        return [fechaIso(x['en']), texto(x['uid']), texto(x['rol']), texto(x['accion']), texto(x['ruta']), motivoExportable(texto(x['motivo']))];
       });
       await c.e.db.runTransaction(async (tx) => {
         registrarAuditoria(tx, { tenantId: c.tenantId, uid: c.sesion.uid, rol: 'adm', accion: 'sistema.respaldo-auditoria', ruta: 'auditoria', resumenDespues: { filas: filas.length, recortado } });
