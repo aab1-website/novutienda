@@ -164,9 +164,11 @@ export function CabeceraLateral(p: PropsCabeceraLateral): JSX.Element {
   const panel = useRef<HTMLDivElement>(null);
   const { confirmarSalida } = useGuardia();
 
-  const cerrar = (devolverFoco: boolean): void => {
+  // Si al cerrar el foco vuelve al botón: se hace al soltar la capa (antes el botón está inerte y no lo recibe).
+  const devolverFoco = useRef(false);
+  const cerrar = (devolver: boolean): void => {
+    devolverFoco.current = devolver;
     setAbierto(false);
-    if (devolverFoco) setTimeout(() => boton.current?.focus(), 0);
   };
 
   // Elegir una opción (cambio de ruta) cierra el menú; la redirección inicial no.
@@ -209,6 +211,8 @@ export function CabeceraLateral(p: PropsCabeceraLateral): JSX.Element {
     return () => {
       document.removeEventListener('keydown', alTeclear);
       soltar();
+      if (devolverFoco.current) boton.current?.focus();
+      devolverFoco.current = false;
     };
   }, [abierto]);
 
