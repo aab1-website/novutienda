@@ -115,4 +115,5 @@ export const ROLES_ACCION: Readonly<Record<string, readonly Rol[]>> = {
   'consola.quitarCotizacionManual': ['adm'],
   'consola.verRedondeo': ['adm'],
   'consola.cambiarRedondeo': [],
+  'consola.resumenInicio': ['sup', 'adm'],
 };
