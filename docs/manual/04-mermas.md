@@ -1,3 +1,4 @@
+<!-- pantalla: mermas -->
 # Mermas
 
 ## Para qué sirve

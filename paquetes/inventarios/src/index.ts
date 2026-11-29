@@ -65,3 +65,6 @@ export type {
   FilaValorizacion, GarantiasInventario, Kardex, KardexUbicacion, LineaKardex, MercadoValorizacion, MontoPorMoneda, MovimientoReporte, OperacionesInventario, OperacionPedidoDetalle, OperacionPedidoReporte,
   PedidosPorEstado, ProductoConStock, ProductoRotable, ProductoValorizable, QuiebreStock, RechazoPedido, ResumenInventario, Rotacion, SinMovimiento, SubtipoOperacion, UnidadGarantia, Valorizacion,
 } from './reportes.js';
+// Valor a precio de lista de los pedidos de WhatsApp (D1).
+export { valorarPedido } from './valor-lista.js';
+export type { LineaValorLista, MotivoSinValor, OpcionesValorLista, ValorLista } from './valor-lista.js';

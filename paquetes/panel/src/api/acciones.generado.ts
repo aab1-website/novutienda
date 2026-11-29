@@ -58,6 +58,7 @@ export const ROLES_ACCION: Readonly<Record<string, readonly Rol[]>> = {
   'pos.creditos': ['caj', 'sup', 'adm'],
   'pos.cotizaciones': ['caj', 'sup', 'adm'],
   'pos.supervision': ['sup', 'adm'],
+  'pos.resumenPeriodo': ['sup', 'adm'],
   'pos.turnos': ['sup', 'adm'],
   'pos.exportarVentasCsv': ['sup', 'adm'],
   'pos.exportarMovimientosCajaCsv': ['sup', 'adm'],
