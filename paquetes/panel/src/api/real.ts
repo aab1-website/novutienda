@@ -16,7 +16,7 @@ import { ErrorApi } from './errores.js';
 import { ponerMarca } from './marca.js';
 import type {
   AprobacionPos, CarritoGuardado, ResumenCarritoSupervision, ConteoAbierto, ConteoVista, ListaConMarca, MarcaOcultamiento, ProductoDeConteo, CotizacionesVigentes, CreditoVista, Medio, MedioLogo, MermaVista, MovimientoVista, ProductoPanel,
-  Rol, TurnoPos, UbicacionId, UnidadSerie, UsuarioVista, VentaPos, VistaComercial, VistaRedondeo,
+  Rol, TurnoPos, UbicacionId, UnidadSerie, UsuarioVista, VentaPos, VistaComercial, VistaRedondeo, CotizacionInicio, ResumenInicio,
 } from './tipos.js';
 import { ID_NEGOCIO } from './tipos.js';
 import { fijarRedondeo } from '../util/precio.js';
@@ -675,7 +675,60 @@ export const TRADUCCION: { readonly [N in NombreCallable]: Traduccion<N> } = {
       return { ok: true };
     },
   },
+  registroAuditoria: {
+    usa: ['consola.auditoria'],
+    ejecutar: async (c, e) => {
+      // El servidor toma `hasta` inclusive; el período es semiabierto: se pide hasta el milisegundo anterior.
+      const r = (await c.llamar('consola', 'auditoria', sinVacios({ desde: e.desdeMs, hasta: e.hastaMs - 1, accion: e.accion, uid: e.uid, limite: e.limite }))) as Obj;
+      return { entradas: lista(r, 'entradas') as never, truncado: r['truncado'] === true };
+    },
+  },
+  alertasSistema: {
+    usa: ['consola.alertas'],
+    ejecutar: async (c, e) =>
+      lista(await c.llamar('consola', 'alertas', sinVacios({ limite: e.limite })), 'alertas').map((a) => ({ id: texto(a['id']), tipo: texto(a['tipo']), mercado: texto(a['mercado']), fecha: texto(a['fecha']) })),
+  },
+  registrarInicioSesion: {
+    usa: ['consola.registrarInicioSesion'],
+    ejecutar: async (c) => {
+      await c.llamar('consola', 'registrarInicioSesion', {});
+      return { ok: true };
+    },
+  },
+  resumenInicio: {
+    usa: ['consola.resumenInicio'],
+    ejecutar: async (c, e) => resumenInicioDe(await c.llamar('consola', 'resumenInicio', { periodo: { desde: e.periodo.desde, hasta: e.periodo.hasta, zona: e.periodo.zona } })),
+  },
 };
+
+const numeroONulo = (x: unknown): number | null => (typeof x === 'number' && Number.isFinite(x) && x >= 0 ? x : null);
+const texto = (x: unknown): string => (typeof x === 'string' ? x : '');
+
+/** Lectura defensiva del Tablero de inicio: lo que no tiene la forma esperada se descarta (nunca se inventa una cifra). */
+function resumenInicioDe(r: unknown): ResumenInicio {
+  const o = (r ?? {}) as Obj;
+  const cotizaciones: CotizacionInicio[] = [];
+  for (const k of lista(o, 'cotizaciones')) {
+    const mercado = texto(k['mercado']);
+    if (mercado === '') continue;
+    if (k['estado'] === 'sin_cotizacion') cotizaciones.push({ mercado, estado: 'sin_cotizacion' });
+    else if ((k['estado'] === 'vigente' || k['estado'] === 'ultimo_verificado') && typeof k['valor'] === 'number') {
+      cotizaciones.push({ mercado, estado: k['estado'], par: texto(k['par']), valor: k['valor'], fecha: texto(k['fecha']), fuente: texto(k['fuente']) });
+    }
+  }
+  const sitio = (o['sitio'] ?? {}) as Obj;
+  const hosts = Array.isArray(sitio['hosts']) ? sitio['hosts'].filter((h): h is string => typeof h === 'string' && /^[a-z0-9.-]+$/.test(h)) : [];
+  const p = (o['pendientes'] ?? {}) as Obj;
+  return {
+    cotizaciones,
+    sitio: { hosts },
+    alertas: lista(o, 'alertas').map((a) => ({ id: texto(a['id']), tipo: texto(a['tipo']), mercado: texto(a['mercado']), fecha: texto(a['fecha']) })),
+    pendientes: {
+      aprobaciones: numeroONulo(p['aprobaciones']), mermas: numeroONulo(p['mermas']), conteos: numeroONulo(p['conteos']),
+      recibosFallidos: numeroONulo(p['recibosFallidos']), pedidosRechazados: numeroONulo(p['pedidosRechazados']),
+    },
+  };
+}
 
 export const NOMBRES_CALLABLE = Object.keys(TRADUCCION) as NombreCallable[];
 

@@ -14,6 +14,8 @@ export interface PantallaGenerada {
 
 /** Pantallas del panel según el registro, por `orden`. */
 export const PANTALLAS: readonly PantallaGenerada[] = [
+  { id: 'inicio', titulo: 'Inicio', roles: ['sup', 'adm'], orden: 5, modulo: 'panel' },
+  { id: 'reportes', titulo: 'Reportes', roles: ['sup', 'adm'], orden: 7, modulo: 'panel' },
   { id: 'venta', titulo: 'Venta', roles: ['caj', 'sup', 'adm'], orden: 10, modulo: 'pos' },
   { id: 'recibos', titulo: 'Recibos', roles: ['caj', 'sup', 'adm'], orden: 20, modulo: 'recibos', tituloPorRol: { caj: 'Mis recibos' } },
   { id: 'inventario', titulo: 'Inventario', roles: ['sup', 'adm'], orden: 30, modulo: 'inventarios' },
@@ -23,6 +25,7 @@ export const PANTALLAS: readonly PantallaGenerada[] = [
   { id: 'catalogo', titulo: 'Catálogo y sitio', roles: ['sup', 'adm'], orden: 70, modulo: 'consola' },
   { id: 'usuarios', titulo: 'Usuarios', roles: ['adm'], orden: 80, modulo: 'panel' },
   { id: 'tipoCambio', titulo: 'Tipo de cambio', roles: ['adm'], orden: 85, modulo: 'panel' },
+  { id: 'registro', titulo: 'Registro del sistema', roles: ['sup', 'adm'], orden: 88, modulo: 'panel' },
   { id: 'configuracion', titulo: 'Configuración', roles: ['adm'], orden: 90, modulo: 'panel' },
   { id: 'manual', titulo: 'Manual', roles: ['caj', 'sup', 'adm'], orden: 95, modulo: 'panel' },
 ];

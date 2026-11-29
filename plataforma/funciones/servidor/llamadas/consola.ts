@@ -11,7 +11,7 @@ import { claveDePrecio, leerCotizacionDe, MAX_MERCADOS, SinCotizacionUtilizable,
 import { HttpsError } from 'firebase-functions/v2/https';
 import { depsMedios } from './medios.js';
 import { accion, type Contexto, type TablaImplementaciones } from './marco.js';
-import { ID_PRODUCTO, LIMITE, MS, OBJETO, UID, VACIO, objeto, validarRango } from './comunes.js';
+import { ID_PRODUCTO, OBJETO, VACIO, objeto } from './comunes.js';
 
 
 type DepsSitio = Parameters<typeof guardarFicha>[0];
@@ -168,39 +168,5 @@ export const accionesConsola: TablaImplementaciones = {
     esquema: VACIO,
     ejecutar: async (c) => obtenerTablero({ db: c.e.db, cotizaciones: c.e.almacenCotizaciones, comercial: await c.e.comercialDelTenant(c.tenantId), reloj: reloj(c) }, { tenantId: c.tenantId, actor: c.actor }),
   }),
-  alertas: accion({
-    esquema: objeto({ limite: LIMITE.optional() }),
-    ejecutar: async (c, d) => ({
-      alertas: (await c.e.firestore.collection(ruta(c.tenantId, 'alertas')).orderBy('creadaEn', 'desc').limit(d.limite ?? 30).get()).docs.map((a) => ({ id: a.id, ...a.data() })),
-    }),
-  }),
-
-  /**
-   * Auditoría del tenant (`sup`/`adm`), de la más reciente a la más antigua. Devuelve solo los campos de la vista (sin los
-   * resúmenes antes/después). Rango por `en`; los filtros `accion` y `uid` se aplican sobre una ventana de las últimas
-   * 1000 entradas del rango, para no exigir índices compuestos nuevos.
-   */
-  auditoria: accion({
-    esquema: objeto({ desde: MS.optional(), hasta: MS.optional(), accion: z.string().min(1).max(60).optional(), uid: UID.optional(), limite: LIMITE.optional() }),
-    ejecutar: async (c, d) => {
-      validarRango(d.desde, d.hasta);
-      const limite = d.limite ?? 100;
-      let q = c.e.firestore.collection(ruta(c.tenantId, 'auditoria')).orderBy('en', 'desc');
-      if (d.desde !== undefined) q = q.where('en', '>=', new Date(d.desde));
-      if (d.hasta !== undefined) q = q.where('en', '<=', new Date(d.hasta));
-      const filtra = d.accion !== undefined || d.uid !== undefined;
-      const entradas = (await q.limit(filtra ? 1000 : limite).get()).docs
-        .filter((e) => (d.accion === undefined || e.data()['accion'] === d.accion) && (d.uid === undefined || e.data()['uid'] === d.uid))
-        .slice(0, limite)
-        .map((e) => {
-          const x = datosDe(e);
-          const en = x['en'] as { toDate?: () => Date } | undefined;
-          return {
-            id: e.id, fecha: typeof en?.toDate === 'function' ? en.toDate().toISOString() : '', uid: x['uid'], rol: x['rol'], accion: x['accion'], ruta: x['ruta'],
-            ...(typeof x['motivo'] === 'string' ? { motivo: x['motivo'] } : {}),
-          };
-        });
-      return { entradas };
-    },
-  }),
+  // `alertas` y `auditoria` pasaron a Central (`llamadas/sistema.ts`, 29/11/2026): un comercio sin consola sigue teniendo registro.
 };

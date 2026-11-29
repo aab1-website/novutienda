@@ -8,14 +8,15 @@ import { accionesMedios } from '../../plataforma/funciones/servidor/llamadas/med
 import { accionesPos } from '../../plataforma/funciones/servidor/llamadas/pos.js';
 import { accionesRecibos } from '../../plataforma/funciones/servidor/llamadas/recibos.js';
 import { accionesRedondeo } from '../../plataforma/funciones/servidor/llamadas/redondeo.js';
+import { accionesSistema } from '../../plataforma/funciones/servidor/llamadas/sistema.js';
 import { accionesTipoCambio } from '../../plataforma/funciones/servidor/llamadas/tipo-cambio.js';
 import { accionesUsuarios } from '../../plataforma/funciones/servidor/llamadas/usuarios.js';
 
-/** Implementaciones por callable; `consola` lleva además las de usuarios (Central), igual que en `index.ts`. */
+/** Implementaciones por callable; `consola` lleva además las de usuarios y de sistema (Central), igual que en `index.ts`. */
 export const IMPLEMENTACIONES: Readonly<Record<string, TablaImplementaciones>> = {
   pos: accionesPos,
   inventarios: accionesInventarios,
-  consola: { ...accionesConsola, ...accionesUsuarios, ...accionesTipoCambio, ...accionesRedondeo },
+  consola: { ...accionesConsola, ...accionesUsuarios, ...accionesTipoCambio, ...accionesRedondeo, ...accionesSistema },
   recibos: accionesRecibos,
   medios: accionesMedios,
 };

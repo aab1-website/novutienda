@@ -15,6 +15,12 @@ export const manifiestoPanel: ManifiestoModulo = {
   emite: [],
   consume: [],
   pantallas: [
+    // Tablero de inicio (29/11/2026): la entrada por omisión del administrador y del supervisor (D5); el vendedor sigue en Venta.
+    { id: 'inicio', titulo: 'Inicio', orden: 5, roles: ['sup', 'adm'] },
+    // Reportes (29/11/2026): índice de reportes y consultas con período común y descarga CSV y Excel.
+    { id: 'reportes', titulo: 'Reportes', orden: 7, roles: ['sup', 'adm'] },
+    // Registro del sistema (29/11/2026): acciones auditadas, alertas e inicios de sesión. Lo ve todo comercio (datos del núcleo).
+    { id: 'registro', titulo: 'Registro del sistema', orden: 88, roles: ['sup', 'adm'] },
     { id: 'usuarios', titulo: 'Usuarios', orden: 80, roles: ['adm'] },
     { id: 'tipoCambio', titulo: 'Tipo de cambio', orden: 85, roles: ['adm'] },
     { id: 'configuracion', titulo: 'Configuración', orden: 90, roles: ['adm'] },
@@ -42,5 +48,11 @@ export const manifiestoPanel: ManifiestoModulo = {
     // Redondeo de precios: el administrador solo lo VE; solo el operador de NovuTienda (propietario, sin rol de comercio) lo FIJA.
     { callable: 'consola', nombre: 'verRedondeo', roles: ['adm'], propietario: true },
     { callable: 'consola', nombre: 'cambiarRedondeo', roles: [], propietario: true },
+    // Tablero de inicio (Central, `llamadas/sistema.ts`): tipo de cambio cargado, enlace al sitio, alertas y pendientes internos.
+    { callable: 'consola', nombre: 'resumenInicio', roles: ['sup', 'adm'], propietario: false },
+    // Registro del sistema (Central, `llamadas/sistema.ts`): movidas desde consola el 29/11/2026, mismos roles; e inicio de sesión (D9).
+    { callable: 'consola', nombre: 'alertas', roles: ['sup', 'adm'], propietario: false },
+    { callable: 'consola', nombre: 'auditoria', roles: ['sup', 'adm'], propietario: false },
+    { callable: 'consola', nombre: 'registrarInicioSesion', roles: ['caj', 'sup', 'adm'], propietario: false },
   ],
 };
