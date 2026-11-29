@@ -145,6 +145,26 @@ describe.skipIf(!hayEmulador)('acciones faltantes del panel (emulador)', () => {
     });
   });
 
+  describe('pos.reportes del período', () => {
+    const periodo = { desde: '2026-11-01T04:00:00.000Z', hasta: '2026-11-02T04:00:00.000Z', zona: 'America/La_Paz' };
+    it('niegan al vendedor, validan la agrupación y devuelven reportes vacíos con sup', async () => {
+      for (const a of ['reporteVentas', 'reporteAnulaciones', 'reporteDescuentos', 'reporteCierres', 'reporteCaja']) {
+        expect((await accion('pos', a, { ...periodo, agrupacion: 'moneda' }, caj.token, A)).status).toBe(403);
+      }
+      expect((await accion('pos', 'reporteCreditos', {}, caj.token, A)).status).toBe(403);
+      expect((await accion('pos', 'exportarReporteCsv', { reporte: 'caja', ...periodo }, caj.token, A)).status).toBe(403);
+      expect((await accion('pos', 'reporteVentas', { ...periodo, agrupacion: 'cliente' }, sup.token, A)).status).toBe(400);
+      expect((await accion('pos', 'reporteVentas', periodo, sup.token, A)).status).toBe(400);
+      expect((await accion('pos', 'exportarReporteCsv', { reporte: 'ventas', ...periodo }, sup.token, A)).status).toBe(400);
+      expect((await accion('pos', 'exportarReporteCsv', { reporte: 'caja' }, sup.token, A)).status).toBe(400);
+      const ok = cuerpo(await accion('pos', 'reporteVentas', { ...periodo, agrupacion: 'vendedor' }, sup.token, A));
+      expect(ok['filas']).toEqual([]);
+      expect(ok['truncado']).toBe(false);
+      expect(cuerpo(await accion('pos', 'reporteCreditos', {}, sup.token, A))['filas']).toEqual([]);
+      expect(cuerpo(await accion('pos', 'exportarReporteCsv', { reporte: 'cierres', ...periodo }, sup.token, A))['csv']).toContain('Turno');
+    });
+  });
+
   describe('pos.creditos', () => {
     it('el vendedor solo ve los créditos de sus ventas; sup/adm ven todos', async () => {
       // El crédito guarda al vendedor: no se consulta a través de las ventas (sin tope de ventas recientes).
