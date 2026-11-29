@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { h } from 'preact';
-import { cleanup, render, screen } from '@testing-library/preact';
+import { cleanup, render, screen, waitFor } from '@testing-library/preact';
 import { userEvent } from '@testing-library/user-event';
 import { afterEach, describe, expect, it } from 'vitest';
 import { TEXTOS_AYUDA, type TextoAyuda } from '../ayuda/textos.js';
@@ -43,5 +43,6 @@ describe('BotonAyuda', () => {
     expect(dialogo.textContent).toContain('Cierra con 320 Bs.');
     await u.keyboard('{Escape}');
     expect(screen.queryByRole('dialog')).toBeNull();
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Ayuda: Cierre de turno' })));
   });
 });

@@ -226,7 +226,7 @@ function AppInterna({ sesion, api, almacen, usuario }: { sesion: Sesion; api: Cl
         ) : permitida ? (
           <>
             <div class="barra-ayuda">
-              <BotonAyuda pantalla={ruta.seccion} sub={ruta.sub} />
+              <BotonAyuda key={`${ruta.seccion}/${ruta.sub}`} pantalla={ruta.seccion} sub={ruta.sub} />
             </div>
             <Pantalla seccion={ruta.seccion} sub={ruta.sub} />
           </>
