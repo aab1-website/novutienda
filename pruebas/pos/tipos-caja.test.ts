@@ -48,7 +48,14 @@ describe('catálogo de tipos de caja', () => {
     const doc = e.db.dato(ruta) as { egreso: unknown[]; actualizadoPor: string; actualizadoEnMs: number };
     expect(doc.egreso).toHaveLength(3);
     expect(doc.actualizadoPor).toBe(adm.uid);
-    expect(auditoria(e).filter((x) => x['accion'] === 'pos.tipos_caja.guardar')).toHaveLength(1);
+    const aud = auditoria(e).filter((x) => x['accion'] === 'pos.tipos_caja.guardar');
+    expect(aud).toHaveLength(1);
+    // El catálogo inicial no cambió ni «Otro egreso» ni «Otro ingreso»: solo salen los tipos nuevos, por id y sin datos personales.
+    expect((aud[0]?.['resumenDespues'] as { cambios: unknown[] }).cambios).toEqual([
+      { lista: 'egreso', id: 'compra-de-insumos', nombreAntes: null, nombreDespues: 'Compra de insumos', activoAntes: null, activoDespues: true, exigeComprobanteAntes: null, exigeComprobanteDespues: true },
+      { lista: 'egreso', id: 'pago-multa-2', nombreAntes: null, nombreDespues: 'Pago multa', activoAntes: null, activoDespues: true, exigeComprobanteAntes: null, exigeComprobanteDespues: false },
+      { lista: 'ingreso', id: 'sobrante-de-caja', nombreAntes: null, nombreDespues: 'Sobrante de caja', activoAntes: null, activoDespues: true, exigeComprobanteAntes: null, exigeComprobanteDespues: false },
+    ]);
     // Un nombre repetido recibe sufijo numérico en el id.
     const otra = await guardarTiposCaja(e.deps, T, adm, { egreso: doc.egreso, ingreso: (e.db.dato(ruta) as { ingreso: unknown[] }).ingreso });
     expect(otra.egreso).toHaveLength(4);
@@ -84,6 +91,9 @@ describe('catálogo de tipos de caja', () => {
     expect(await g([eg, { nombre: 'OTRO EGRESO', activo: true, exigeComprobante: false }])).toBe('entrada-invalida');
     expect(await g([eg, { nombre: 'Depósito en banco', activo: true, exigeComprobante: false }])).toBe('entrada-invalida');
     expect(await g([eg, { nombre: 'Deposito en Banco', activo: true, exigeComprobante: false }])).toBe('entrada-invalida');
+    expect(await g([eg, { nombre: 'Pago de multa', activo: true, exigeComprobante: false }])).toBe('entrada-invalida');
+    expect(await g([eg, { nombre: 'SIN TIPO', activo: true, exigeComprobante: false }])).toBe('entrada-invalida');
+    expect(await g([eg, { nombre: '  pago  DE múlta ', activo: true, exigeComprobante: false }])).toBe('entrada-invalida');
     expect(await g([eg, { nombre: 'a', activo: true, exigeComprobante: false }])).toBe('entrada-invalida');
     expect(await g([eg, { nombre: 'x'.repeat(61), activo: true, exigeComprobante: false }])).toBe('entrada-invalida');
     expect(await g([eg, { nombre: 'Bueno', activo: true, exigeComprobante: false, otro: 1 }])).toBe('entrada-invalida');

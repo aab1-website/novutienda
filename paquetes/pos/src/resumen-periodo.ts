@@ -202,7 +202,8 @@ export function resumirPeriodo(entrada: EntradaResumenPeriodo): ResumenPeriodo {
     a.cobrosN += 1;
     a.cobrosMonto += c.monto;
   }
-  for (const m of entrada.movimientos) {
+  // De la más antigua a la más reciente: el nombre de cada tipo en el desglose es el del movimiento más reciente.
+  for (const m of [...entrada.movimientos].sort((x, y) => x.creadoEnMs - y.creadoEnMs)) {
     const a = de(m.moneda);
     a.movs.push(m);
     if (m.tipo === 'ingreso') {

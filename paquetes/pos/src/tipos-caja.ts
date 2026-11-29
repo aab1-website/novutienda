@@ -1,6 +1,6 @@
 // Catálogos de tipos de ingreso y de egreso de la caja (`pos_config/tipos_caja`, documento aparte: guardar la configuración
 // del POS no los toca). Lo que se elige a mano vive aquí; los tipos del sistema son constantes y nunca se eligen ni se editan.
-import type { TransaccionIdentidad } from '@novutienda/nucleo';
+import type { Resumen, TransaccionIdentidad } from '@novutienda/nucleo';
 import { ahoraDe, auditar, exigirActor, exigirRol, exigirTenant, leerObligatorio, rutaTiposCaja, type DepsPos } from './contexto.js';
 import { ErrorPos } from './errores.js';
 import type { ActorPos } from './tipos.js';
@@ -51,6 +51,8 @@ export const CATALOGO_INICIAL: CatalogoTiposCaja = {
 };
 
 export const MAX_TIPOS_POR_LISTA = 30;
+/** Nombres que ningún tipo editable puede usar: los de los tipos del sistema, el de las multas y el de «Sin tipo». */
+const NOMBRES_RESERVADOS: readonly string[] = [TIPO_DEPOSITO_BANCO.nombre, TIPO_ANULACION_DEPOSITO.nombre, 'Pago de multa', NOMBRE_SIN_TIPO];
 const ID_TIPO = /^[a-z0-9-]{1,40}$/;
 
 type Obj = Readonly<Record<string, unknown>>;
@@ -113,7 +115,7 @@ function validarEntradaLista(x: unknown, lista: ListaTipos, previa: readonly Tip
   if (x.length > MAX_TIPOS_POR_LISTA) throw invalido(`cada lista admite hasta ${MAX_TIPOS_POR_LISTA} tipos`);
   const prevIds = new Set(previa.map((t) => t.id));
   const usados = new Set<string>(TIPOS_RESERVADOS);
-  const nombres = new Set<string>(TIPOS_SISTEMA[lista].map((t) => claveNombre(t.nombre)));
+  const nombres = new Set<string>(NOMBRES_RESERVADOS.map(claveNombre));
   const vistos = new Set<string>();
   const salida: TipoCaja[] = [];
   const pendientes: { nombre: string; activo: boolean; exigeComprobante: boolean; indice: number }[] = [];
@@ -157,6 +159,25 @@ function validarEntradaLista(x: unknown, lista: ListaTipos, previa: readonly Tip
   return salida;
 }
 
+/** Qué cambió, por id y solo lo que cambió (los tipos nuevos llevan `null` en lo anterior). Sin datos personales: nombres de tipos de caja. */
+function cambiosDelCatalogo(previo: CatalogoTiposCaja, nuevo: CatalogoTiposCaja): Resumen[] {
+  const salida: Resumen[] = [];
+  for (const lista of ['egreso', 'ingreso'] as const) {
+    const antes = new Map(previo[lista].map((t) => [t.id, t]));
+    for (const t of nuevo[lista]) {
+      const a = antes.get(t.id);
+      if (a !== undefined && a.nombre === t.nombre && a.activo === t.activo && a.exigeComprobante === t.exigeComprobante) continue;
+      salida.push({
+        lista, id: t.id,
+        nombreAntes: a?.nombre ?? null, nombreDespues: t.nombre,
+        activoAntes: a?.activo ?? null, activoDespues: t.activo,
+        exigeComprobanteAntes: a?.exigeComprobante ?? null, exigeComprobanteDespues: t.exigeComprobante,
+      });
+    }
+  }
+  return salida;
+}
+
 /** Guarda los dos catálogos (solo el administrador). Un tipo existente no desaparece: se desactiva. */
 export async function guardarTiposCaja(deps: DepsPos, tenantId: string, actor: ActorPos, entrada: unknown): Promise<{ readonly egreso: readonly TipoCajaVista[]; readonly ingreso: readonly TipoCajaVista[] }> {
   exigirTenant(tenantId);
@@ -176,7 +197,7 @@ export async function guardarTiposCaja(deps: DepsPos, tenantId: string, actor: A
       accion: 'pos.tipos_caja.guardar',
       ruta: rutaTiposCaja(tenantId),
       antes: { egresos: previo.egreso.length, ingresos: previo.ingreso.length },
-      despues: { egresos: catalogo.egreso.length, ingresos: catalogo.ingreso.length },
+      despues: { egresos: catalogo.egreso.length, ingresos: catalogo.ingreso.length, cambios: cambiosDelCatalogo(previo, catalogo) },
     });
     return catalogo;
   });
@@ -198,6 +219,8 @@ export const tipoDeMovimiento = (m: { readonly categoriaId?: string | undefined;
 export function sumarPorTipo(acc: Record<string, { nombre: string; cantidad: number; monto: number }>, m: Parameters<typeof tipoDeMovimiento>[0] & { readonly monto: number }): void {
   const { id, nombre } = tipoDeMovimiento(m);
   const x = (acc[id] ??= { nombre, cantidad: 0, monto: 0 });
+  // El nombre de un tipo es el del movimiento más reciente: quien llama recorre los movimientos de la más antigua a la más nueva.
+  x.nombre = nombre;
   x.cantidad += 1;
   x.monto += m.monto;
 }
