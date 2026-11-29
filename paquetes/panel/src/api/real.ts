@@ -648,6 +648,17 @@ export const TRADUCCION: { readonly [N in NombreCallable]: Traduccion<N> } = {
     ejecutar: async (c, e) =>
       lista(await c.llamar('consola', 'alertas', sinVacios({ limite: e.limite })), 'alertas').map((a) => ({ id: texto(a['id']), tipo: texto(a['tipo']), mercado: texto(a['mercado']), fecha: texto(a['fecha']) })),
   },
+  exportarRespaldoAuditoria: {
+    usa: ['consola.exportarRespaldo'],
+    ejecutar: async (c) => {
+      const r = (await c.llamar('consola', 'exportarRespaldo', {})) as Obj;
+      const hojas = lista(r, 'hojas').map((h) => ({
+        nombre: texto(h['nombre']),
+        filas: (Array.isArray(h['filas']) ? h['filas'] : []).map((f) => (Array.isArray(f) ? f.map((x) => (typeof x === 'string' || typeof x === 'number' ? String(x) : '')) : [])),
+      }));
+      return { hojas, recortado: r['recortado'] === true };
+    },
+  },
   registrarInicioSesion: {
     usa: ['consola.registrarInicioSesion'],
     ejecutar: async (c) => {

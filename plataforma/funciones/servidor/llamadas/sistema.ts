@@ -56,6 +56,11 @@ export const MAXIMO_INICIOS_SESION_POR_HORA = 6;
 /** Un inicio de sesión se registra solo si el token nació hace menos de esto (ingreso real, no una sesión vieja). */
 export const FRESCURA_INICIO_SESION_MS = 10 * 60_000;
 
+/** Filas de auditoría que entran en la copia de seguridad (las más recientes; más allá, `recortado`). */
+export const MAX_FILAS_RESPALDO_AUDITORIA = 20_000;
+/** Descargas de la copia de seguridad de auditoría por persona y hora. */
+export const MAXIMO_RESPALDOS_POR_HORA = 5;
+
 /** Tope de entradas por consulta del registro del sistema. */
 export const MAX_ENTRADAS_REGISTRO = 200;
 
@@ -172,6 +177,34 @@ export const accionesSistema: TablaImplementaciones = {
         registrarAuditoria(tx, { tenantId: c.tenantId, uid: c.sesion.uid, rol, accion: ACCION_INICIO_SESION, ruta: 'panel' });
       });
       return { ok: true, registrado: true };
+    },
+  }),
+
+  /**
+   * Copia de seguridad completa (D8), parte de Central: la hoja «Auditoría» con la misma forma `{ hojas, recortado }` que
+   * las exportaciones de los módulos (la pantalla que junta todas las hojas es de inventarios). Solo administrador, con
+   * tope por hora y auditada. Lista blanca de campos, la misma del Registro del sistema: fecha, persona (uid), rol, acción,
+   * ruta y motivo; nunca los resúmenes antes/después ni datos de clientes.
+   */
+  exportarRespaldo: accion({
+    esquema: VACIO,
+    ejecutar: async (c) => {
+      if (c.rol !== 'adm') throw new HttpsError('permission-denied', 'Solo el administrador descarga la copia de seguridad.');
+      const limite = (c.e as Partial<{ limiteRespaldo: { intentar(clave: string, ahoraMs: number): Promise<{ permitido: boolean; reintentarEnSeg?: number }> } }>).limiteRespaldo;
+      if (limite === undefined) throw new HttpsError('internal', 'Error interno.');
+      const r = await limite.intentar(`respaldo-auditoria:${c.tenantId}:${c.sesion.uid}`, c.e.ahora());
+      if (!r.permitido) throw new HttpsError('resource-exhausted', 'Ya descargó la copia de seguridad varias veces en esta hora. Intente más tarde.', { codigo: 'limite-respaldo', reintentarEnSeg: r.reintentarEnSeg });
+      const snap = await c.e.firestore.collection(ruta(c.tenantId, 'auditoria')).orderBy('en', 'desc').limit(MAX_FILAS_RESPALDO_AUDITORIA + 1).get();
+      const recortado = snap.docs.length > MAX_FILAS_RESPALDO_AUDITORIA;
+      const texto = (x: unknown): string => (typeof x === 'string' ? x : '');
+      const filas = snap.docs.slice(0, MAX_FILAS_RESPALDO_AUDITORIA).map((e) => {
+        const x = datosDe(e);
+        return [fechaIso(x['en']), texto(x['uid']), texto(x['rol']), texto(x['accion']), texto(x['ruta']), texto(x['motivo'])];
+      });
+      await c.e.db.runTransaction(async (tx) => {
+        registrarAuditoria(tx, { tenantId: c.tenantId, uid: c.sesion.uid, rol: 'adm', accion: 'sistema.respaldo-auditoria', ruta: 'auditoria', resumenDespues: { filas: filas.length, recortado } });
+      });
+      return { hojas: [{ nombre: 'Auditoría', filas: [['Fecha', 'Persona (id)', 'Rol', 'Acción', 'Ruta', 'Motivo'], ...filas] }], recortado };
     },
   }),
 };

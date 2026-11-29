@@ -252,6 +252,12 @@ const ACCIONES: Readonly<Record<string, WireHandler>> = {
     return { entradas: todas.slice(0, limite), truncado: todas.length > limite };
   },
   'consola.alertas': () => ({ alertas: [] }),
+  'consola.exportarRespaldo': (c) => {
+    if (c.rol !== 'adm') throw fallo('sin-permiso', 'Solo el administrador descarga la copia de seguridad.');
+    auditar(c, 'sistema.respaldo-auditoria', 'auditoria');
+    const filas = [...c.e.auditoria].reverse().map((a) => [a.fecha, a.uid, a.rol, a.accion, a.ruta, a.motivo ?? '']);
+    return { hojas: [{ nombre: 'Auditoría', filas: [['Fecha', 'Persona (id)', 'Rol', 'Acción', 'Ruta', 'Motivo'], ...filas] }], recortado: false };
+  },
   'consola.registrarInicioSesion': (c) => {
     auditar(c, 'panel.inicio-sesion', 'panel');
     return { ok: true };

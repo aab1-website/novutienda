@@ -190,3 +190,32 @@ describe('registro del sistema: consola.auditoria (Central) y consola.registrarI
     expect(creados).toHaveLength(1);
   });
 });
+
+describe('consola.exportarRespaldo (hoja de auditoría de la copia de seguridad, D8)', () => {
+  const docs = (n: number) => Array.from({ length: n }, (_, i) => ({ id: `a${i}`, data: () => ({ uid: 'u1', rol: 'sup', accion: 'pos.venta', ruta: 'ventas/x', motivo: 'm', en: { toDate: () => new Date(DESDE + i) }, resumenAntes: { telefono: '7000' }, resumenDespues: { cliente: 'Ana' } }) }));
+  function ctx(n: number, rol: 'adm' | 'sup' = 'adm', permitido = true) {
+    const escritas: Record<string, unknown>[] = [];
+    const tx = { nuevoId: () => 'aud1', marcaTiempoServidor: () => 'AHORA', create: (_r: string, d: Record<string, unknown>) => escritas.push(d) };
+    const firestore = { collection: () => ({ orderBy: () => ({ limit: (k: number) => ({ get: async () => ({ docs: docs(Math.min(n, k)) }) }) }) }) };
+    const c = { tenantId: T, rol, sesion: { uid: 'u-adm' }, e: { firestore, ahora: () => DESDE, db: { runTransaction: async (fn: (t: unknown) => Promise<unknown>) => fn(tx) }, limiteRespaldo: { intentar: async () => ({ permitido, reintentarEnSeg: 60 }) } } } as never as Contexto;
+    return { c, escritas };
+  }
+  const llamar = async (c: Contexto): Promise<{ hojas: { nombre: string; filas: string[][] }[]; recortado: boolean }> => accionesSistema['exportarRespaldo']!.ejecutar(c, {}) as never;
+
+  it('entrega la hoja «Auditoría» con la lista blanca y deja la descarga auditada', async () => {
+    const { c, escritas } = ctx(3);
+    const r = await llamar(c);
+    expect(r.recortado).toBe(false);
+    expect(r.hojas).toHaveLength(1);
+    expect(r.hojas[0]?.nombre).toBe('Auditoría');
+    expect(r.hojas[0]?.filas[0]).toEqual(['Fecha', 'Persona (id)', 'Rol', 'Acción', 'Ruta', 'Motivo']);
+    expect(r.hojas[0]?.filas).toHaveLength(4);
+    expect(JSON.stringify(r)).not.toMatch(/7000|Ana|resumen/);
+    expect(escritas[0]).toMatchObject({ accion: 'sistema.respaldo-auditoria', uid: 'u-adm', rol: 'adm' });
+  });
+  it('avisa el recorte; rechaza a quien no es administrador y respeta el tope por hora', async () => {
+    expect((await llamar(ctx(20_001).c)).recortado).toBe(true);
+    await expect(llamar(ctx(1, 'sup').c)).rejects.toMatchObject({ code: 'permission-denied' });
+    await expect(llamar(ctx(1, 'adm', false).c)).rejects.toMatchObject({ code: 'resource-exhausted' });
+  });
+});
