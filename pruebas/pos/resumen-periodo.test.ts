@@ -1,5 +1,5 @@
 import {
-  aprobarAnulacion, leerAnulacion, leerVenta, reconstruirTotales, registrarMovimientoCaja, resumirPeriodo, solicitarAnulacion,
+  aprobarAnulacion, ErrorPos, leerAnulacionPeriodo, leerCobroCredito, leerMovimientoCaja, leerVenta, reconstruirTotales, registrarMovimientoCaja, resumirPeriodo, solicitarAnulacion,
   type AnulacionPeriodo, type CobroCredito, type EntradaResumenPeriodo, type MovimientoCaja, type VentaPos,
 } from '@novutienda/pos';
 import { describe, expect, it } from 'vitest';
@@ -104,8 +104,8 @@ describe('resumirPeriodo', () => {
     await solicitarAnulacion(e.deps, T, caj, UUID(1), 'error');
     await aprobarAnulacion(e.deps, T, sup, UUID(1), 'ok');
     const ventas = e.db.coleccion(`tenants/${T}/ventas`).map((d) => leerVenta(d));
-    const anul = e.db.coleccion(`tenants/${T}/anulaciones`).map((d) => ({ ...leerAnulacion(d), creadoEnMs: 1 }));
-    const movimientos = e.db.coleccion(`tenants/${T}/movimientos_caja`).map((d) => d as unknown as MovimientoCaja);
+    const anul = e.db.coleccion(`tenants/${T}/anulaciones`).map((d) => leerAnulacionPeriodo(d));
+    const movimientos = e.db.coleccion(`tenants/${T}/movimientos_caja`).map((d) => leerMovimientoCaja(d));
     const r = resumirPeriodo({ ...base, ventasCreadas: ventas, ventasAnuladas: ventas.filter((v) => v.estado === 'anulada'), anulaciones: anul, movimientos });
     const turno = e.db.dato(`tenants/${T}/turnos/${TURNO}`) as { totales: Record<string, { efectivo: number; ingresos: number }> };
     expect(r.porMoneda['BOB']?.cobradoPorMedio.efectivo).toBe(turno.totales['BOB']?.efectivo);
@@ -132,5 +132,34 @@ describe('resumirPeriodo', () => {
     const r = resumirPeriodo({ ...base, truncado: true, ventasCreadas: [venta({ cliente: { nombre: 'Secreto', telefono: '123' } })] });
     expect(r.truncado).toBe(true);
     expect(JSON.stringify(r)).not.toMatch(/Secreto|123/);
+  });
+});
+
+describe('lectores de documentos del período', () => {
+  const corrupto = (f: () => unknown): void => {
+    expect(f).toThrow(ErrorPos);
+    try { f(); } catch (e) { expect((e as ErrorPos).codigo).toBe('dato-corrupto'); }
+  };
+  it('rechazan documentos ausentes o con campos inválidos', () => {
+    corrupto(() => leerMovimientoCaja(undefined));
+    corrupto(() => leerMovimientoCaja({ ...mov({}), tipo: 'regalo' }));
+    corrupto(() => leerMovimientoCaja({ ...mov({}), monto: 1.5 }));
+    corrupto(() => leerMovimientoCaja({ ...mov({}), moneda: 'bob' }));
+    corrupto(() => leerCobroCredito(undefined));
+    corrupto(() => leerCobroCredito({ requestId: 'r', ventaId: 'v', turnoId: 't', moneda: 'BOB', medio: 'credito', monto: 1, registradoPor: 'u', creadoEnMs: 1 }));
+    corrupto(() => leerAnulacionPeriodo(undefined));
+    corrupto(() => leerAnulacionPeriodo({ turnoIdReembolso: 't', moneda: 'BOB', reembolsos: [], creditoCancelado: 0 }));
+  });
+  it('leen los documentos que escribe el módulo (movimiento, cobro de crédito, anulación)', async () => {
+    const e = crearEntorno();
+    await abrir(e);
+    await venderP1(e, 1);
+    await registrarMovimientoCaja(e.deps, T, caj, UUID(60), { tipo: 'egreso', moneda: 'BOB', monto: 100, motivo: 'bolsas' });
+    await solicitarAnulacion(e.deps, T, caj, UUID(1), 'error');
+    await aprobarAnulacion(e.deps, T, sup, UUID(1), 'ok');
+    const [m] = e.db.coleccion(`tenants/${T}/movimientos_caja`).map((d) => leerMovimientoCaja(d));
+    expect(m).toMatchObject({ tipo: 'egreso', moneda: 'BOB', monto: 100, turnoId: TURNO });
+    const [a] = e.db.coleccion(`tenants/${T}/anulaciones`).map((d) => leerAnulacionPeriodo(d));
+    expect(a?.creadoEnMs).toBeGreaterThan(0);
   });
 });

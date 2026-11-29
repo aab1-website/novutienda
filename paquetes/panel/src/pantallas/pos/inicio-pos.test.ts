@@ -89,7 +89,7 @@ describe('InicioPos', () => {
     ver(e, ayer);
     const t = await tarjeta('Vendido en caja');
     await waitFor(() => expect(within(t).getByText('Ventas realizadas').nextSibling?.textContent).toBe('1'));
-    expect(t.textContent).toContain('De estas ventas, 1 se anularon después.');
+    expect(t.textContent).toContain('De estas ventas, 1 ya está anulada.');
     expect(within(t).getByText('Neto').nextSibling?.textContent).toBe(formatearMonto(5568, 'BOB'));
     cleanup();
     ver(e, periodoDe('hoy', AHORA));

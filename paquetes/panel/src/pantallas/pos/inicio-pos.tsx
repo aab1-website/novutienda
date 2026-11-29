@@ -57,13 +57,15 @@ function PorMoneda({ monedas, children }: { monedas: readonly string[]; children
 function Vendido({ r, m }: { r: ResumenPeriodoMonedaVista; m: string }): JSX.Element {
   const f = (c: number): string => formatearMonto(c, m);
   return (
+    <>
     <dl class="datos">
       <Dato etiqueta="Ventas realizadas">{r.vendido.cantidad}</Dato>
       <Dato etiqueta="Vendido">{f(r.vendido.total)}</Dato>
       <Dato etiqueta="Anulado en el período">{f(r.anulado.monto)}</Dato>
       <Dato etiqueta="Neto"><strong>{f(r.neto)}</strong></Dato>
-      {r.luegoAnuladas.cantidad > 0 && <p class="texto-suave">De estas ventas, {r.luegoAnuladas.cantidad} se anularon después.</p>}
     </dl>
+    {r.luegoAnuladas.cantidad > 0 && <p class="texto-suave">De estas ventas, {veces(r.luegoAnuladas.cantidad, 'ya está anulada', 'ya están anuladas')}.</p>}
+    </>
   );
 }
 
