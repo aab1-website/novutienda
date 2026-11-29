@@ -18,6 +18,8 @@ export interface FuenteRespaldo {
   readonly id: string;
   /** Texto para la persona, sin jerga. */
   readonly etiqueta: string;
+  /** Prefijo legible de sus hojas en el libro único («Inventario», «Ventas y caja»…); nunca el id interno. */
+  readonly prefijo: string;
   /** Pantalla cuyo módulo debe estar encendido para que la parte exista (`puedeVer(pantalla)`). */
   readonly pantalla: string;
   readonly obtener: (api: ClienteApi) => Promise<ResultadoParte>;
@@ -34,7 +36,8 @@ export interface FuenteRespaldo {
 export const FUENTES_RESPALDO: readonly FuenteRespaldo[] = [
   {
     id: 'inventario',
-    etiqueta: 'Inventario: productos, existencias, movimientos y series',
+    etiqueta: 'Inventario: productos, existencias, series, movimientos, y costos y márgenes',
+    prefijo: 'Inventario',
     pantalla: 'inventario',
     obtener: async (api) => {
       const r = await api.llamar('exportarInventarioTotal', {});
@@ -48,30 +51,47 @@ export const fuentesVisibles = (puedeVer: (pantalla: string) => boolean, fuentes
   fuentes.filter((f) => puedeVer(f.pantalla));
 
 export const MAX_NOMBRE_HOJA = 31;
-// Excel no admite estos caracteres en el nombre de una pestaña.
-const limpiar = (t: string): string => t.replace(/[\\/?*[\]:]/g, ' ').replace(/\s+/g, ' ').trim();
-const cortar = (t: string): string => t.slice(0, MAX_NOMBRE_HOJA).trim();
+// Excel no admite estos caracteres en el nombre de una pestaña, ni un apóstrofe al inicio o al final, ni el nombre «History» (reservado).
+const limpiar = (t: string): string => {
+  const sinProhibidos = t.replace(/[\\/?*[\]:]/g, ' ').replace(/\s+/g, ' ').trim().replace(/^'+|'+$/g, '').trim();
+  return sinProhibidos.toLowerCase() === 'history' ? 'Historial' : sinProhibidos;
+};
+/** Corta a 31 unidades de Excel sin partir un carácter (por puntos de código) y sin dejar apóstrofe ni espacio al final. */
+const cortar = (t: string, max = MAX_NOMBRE_HOJA): string => {
+  let largo = 0;
+  let salida = '';
+  for (const c of Array.from(t)) {
+    if (largo + c.length > max) break;
+    largo += c.length;
+    salida += c;
+  }
+  return limpiar(salida);
+};
 
 export interface ParteObtenida {
-  readonly fuente: Pick<FuenteRespaldo, 'id' | 'etiqueta'>;
+  readonly fuente: Pick<FuenteRespaldo, 'id' | 'etiqueta' | 'prefijo'>;
   readonly resultado: ResultadoParte;
 }
 
-/** Arma un solo libro: nombres de hoja únicos (sin distinguir mayúsculas, como Excel) y de hasta 31 caracteres; si se repiten, lleva el prefijo de la parte. */
+/**
+ * Arma un solo libro: nombres de hoja únicos (sin distinguir mayúsculas, como Excel) y de hasta 31 caracteres.
+ * Con más de una parte, TODAS las hojas llevan el prefijo legible de su parte; con una sola, el nombre va tal cual
+ * (y, si se repite dentro de la parte, se numera).
+ */
 export function unirHojas(partes: readonly ParteObtenida[]): { hojas: HojaParte[]; recortadas: string[] } {
   const usados = new Set<string>();
   const hojas: HojaParte[] = [];
   const recortadas: string[] = [];
-  const libre = (n: string): boolean => !usados.has(n.toLowerCase());
+  const conPrefijo = partes.length > 1;
   for (const p of partes) {
     if (p.resultado.recortado) recortadas.push(p.fuente.etiqueta);
     for (const h of p.resultado.hojas) {
       const base = limpiar(h.nombre) || 'Hoja';
-      let nombre = cortar(base);
-      if (!libre(nombre)) nombre = cortar(`${p.fuente.id} ${base}`);
-      for (let i = 2; !libre(nombre); i += 1) {
+      const deseado = conPrefijo ? `${p.fuente.prefijo} - ${base}` : base;
+      let nombre = cortar(deseado) || 'Hoja';
+      for (let i = 2; usados.has(nombre.toLowerCase()); i += 1) {
         const sufijo = ` ${String(i)}`;
-        nombre = `${cortar(`${p.fuente.id} ${base}`).slice(0, MAX_NOMBRE_HOJA - sufijo.length).trim()}${sufijo}`;
+        nombre = `${cortar(deseado, MAX_NOMBRE_HOJA - sufijo.length)}${sufijo}`;
       }
       usados.add(nombre.toLowerCase());
       hojas.push({ nombre, filas: h.filas });
