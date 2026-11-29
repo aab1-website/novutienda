@@ -8,10 +8,12 @@ import { z } from 'zod';
 import {
   abrirConteo, actualizarProducto, armarExportacionTotal, MAX_MOVIMIENTOS_EXPORTACION, MAX_SERIES_EXPORTACION, type CotizacionTotal, type ProductoLeido, cancelarConteo, claveDePrecio, ajustar, cerrarConteo, conteosAbiertosDe, crearProducto, crearUbicacion, esDisponible, exportarProductosCsv, importarCsvPorLotes, leerArchivoImportacion, MAX_BYTES_ARCHIVO, type FuenteTabla, type LectorHojas, type LecturaSinBloqueo, type LeerCatalogo,
   filtrarUnidadesLista, ingresar, normalizarSerieBusqueda, ORIGEN_COMO_CERO, leerDocumentoProducto, marcaOcultamiento, mercadosSinPrecio, proyectarMovimiento, proyectarProducto, registrarLineaConteo, resolverMerma, simularImportacionCsv, solicitarMerma, traspasar, UBICACION_DISPONIBILIDAD,
-  esConfirmacionPedido, esAnulacionPedido, pedidoDeOperacion, resumirPeriodoInventario, type AlertasInventario, type MovimientoReporte, type OperacionPedidoReporte,
+  esConfirmacionPedido, esAnulacionPedido, pedidoDeOperacion, resumirPeriodoInventario, type AlertasInventario, type MovimientoReporte,
+  candidatosSinMovimiento, fechaLocal, garantiasDeSeries, kardexProducto, operacionesDeInventario, pedidosPorEstado, precioEnMercado, quiebresDeStock, rotacionProductos, sinMovimiento, valorizarInventario,
+  type MercadoValorizacion, type OperacionPedidoDetalle, type ProductoConStock, type ProductoRotable, type ProductoValorizable, type RechazoPedido, type UnidadGarantia,
   type Autor, type CambiosProducto, type Conteos, type EntradaProducto, type LineaAjuste, type LineaIngreso, type LineaTraspaso, type ProductoExportable,
 } from '@novutienda/inventarios';
-import { leerCotizacionDe, mercadosDe, monedaCostoDe, SinCotizacionUtilizable, validarRangoPeriodo, zonaPrincipal, type ConfiguracionComercial, type LimiteTasa } from '@novutienda/nucleo';
+import { leerCotizacionDe, mercadosDe, monedaCostoDe, precioDeMercado, SinCotizacionUtilizable, validarRangoPeriodo, zonaPrincipal, type ConfiguracionComercial, type LimiteTasa, type ReglaRedondeo } from '@novutienda/nucleo';
 import { crearLimiteTasa } from '../../../conectores/firebase/index.js';
 import { accion, actorPos, type Contexto, type TablaImplementaciones } from './marco.js';
 import { ID, ID_PRODUCTO, LIMITE, MS, TEXTO, UBICACION, VACIO, objeto, validarRango } from './comunes.js';
@@ -238,6 +240,8 @@ const movimientoReporte = (m: Record<string, unknown>): MovimientoReporte => {
     operacionId: String(m['operacionId'] ?? ''), tipo: String(m['tipo'] ?? ''), productoId: String(m['productoId'] ?? ''), ubicacionId: String(m['ubicacionId'] ?? ''),
     delta: Number(m['delta'] ?? 0), fechaMs: msDe(m['fecha']),
     ...(typeof m['costoUSDUnit'] === 'number' ? { costoUSDUnit: m['costoUSDUnit'] } : {}),
+    ...(typeof m['saldoUbicacion'] === 'number' ? { saldoUbicacion: m['saldoUbicacion'] } : {}),
+    ...(typeof m['saldoTotal'] === 'number' ? { saldoTotal: m['saldoTotal'] } : {}),
     ...(referencia !== undefined ? { referencia } : {}),
   };
 };
@@ -253,10 +257,45 @@ function periodoValido(d: unknown, comercial: ConfiguracionComercial): { desdeMs
 }
 
 /** Documentos de una colección con `campo` en [desde, hasta), hasta el tope; `truncado` si había más. */
-async function delPeriodo(c: Contexto, coleccion: string, campo: string, p: { desdeMs: number; hastaMs: number }): Promise<{ docs: { id: string; data: Record<string, unknown> }[]; truncado: boolean }> {
-  const q = c.e.firestore.collection(ruta(c.tenantId, coleccion)).where(campo, '>=', new Date(p.desdeMs)).where(campo, '<', new Date(p.hastaMs)).orderBy(campo, 'asc');
-  const docs = (await q.limit(TOPE_RESUMEN_PERIODO + 1).get()).docs;
+async function delPeriodo(c: Contexto, coleccion: string, campo: string, p: { desdeMs: number; hastaMs: number }, igual?: readonly [string, string]): Promise<{ docs: { id: string; data: Record<string, unknown> }[]; truncado: boolean }> {
+  let q = c.e.firestore.collection(ruta(c.tenantId, coleccion)).where(campo, '>=', new Date(p.desdeMs)).where(campo, '<', new Date(p.hastaMs));
+  // Con un filtro de igualdad (p. ej. `tipo`) se usa el índice compuesto (igualdad, fecha) que ya existe.
+  if (igual !== undefined) q = q.where(igual[0], '==', igual[1]);
+  const docs = (await q.orderBy(campo, 'asc').limit(TOPE_RESUMEN_PERIODO + 1).get()).docs;
   return { docs: docs.slice(0, TOPE_RESUMEN_PERIODO).map((x) => ({ id: x.id, data: datosDe(x) })), truncado: docs.length > TOPE_RESUMEN_PERIODO };
+}
+
+const unidadesDeLineas = (v: unknown): number => {
+  const lineas = (v as { lineas?: unknown } | undefined)?.lineas;
+  return Array.isArray(lineas) ? lineas.reduce((n: number, l: { cantidad?: unknown }) => n + (typeof l?.cantidad === 'number' ? l.cantidad : 0), 0) : 0;
+};
+
+/**
+ * Pedidos de WhatsApp del período, UNA lectura para el resumen y para el reporte por estado: operaciones `nc-*` y `nc-anula-*` por fecha
+ * de la operación (la anulación toma valor y unidades de su confirmación, quizá de otro período) y rechazos por stock de la auditoría.
+ */
+async function pedidosDelPeriodo(c: Contexto, p: { desdeMs: number; hastaMs: number }): Promise<{ operaciones: OperacionPedidoDetalle[]; rechazos: RechazoPedido[]; truncado: boolean }> {
+  const rechazosQ = c.e.firestore.collection(ruta(c.tenantId, 'auditoria'))
+    .where('accion', '==', 'inventarios.pedido-rechazado').where('en', '>=', new Date(p.desdeMs)).where('en', '<', new Date(p.hastaMs))
+    .orderBy('en', 'desc').limit(TOPE_RESUMEN_PERIODO + 1);
+  const [ops, rech] = await Promise.all([delPeriodo(c, 'operaciones', 'fecha', p), rechazosQ.get()]);
+  const pedidos = ops.docs.filter((o) => esConfirmacionPedido(o.id) || esAnulacionPedido(o.id));
+  // Una anulación vale lo que valió su confirmación (quizá de otro período): se leen esas confirmaciones.
+  const originales = pedidos.filter((o) => esAnulacionPedido(o.id)).map((o) => `nc-${pedidoDeOperacion(o.id)}`);
+  const leidos = originales.length === 0 ? [] : await c.e.firestore.getAll(...originales.map((id) => c.e.firestore.doc(ruta(c.tenantId, 'operaciones', id))));
+  const deOriginal = new Map(leidos.filter((x) => x.exists).map((x) => [x.id, datosDe(x)]));
+  const operaciones = pedidos.map((o): OperacionPedidoDetalle => {
+    const origen = esAnulacionPedido(o.id) ? deOriginal.get(`nc-${pedidoDeOperacion(o.id)}`) : o.data;
+    const valor = origen?.['valorLista'];
+    return { id: o.id, fechaMs: msDe(o.data['fecha']), unidades: unidadesDeLineas(origen?.['resultado']), ...(valor !== undefined ? { valorLista: valor } : {}) };
+  });
+  const rechazos = rech.docs.slice(0, TOPE_RESUMEN_PERIODO).map((x): RechazoPedido => {
+    const d = datosDe(x);
+    const r = d['resumenDespues'] as { pedidoId?: unknown; faltantes?: unknown } | undefined;
+    const faltantes = Array.isArray(r?.faltantes) ? (r.faltantes as { pedido?: unknown }[]) : [];
+    return { pedidoId: typeof r?.pedidoId === 'string' ? r.pedidoId : x.id, fechaMs: msDe(d['en']), unidades: faltantes.reduce((n, f) => n + (typeof f.pedido === 'number' ? f.pedido : 0), 0) };
+  });
+  return { operaciones, rechazos, truncado: ops.truncado || rech.docs.length > TOPE_RESUMEN_PERIODO };
 }
 
 /** Alertas del momento (T10). `null` si el rol no ve existencias por un conteo abierto (visibilidad.ts). */
@@ -274,6 +313,171 @@ async function alertasInventario(c: Contexto, oculto: boolean): Promise<AlertasI
     .sort((a, b) => a.stock - b.stock || a.nombre.localeCompare(b.nombre, 'es'))
     .slice(0, 5);
   return { bajoMinimo: bajos.size, agotados: agotados.data().count, mermasPorResolver: mermas.data().count, conteosAbiertos: conteos.data().count, criticos };
+}
+
+// ---- Reportes de la página de Reportes (`inventarios.reporte`) -------------------------------------------------------------
+
+const DIA_MS = 86_400_000;
+const REPORTE = objeto({
+  tipo: z.enum(['kardex', 'valorizacion', 'rotacion', 'sin-movimiento', 'quiebres', 'operaciones', 'pedidos', 'garantias']),
+  desde: z.string().max(40), hasta: z.string().max(40), zona: z.string().max(64),
+  productoId: ID_PRODUCTO.optional(), ubicacionId: UBICACION.optional(),
+  dias: z.union([z.literal(30), z.literal(60), z.literal(90)]).optional(), criterio: z.enum(['unidades', 'monto']).optional(),
+  subtipo: z.enum(['ingreso', 'traspaso', 'ajuste', 'merma', 'conteo']).optional(),
+});
+
+/** Documentos de una consulta acotada: hasta el tope; `truncado` si había más. */
+async function acotada(q: { limit(n: number): { get(): Promise<{ docs: { id: string; data(): unknown }[] }> } }): Promise<{ docs: { id: string; data: Record<string, unknown> }[]; truncado: boolean }> {
+  const docs = (await q.limit(TOPE_RESUMEN_PERIODO + 1).get()).docs;
+  return { docs: docs.slice(0, TOPE_RESUMEN_PERIODO).map((x) => ({ id: x.id, data: datosDe(x) })), truncado: docs.length > TOPE_RESUMEN_PERIODO };
+}
+
+/**
+ * Valorización de un mercado: precio de lista unitario con la misma cuenta del catálogo (`precioDeMercado` con el redondeo vigente del
+ * tenant y la cotización de hoy). Un mercado con tipo de cambio y sin cotización utilizable no se valora (`sinCotizacion`).
+ */
+async function mercadoValorizable(c: Contexto, comercial: ConfiguracionComercial, m: ConfiguracionComercial['mercados'][number], regla: ReglaRedondeo | undefined): Promise<MercadoValorizacion> {
+  let cot: { par: string; valor: number } | null = null;
+  let sinCotizacion = false;
+  if (m.tipoCambio != null) {
+    try {
+      const k = await leerCotizacionDe(c.e.almacenCotizaciones, m.id, c.e.ahora(), { tenantId: c.tenantId, comercial });
+      cot = { par: k.par, valor: k.valor };
+    } catch (error) {
+      if (!(error instanceof SinCotizacionUtilizable)) throw error;
+      sinCotizacion = true;
+    }
+  }
+  return {
+    id: m.id, nombre: m.nombre, moneda: m.monedaVenta, sinCotizacion,
+    precioLista: (base) => {
+      if (regla === undefined) return null;
+      const r = precioDeMercado(base / 100, { ...m, redondeo: regla }, cot);
+      return r.tipo === 'precio' ? r.centavos : null;
+    },
+  };
+}
+
+const textoOpcional = (v: unknown): { sku?: string } => (typeof v === 'string' && v !== '' ? { sku: v } : {});
+
+async function reporteInventario(c: Contexto, d: z.infer<typeof REPORTE>): Promise<Record<string, unknown>> {
+  const comercial = await c.e.comercialDelTenant(c.tenantId);
+  const p = periodoValido(d, comercial);
+  const adm = c.rol === 'adm';
+  const col = (n: string) => c.e.firestore.collection(ruta(c.tenantId, n));
+  const dias = d.dias ?? 30;
+  const ventanaMs = { desdeMs: p.hastaMs - dias * DIA_MS, hastaMs: p.hastaMs };
+  const { conteos } = await conteosAbiertos(c);
+  const marca = marcaOcultamiento(c.rol, conteos);
+  const ocultas = adm ? [] : conteos.map((k) => k.ubicacionId);
+  const productos = async () => (await col('productos').get()).docs.map((x) => ({ leido: leerDocumentoProducto(x.id, x.data(), comercial) }));
+  const nombresDe = (ps: readonly { leido: ProductoLeido }[]) => new Map(ps.map((x) => [x.leido.productoId, x.leido.nombre]));
+  const movimientosDe = (rows: { data: Record<string, unknown> }[]) => rows.map((m) => movimientoReporte(m.data));
+
+  switch (d.tipo) {
+    case 'kardex': {
+      if (d.productoId === undefined) throw new HttpsError('invalid-argument', 'El kardex pide un producto.');
+      const [movs, exis] = await Promise.all([
+        acotada(col('movimientos').where('productoId', '==', d.productoId).where('fecha', '>=', new Date(p.desdeMs)).orderBy('fecha', 'desc')),
+        col('existencias').where('productoId', '==', d.productoId).get(),
+      ]);
+      return {
+        tipo: 'kardex',
+        ...kardexProducto({
+          productoId: d.productoId, movimientos: movimientosDe(movs.docs), desdeMs: p.desdeMs, hastaMs: p.hastaMs, conCostos: adm, ubicacionesOcultas: ocultas,
+          existencias: exis.docs.map(datosDe).filter((x) => typeof x['ubicacionId'] === 'string' && typeof x['cantidad'] === 'number').map((x) => ({ ubicacionId: String(x['ubicacionId']), cantidad: Number(x['cantidad']) })),
+          ...(d.ubicacionId !== undefined ? { ubicacionId: d.ubicacionId } : {}),
+        }),
+        monedaCosto: monedaCostoDe(comercial), ...(marca ?? {}), truncado: movs.truncado,
+      };
+    }
+    case 'valorizacion': {
+      const [prods, costos, exis, redondeo] = await Promise.all([
+        productos(), adm ? col('costos').get() : Promise.resolve(undefined), col('existencias').get(), c.e.redondeoDelTenant(c.tenantId),
+      ]);
+      const costo = new Map(costos?.docs.filter((x) => typeof x.data()['costoUSD'] === 'number').map((x) => [x.id, Number(x.data()['costoUSD'])]) ?? []);
+      const porProducto = new Map<string, Record<string, number>>();
+      for (const x of exis.docs.map(datosDe)) {
+        if (typeof x['productoId'] === 'string' && typeof x['ubicacionId'] === 'string' && typeof x['cantidad'] === 'number') {
+          porProducto.set(x['productoId'], { ...(porProducto.get(x['productoId']) ?? {}), [x['ubicacionId']]: x['cantidad'] });
+        }
+      }
+      const mercados = await Promise.all(comercial.mercados.map((m) => mercadoValorizable(c, comercial, m, redondeo[m.monedaVenta])));
+      const lista: ProductoValorizable[] = prods.flatMap(({ leido: l }) => l.stockTotal === undefined ? [] : [{
+        productoId: l.productoId, nombre: l.nombre, ...textoOpcional(l.sku), stockTotal: l.stockTotal, existencias: porProducto.get(l.productoId) ?? {},
+        precioBase: Object.fromEntries(comercial.mercados.flatMap((m) => { const v = precioEnMercado(l, m.id); return v === null ? [] : [[m.id, v] as const]; })),
+        ...(costo.has(l.productoId) ? { costoCentavos: costo.get(l.productoId) as number } : {}),
+      }]);
+      return { tipo: 'valorizacion', ...valorizarInventario({ productos: lista, mercados, conCostos: adm, monedaCosto: monedaCostoDe(comercial), ubicacionesOcultas: ocultas, ocultarTotales: marca !== undefined }), ...(marca ?? {}), truncado: false };
+    }
+    case 'rotacion': {
+      const [ventas, pedidos, anulaciones, prods, redondeo] = await Promise.all([
+        delPeriodo(c, 'movimientos', 'fecha', ventanaMs, ['tipo', 'venta']), delPeriodo(c, 'movimientos', 'fecha', ventanaMs, ['tipo', 'pedido']),
+        delPeriodo(c, 'movimientos', 'fecha', ventanaMs, ['tipo', 'anulacion']), productos(), c.e.redondeoDelTenant(c.tenantId),
+      ]);
+      const principal = comercial.mercados[0] as ConfiguracionComercial['mercados'][number];
+      const mercado = await mercadoValorizable(c, comercial, principal, redondeo[principal.monedaVenta]);
+      const lista: ProductoRotable[] = prods.flatMap(({ leido: l }) => {
+        if (!l.activo || l.stockTotal === undefined) return [];
+        const base = precioEnMercado(l, principal.id);
+        return [{ productoId: l.productoId, nombre: l.nombre, ...textoOpcional(l.sku), stock: marca !== undefined ? null : l.stockTotal, precioListaCentavos: base === null || mercado.sinCotizacion ? null : mercado.precioLista(base) }];
+      });
+      return {
+        tipo: 'rotacion',
+        ...rotacionProductos({ movimientos: movimientosDe([...ventas.docs, ...pedidos.docs, ...anulaciones.docs]), productos: lista, dias, criterio: d.criterio ?? 'unidades', monedaLista: principal.monedaVenta }),
+        ...(marca ?? {}), truncado: ventas.truncado || pedidos.truncado || anulaciones.truncado,
+      };
+    }
+    case 'sin-movimiento': {
+      // Depende de «stock > 0»: con un conteo abierto y sin ser `adm` revelaría qué productos tienen stock, así que se oculta.
+      if (marca !== undefined) return { tipo: 'sin-movimiento', dias, total: null, filas: null, ...marca, truncado: false };
+      const [movs, prods] = await Promise.all([delPeriodo(c, 'movimientos', 'fecha', ventanaMs), productos()]);
+      const conStock: ProductoConStock[] = prods.flatMap(({ leido: l }) => (l.activo && l.stockTotal !== undefined && l.stockTotal > 0 ? [{ productoId: l.productoId, nombre: l.nombre, ...textoOpcional(l.sku), stock: l.stockTotal }] : []));
+      const { total, candidatos } = candidatosSinMovimiento(conStock, new Set(movs.docs.map((m) => String(m.data['productoId']))));
+      const ultimo = new Map<string, number | null>();
+      await Promise.all(candidatos.map(async (x) => {
+        const r = await col('movimientos').where('productoId', '==', x.productoId).where('fecha', '<', new Date(p.hastaMs)).orderBy('fecha', 'desc').limit(1).get();
+        const f = r.docs[0]?.data()['fecha'];
+        ultimo.set(x.productoId, f === undefined ? null : msDe(f));
+      }));
+      return { tipo: 'sin-movimiento', ...sinMovimiento({ dias, hastaMs: p.hastaMs, total, candidatos, ultimo }), truncado: movs.truncado };
+    }
+    case 'quiebres': {
+      // Depende de `saldoTotal`: oculto con cualquier conteo abierto para quien no es `adm`.
+      if (marca !== undefined) return { tipo: 'quiebres', quiebres: null, ...marca, truncado: false };
+      const [movs, prods] = await Promise.all([delPeriodo(c, 'movimientos', 'fecha', p), productos()]);
+      const stockActual = new Map(prods.flatMap(({ leido: l }) => (l.stockTotal === undefined ? [] : [[l.productoId, l.stockTotal] as const])));
+      return { tipo: 'quiebres', quiebres: quiebresDeStock({ movimientos: movimientosDe(movs.docs), nombres: nombresDe(prods), stockActual }), truncado: movs.truncado };
+    }
+    case 'operaciones': {
+      if (d.subtipo === undefined) throw new HttpsError('invalid-argument', 'El reporte de operaciones pide el tipo de operación.');
+      const [movs, prods] = await Promise.all([delPeriodo(c, 'movimientos', 'fecha', p, ['tipo', d.subtipo]), productos()]);
+      return {
+        tipo: 'operaciones',
+        ...operacionesDeInventario({ subtipo: d.subtipo, movimientos: movimientosDe(movs.docs), nombres: nombresDe(prods), conCostos: adm, monedaCosto: monedaCostoDe(comercial), ...(d.ubicacionId !== undefined ? { ubicacionId: d.ubicacionId } : {}) }),
+        truncado: movs.truncado,
+      };
+    }
+    case 'pedidos': {
+      const r = await pedidosDelPeriodo(c, p);
+      return { tipo: 'pedidos', ...pedidosPorEstado({ operaciones: r.operaciones, rechazos: r.rechazos }), truncado: r.truncado };
+    }
+    case 'garantias': {
+      const [unid, prods] = await Promise.all([acotada(col('unidades').orderBy('__name__')), productos()]);
+      const visibles = filtrarUnidadesLista(c.rol, conteos, unid.docs.map((u) => u.data as Record<string, unknown> & { estado: unknown; ubicacionId: unknown }));
+      const unidades: UnidadGarantia[] = visibles.map((u) => {
+        const v = u['ventaRef'] as { tipo?: unknown; id?: unknown } | undefined;
+        return {
+          productoId: String(u['productoId']), serie: String(u['serie']), estado: String(u['estado']),
+          ...(typeof v?.tipo === 'string' && typeof v.id === 'string' ? { ventaRef: { tipo: v.tipo, id: v.id } } : {}),
+          ...(typeof u['garantiaHasta'] === 'string' ? { garantiaHasta: u['garantiaHasta'] } : {}),
+        };
+      });
+      const r = garantiasDeSeries({ unidades, nombres: nombresDe(prods), hoy: fechaLocal(new Date(c.e.ahora()).toISOString(), d.zona) });
+      // Las disponibles de una ubicación en conteo se quitaron: el número que queda sería un stock parcial, así que se oculta.
+      return { tipo: 'garantias', ...r, conteo: { ...r.conteo, disponible: marca !== undefined ? null : r.conteo.disponible }, ...(marca ?? {}), truncado: unid.truncado };
+    }
+  }
 }
 
 export const accionesInventarios: TablaImplementaciones = {
@@ -766,35 +970,28 @@ export const accionesInventarios: TablaImplementaciones = {
     ejecutar: async (c, d) => {
       const comercial = await c.e.comercialDelTenant(c.tenantId);
       const p = periodoValido(d, comercial);
-      const rechazosQ = c.e.firestore.collection(ruta(c.tenantId, 'auditoria'))
-        .where('accion', '==', 'inventarios.pedido-rechazado').where('en', '>=', new Date(p.desdeMs)).where('en', '<', new Date(p.hastaMs))
-        .orderBy('en', 'desc').limit(TOPE_RESUMEN_PERIODO + 1);
-      const [movs, ops, rech, { conteos }] = await Promise.all([
-        delPeriodo(c, 'movimientos', 'fecha', p), delPeriodo(c, 'operaciones', 'fecha', p), rechazosQ.get(), conteosAbiertos(c),
-      ]);
-      const pedidos = ops.docs.filter((o) => esConfirmacionPedido(o.id) || esAnulacionPedido(o.id));
-      // Una anulación vale lo que valió su confirmación (quizá de otro período): se leen esas confirmaciones.
-      const originales = pedidos.filter((o) => esAnulacionPedido(o.id)).map((o) => `nc-${pedidoDeOperacion(o.id)}`);
-      const leidos = originales.length === 0 ? [] : await c.e.firestore.getAll(...originales.map((id) => c.e.firestore.doc(ruta(c.tenantId, 'operaciones', id))));
-      const valorDe = new Map(leidos.filter((x) => x.exists).map((x) => [x.id, datosDe(x)['valorLista']]));
-      const operacionesPedido: OperacionPedidoReporte[] = pedidos.map((o) => {
-        const valor = esAnulacionPedido(o.id) ? valorDe.get(`nc-${pedidoDeOperacion(o.id)}`) : o.data['valorLista'];
-        return { id: o.id, fechaMs: msDe(o.data['fecha']), ...(valor !== undefined ? { valorLista: valor } : {}) };
-      });
-      const rechazados = new Set(rech.docs.slice(0, TOPE_RESUMEN_PERIODO).map((x) => {
-        const r = datosDe(x)['resumenDespues'] as { pedidoId?: unknown } | undefined;
-        return typeof r?.pedidoId === 'string' ? r.pedidoId : x.id;
-      })).size;
+      const [movs, pedidos, { conteos }] = await Promise.all([delPeriodo(c, 'movimientos', 'fecha', p), pedidosDelPeriodo(c, p), conteosAbiertos(c)]);
+      const rechazados = new Set(pedidos.rechazos.map((r) => r.pedidoId)).size;
       const oculto = marcaOcultamiento(c.rol, conteos) !== undefined;
       return resumirPeriodoInventario({
         movimientos: movs.docs.map((m) => movimientoReporte(m.data)),
-        operacionesPedido,
+        operacionesPedido: pedidos.operaciones,
         rechazados,
         alertas: await alertasInventario(c, oculto),
         conCostos: c.rol === 'adm',
         monedaCosto: monedaCostoDe(comercial),
-        truncado: movs.truncado || ops.truncado || rech.docs.length > TOPE_RESUMEN_PERIODO,
+        truncado: movs.truncado || pedidos.truncado,
       });
     },
+  }),
+  /**
+   * Reportes de la página de Reportes (`sup` y `adm`): kardex, valorización, rotación, sin movimiento, quiebres, operaciones, pedidos de
+   * WhatsApp por estado y garantías. Los costos solo llegan a `adm`; con un conteo abierto a quien no es `adm` se le entregan `null`
+   * en lo que se calcula con saldos o stock y la respuesta lleva la marca de ocultamiento. Cada lectura se acota con
+   * `TOPE_RESUMEN_PERIODO` y la respuesta dice `truncado`. Sin datos personales: nunca la nota del pedido ni datos del cliente.
+   */
+  reporte: accion({
+    esquema: REPORTE,
+    ejecutar: (c, d) => reporteInventario(c, d),
   }),
 };
