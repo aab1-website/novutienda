@@ -412,7 +412,8 @@ const textoOpcional = (v: unknown): { sku?: string } => (typeof v === 'string' &
 
 async function reporteInventario(c: Contexto, d: z.infer<typeof REPORTE>): Promise<Record<string, unknown>> {
   const comercial = await c.e.comercialDelTenant(c.tenantId);
-  const p = periodoValido(d, comercial);
+  // El núcleo valida el período con claves estrictas: se le pasa solo `{desde, hasta, zona}`, no el resto de la entrada del reporte.
+  const p = periodoValido({ desde: d.desde, hasta: d.hasta, zona: d.zona }, comercial);
   const adm = c.rol === 'adm';
   const col = (n: string) => c.e.firestore.collection(ruta(c.tenantId, n));
   const dias = d.dias ?? 30;
