@@ -6,15 +6,111 @@ import { z } from 'zod';
 import {
   abrirTurno, aprobarAnulacion, cancelarCarrito, crearCarrito, guardarCarrito, FILAS_POR_PAGINA, filaTurno, leerAnulacion, leerCarrito, leerCarritosAbiertos, MAX_DOCS_RESUMEN, misCarritos, paginar, resumirTurnoAgregado, resumirCarrito, cerrarTurno, cerrarTurnoForzado, cobrarCredito, confirmarVenta, csvMovimientosCaja, csvVentas, MAX_FILAS_CSV, recortarExportacion,
   guardarConfigPos, leerAnulacionPeriodo, leerCobroCredito, leerConfigPos, leerMovimientoCaja, leerTurno, leerVenta, MAX_DOCS_PERIODO, resumirPeriodo, proyectarTurno, registrarMovimientoCaja, resolverAprobacion, solicitarAnulacion, solicitarAprobacion,
-  type AgregadoVentasMoneda, type Carrito, type CobroCreditoEntrada, type MovimientoCaja, type MovimientoCajaEntrada, type SolicitudAprobacion, type VentaPos,
+  AGRUPACIONES_REPORTE, csvReporteAgrupado, csvReporteAnulaciones, csvReporteCaja, csvReporteCierres, csvReporteCreditos, csvReporteDescuentos, leerAnulacionDetalle, leerCreditoReporte, leerTurnoCerrado,
+  reporteAgrupado, reporteAnulaciones, reporteCaja, reporteCierres, reporteCreditos, reporteDescuentos,
+  type AgregadoVentasMoneda, type AgrupacionReporte, type Carrito, type CobroCreditoEntrada, type EntradaResumenPeriodo, type MovimientoCaja, type MovimientoCajaEntrada, type SolicitudAprobacion, type VentaPos,
 } from '@novutienda/pos';
 import { leerCotizacionDe, mercadosDe, validarRangoPeriodo, zonaPrincipal, SinCotizacionUtilizable, tieneTipoCambio, type CopiaCotizacion } from '@novutienda/nucleo';
-import { accion, actorPos, type TablaImplementaciones } from './marco.js';
+import { accion, actorPos, type Contexto, type TablaImplementaciones } from './marco.js';
 import { LIMITE, MS, OBJETO, UID, UUID, VACIO, objeto, validarRango, TEXTO } from './comunes.js';
 
 
 const ruta = (t: string, col: string, id?: string): string => `tenants/${t}/${col}${id === undefined ? '' : `/${id}`}`;
 const datosDe = (d: { data(): unknown }): Record<string, unknown> => d.data() as Record<string, unknown>;
+
+/** Período `{ desde, hasta, zona }`: la forma la fija el esquema estricto; el contenido lo valida el núcleo en `validarPeriodo`. */
+const ISO = z.string().max(40);
+const ZONA = z.string().max(64);
+const PERIODO = { desde: ISO, hasta: ISO, zona: ZONA };
+const ENUM_AGRUPACION = z.enum(AGRUPACIONES_REPORTE as unknown as [AgrupacionReporte, ...AgrupacionReporte[]]);
+
+/**
+ * Valida el período `[desde, hasta)` con el núcleo (instantes ISO en UTC, desde < hasta, tope de días, zona IANA) y contrasta la
+ * zona con la del mercado principal del negocio. Compartido por el resumen y todos los reportes.
+ */
+async function validarPeriodo(c: Contexto, d: { desde: string; hasta: string; zona: string }): Promise<{ desdeMs: number; hastaMs: number }> {
+  const rango = validarRangoPeriodo(d);
+  if (!rango.ok) throw new HttpsError('invalid-argument', rango.error);
+  const zonaDelNegocio = zonaPrincipal(await c.e.comercialDelTenant(c.tenantId));
+  if (zonaDelNegocio !== undefined && rango.valor.zona !== zonaDelNegocio) throw new HttpsError('invalid-argument', 'La zona horaria del período no coincide con la del negocio.');
+  return { desdeMs: rango.valor.desdeMs, hastaMs: rango.valor.hastaMs };
+}
+
+/** Una colección del período con un rango sobre un solo campo (sin índices compuestos), hasta `MAX_DOCS_PERIODO`. */
+async function leerColeccionPeriodo(c: Contexto, col: string, campo: string, desdeMs: number, hastaMs: number): Promise<{ docs: Record<string, unknown>[]; truncado: boolean }> {
+  const snap = await c.e.firestore.collection(ruta(c.tenantId, col)).where(campo, '>=', desdeMs).where(campo, '<', hastaMs).orderBy(campo, 'asc').limit(MAX_DOCS_PERIODO + 1).get();
+  return { docs: snap.docs.slice(0, MAX_DOCS_PERIODO).map(datosDe), truncado: snap.size > MAX_DOCS_PERIODO };
+}
+
+/** Los documentos del período que alimentan `resumirPeriodo` y todos los reportes (mismas lecturas, mismas definiciones). */
+async function leerPeriodo(c: Contexto, desdeMs: number, hastaMs: number, monedas: readonly string[]): Promise<EntradaResumenPeriodo> {
+  const [creadas, anuladas, anulaciones, cobros, movimientos] = await Promise.all([
+    leerColeccionPeriodo(c, 'ventas', 'creadoEnMs', desdeMs, hastaMs), leerColeccionPeriodo(c, 'ventas', 'anuladaEnMs', desdeMs, hastaMs),
+    leerColeccionPeriodo(c, 'anulaciones', 'creadoEnMs', desdeMs, hastaMs), leerColeccionPeriodo(c, 'cobros_credito', 'creadoEnMs', desdeMs, hastaMs),
+    leerColeccionPeriodo(c, 'movimientos_caja', 'creadoEnMs', desdeMs, hastaMs),
+  ]);
+  return {
+    ventasCreadas: creadas.docs.map((x) => leerVenta(x)),
+    ventasAnuladas: anuladas.docs.map((x) => leerVenta(x)),
+    anulaciones: anulaciones.docs.map((x) => leerAnulacionPeriodo(x)),
+    cobros: cobros.docs.map((x) => leerCobroCredito(x)),
+    movimientos: movimientos.docs.map((x) => leerMovimientoCaja(x)),
+    truncado: creadas.truncado || anuladas.truncado || anulaciones.truncado || cobros.truncado || movimientos.truncado,
+    declaradas: monedas,
+  };
+}
+
+/** Turnos cerrados en el período (`cerradoEnMs` en `[desde, hasta)`), hasta `MAX_DOCS_PERIODO`. */
+async function leerCierresPeriodo(c: Contexto, desdeMs: number, hastaMs: number, monedas: readonly string[]): Promise<{ turnos: ReturnType<typeof leerTurnoCerrado>[]; truncado: boolean }> {
+  const { docs, truncado } = await leerColeccionPeriodo(c, 'turnos', 'cerradoEnMs', desdeMs, hastaMs);
+  return { turnos: docs.map((x) => leerTurnoCerrado(x, monedas)), truncado };
+}
+
+/** Créditos pendientes: `estado == pendiente` ordenado por `creadoEnMs` (índice existente), hasta `MAX_FILAS_CSV`; `truncado` si hay más. */
+async function leerCreditosPendientes(c: Contexto): Promise<{ creditos: ReturnType<typeof leerCreditoReporte>[]; truncado: boolean }> {
+  const snap = await c.e.firestore.collection(ruta(c.tenantId, 'creditos')).where('estado', '==', 'pendiente').orderBy('creadoEnMs', 'desc').limit(MAX_FILAS_CSV + 1).get();
+  return { creditos: snap.docs.slice(0, MAX_FILAS_CSV).map((x) => leerCreditoReporte(datosDe(x))), truncado: snap.size > MAX_FILAS_CSV };
+}
+
+/**
+ * Cada reporte lee solo lo que necesita y devuelve `{ ...reporte, truncado }`. `catalogo` de categoría y marca: aún sin fuente
+ * (TODO: puerto del coordinador pendiente de S1), así que todo cae en «Sin categoría» / «Sin marca».
+ */
+async function armarReporte(c: Contexto, desdeMs: number, hastaMs: number, tipo: 'ventas' | 'anulaciones' | 'descuentos' | 'cierres' | 'caja' | 'creditos', agrupacion?: AgrupacionReporte): Promise<{ reporte: Record<string, unknown>; csv: () => string; truncado: boolean }> {
+  const { monedas } = await c.e.comercialDelTenant(c.tenantId);
+  switch (tipo) {
+    case 'ventas': {
+      const entrada = await leerPeriodo(c, desdeMs, hastaMs, monedas);
+      const r = reporteAgrupado(entrada, agrupacion ?? 'moneda'); // TODO(S1): pasar el catálogo vigente por el puerto del coordinador para categoría y marca.
+      return { reporte: { ...r, resumen: resumirPeriodo(entrada) }, csv: () => csvReporteAgrupado(r), truncado: entrada.truncado };
+    }
+    case 'anulaciones': {
+      const [an, ventas] = await Promise.all([leerColeccionPeriodo(c, 'anulaciones', 'creadoEnMs', desdeMs, hastaMs), leerColeccionPeriodo(c, 'ventas', 'anuladaEnMs', desdeMs, hastaMs)]);
+      const r = reporteAnulaciones({ anulaciones: an.docs.map((x) => leerAnulacionDetalle(x)), ventasAnuladas: ventas.docs.map((x) => leerVenta(x)), declaradas: monedas });
+      return { reporte: { ...r }, csv: () => csvReporteAnulaciones(r), truncado: an.truncado || ventas.truncado };
+    }
+    case 'descuentos': {
+      const ventas = await leerColeccionPeriodo(c, 'ventas', 'creadoEnMs', desdeMs, hastaMs);
+      const r = reporteDescuentos(ventas.docs.map((x) => leerVenta(x)), monedas);
+      return { reporte: { ...r }, csv: () => csvReporteDescuentos(r), truncado: ventas.truncado };
+    }
+    case 'cierres': {
+      const { turnos, truncado } = await leerCierresPeriodo(c, desdeMs, hastaMs, monedas);
+      const r = reporteCierres(turnos, monedas);
+      return { reporte: { ...r }, csv: () => csvReporteCierres(r), truncado };
+    }
+    case 'caja': {
+      const [cobros, movs] = await Promise.all([leerColeccionPeriodo(c, 'cobros_credito', 'creadoEnMs', desdeMs, hastaMs), leerColeccionPeriodo(c, 'movimientos_caja', 'creadoEnMs', desdeMs, hastaMs)]);
+      const r = reporteCaja({ movimientos: movs.docs.map((x) => leerMovimientoCaja(x)), cobros: cobros.docs.map((x) => leerCobroCredito(x)), declaradas: monedas });
+      return { reporte: { ...r }, csv: () => csvReporteCaja(r), truncado: cobros.truncado || movs.truncado };
+    }
+    case 'creditos': {
+      const { creditos, truncado } = await leerCreditosPendientes(c);
+      const r = reporteCreditos(creditos, c.e.ahora(), monedas);
+      return { reporte: { ...r }, csv: () => csvReporteCreditos(r), truncado };
+    }
+  }
+}
 
 export const accionesPos: TablaImplementaciones = {
   // ---- Turno ------------------------------------------------------------------------------------------------
@@ -341,33 +437,12 @@ export const accionesPos: TablaImplementaciones = {
    * compuestos), hasta `MAX_DOCS_PERIODO`; si alguna lo supera, `truncado`. Incluye el turno abierto con su proyección.
    */
   resumenPeriodo: accion({
-    // Se valida con el núcleo (ISO en UTC, desde < hasta, tope de días, zona IANA canónica); `objeto` es estricto con claves extra.
-    esquema: objeto({ desde: z.string().max(40), hasta: z.string().max(40), zona: z.string().max(64) }),
+    esquema: objeto(PERIODO),
     ejecutar: async (c, d) => {
-      const rango = validarRangoPeriodo(d);
-      if (!rango.ok) throw new HttpsError('invalid-argument', rango.error);
-      const { desdeMs, hastaMs, zona } = rango.valor;
-      const comercial = await c.e.comercialDelTenant(c.tenantId);
-      const zonaDelNegocio = zonaPrincipal(comercial);
-      if (zonaDelNegocio !== undefined && zona !== zonaDelNegocio) throw new HttpsError('invalid-argument', 'La zona horaria del período no coincide con la del negocio.');
-      const { monedas } = comercial;
-      const leer = async (col: string, campo: string): Promise<{ docs: Record<string, unknown>[]; truncado: boolean }> => {
-        const snap = await c.e.firestore.collection(ruta(c.tenantId, col)).where(campo, '>=', desdeMs).where(campo, '<', hastaMs).orderBy(campo, 'asc').limit(MAX_DOCS_PERIODO + 1).get();
-        return { docs: snap.docs.slice(0, MAX_DOCS_PERIODO).map(datosDe), truncado: snap.size > MAX_DOCS_PERIODO };
-      };
-      const [creadas, anuladas, anulaciones, cobros, movimientos, activo] = await Promise.all([
-        leer('ventas', 'creadoEnMs'), leer('ventas', 'anuladaEnMs'), leer('anulaciones', 'creadoEnMs'), leer('cobros_credito', 'creadoEnMs'), leer('movimientos_caja', 'creadoEnMs'),
-        c.e.firestore.doc(ruta(c.tenantId, 'pos_config', 'turno_activo')).get(),
-      ]);
-      const resumen = resumirPeriodo({
-        ventasCreadas: creadas.docs.map((x) => leerVenta(x)),
-        ventasAnuladas: anuladas.docs.map((x) => leerVenta(x)),
-        anulaciones: anulaciones.docs.map((x) => leerAnulacionPeriodo(x)),
-        cobros: cobros.docs.map((x) => leerCobroCredito(x)),
-        movimientos: movimientos.docs.map((x) => leerMovimientoCaja(x)),
-        truncado: creadas.truncado || anuladas.truncado || anulaciones.truncado || cobros.truncado || movimientos.truncado,
-        declaradas: monedas,
-      });
+      const { desdeMs, hastaMs } = await validarPeriodo(c, d);
+      const { monedas } = await c.e.comercialDelTenant(c.tenantId);
+      const [entrada, activo] = await Promise.all([leerPeriodo(c, desdeMs, hastaMs, monedas), c.e.firestore.doc(ruta(c.tenantId, 'pos_config', 'turno_activo')).get()]);
+      const resumen = resumirPeriodo(entrada);
       // Turno abierto: igual que `supervision` (sin carritos ni ventas).
       let turnoAbierto: Record<string, unknown> | null = null;
       const activoDatos = activo.data();
@@ -382,6 +457,58 @@ export const accionesPos: TablaImplementaciones = {
         }
       }
       return { resumen, turnoAbierto, periodo: { desde: d.desde, hasta: d.hasta, zona: d.zona } };
+    },
+  }),
+  // ---- Reportes del período (sup/adm): mismas lecturas y definiciones que `resumenPeriodo` ----------------------------
+  /** Ventas del período agrupadas por vendedor, caja, turno, moneda, medio, producto, categoría o marca; trae también el `resumen` completo. */
+  reporteVentas: accion({
+    esquema: objeto({ ...PERIODO, agrupacion: ENUM_AGRUPACION }),
+    ejecutar: async (c, d) => {
+      const { desdeMs, hastaMs } = await validarPeriodo(c, d);
+      const { reporte, truncado } = await armarReporte(c, desdeMs, hastaMs, 'ventas', d.agrupacion);
+      const { filas, totales, resumen } = reporte as { filas: unknown; totales: unknown; resumen: unknown };
+      return { filas, totales, resumen, truncado, ...(reporte['nota'] !== undefined ? { nota: reporte['nota'] } : {}), periodo: { desde: d.desde, hasta: d.hasta, zona: d.zona } };
+    },
+  }),
+  reporteAnulaciones: accion({
+    esquema: objeto(PERIODO),
+    ejecutar: async (c, d) => {
+      const { desdeMs, hastaMs } = await validarPeriodo(c, d);
+      const { reporte, truncado } = await armarReporte(c, desdeMs, hastaMs, 'anulaciones');
+      return { filas: reporte['filas'], totales: reporte['totales'], truncado, periodo: { desde: d.desde, hasta: d.hasta, zona: d.zona } };
+    },
+  }),
+  reporteDescuentos: accion({
+    esquema: objeto(PERIODO),
+    ejecutar: async (c, d) => {
+      const { desdeMs, hastaMs } = await validarPeriodo(c, d);
+      const { reporte, truncado } = await armarReporte(c, desdeMs, hastaMs, 'descuentos');
+      return { filas: reporte['filas'], totales: reporte['totales'], truncado, periodo: { desde: d.desde, hasta: d.hasta, zona: d.zona } };
+    },
+  }),
+  /** Cierres de turno con `cerradoEnMs` en el período: faltantes y sobrantes por moneda. */
+  reporteCierres: accion({
+    esquema: objeto(PERIODO),
+    ejecutar: async (c, d) => {
+      const { desdeMs, hastaMs } = await validarPeriodo(c, d);
+      const { reporte, truncado } = await armarReporte(c, desdeMs, hastaMs, 'cierres');
+      return { filas: reporte['filas'], totales: reporte['totales'], truncado, periodo: { desde: d.desde, hasta: d.hasta, zona: d.zona } };
+    },
+  }),
+  reporteCaja: accion({
+    esquema: objeto(PERIODO),
+    ejecutar: async (c, d) => {
+      const { desdeMs, hastaMs } = await validarPeriodo(c, d);
+      const { reporte, truncado } = await armarReporte(c, desdeMs, hastaMs, 'caja');
+      return { filas: reporte['filas'], totales: reporte['totales'], truncado, periodo: { desde: d.desde, hasta: d.hasta, zona: d.zona } };
+    },
+  }),
+  /** Créditos pendientes de cobro con su antigüedad (sin período ni nombre del deudor). */
+  reporteCreditos: accion({
+    esquema: VACIO,
+    ejecutar: async (c) => {
+      const { reporte, truncado } = await armarReporte(c, 0, 0, 'creditos');
+      return { filas: reporte['filas'], totales: reporte['totales'], truncado };
     },
   }),
   turnos: accion({
@@ -409,6 +536,24 @@ export const accionesPos: TablaImplementaciones = {
       const snap = await c.e.firestore.collection(ruta(c.tenantId, 'movimientos_caja')).where('turnoId', '==', d.turnoId).orderBy('creadoEnMs', 'asc').limit(MAX_FILAS_CSV + 1).get();
       const { filas, truncado } = recortarExportacion(snap.docs.map(datosDe));
       return { csv: csvMovimientosCaja(filas as unknown as MovimientoCaja[]), truncado };
+    },
+  }),
+  /** CSV de un reporte de período, desde las mismas funciones y filas que la acción del reporte. `creditos` no lleva período. */
+  exportarReporteCsv: accion({
+    esquema: objeto({
+      reporte: z.enum(['ventas', 'anulaciones', 'descuentos', 'cierres', 'caja', 'creditos']),
+      agrupacion: ENUM_AGRUPACION.optional(), desde: ISO.optional(), hasta: ISO.optional(), zona: ZONA.optional(),
+    }),
+    ejecutar: async (c, d) => {
+      if (d.reporte === 'ventas' && d.agrupacion === undefined) throw new HttpsError('invalid-argument', 'Falta la agrupación del reporte de ventas.');
+      let desdeMs = 0;
+      let hastaMs = 0;
+      if (d.reporte !== 'creditos') {
+        if (d.desde === undefined || d.hasta === undefined || d.zona === undefined) throw new HttpsError('invalid-argument', 'Faltan el inicio, el fin o la zona del período.');
+        ({ desdeMs, hastaMs } = await validarPeriodo(c, { desde: d.desde, hasta: d.hasta, zona: d.zona }));
+      }
+      const { csv, truncado } = await armarReporte(c, desdeMs, hastaMs, d.reporte, d.agrupacion);
+      return { csv: csv(), truncado };
     },
   }),
 };
