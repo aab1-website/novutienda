@@ -1,7 +1,7 @@
 // Tipos del contrato del panel. Se re-declaran (no se importan de los módulos) para que el panel no dependa de su
 // código: cada tipo copia la forma serializable que devuelve la función pública del módulo indicado. Los montos son
 // centavos enteros, igual que en el POS. Las fechas viajan como milisegundos (`...Ms`) o texto ISO, como en el módulo.
-import type { CodigoCausaSitio, CopiaCotizacion, EtapaFallaSitio, Rol, TextosInstitucionales } from '@novutienda/nucleo';
+import type { CodigoCausaSitio, CopiaCotizacion, EtapaFallaSitio, RangoPeriodo, Rol, TextosInstitucionales } from '@novutienda/nucleo';
 
 export type { CodigoCausaSitio, CopiaCotizacion, EtapaFallaSitio, Rol };
 
@@ -403,13 +403,6 @@ export interface MovimientoVista {
   readonly nota?: string;
 }
 
-/** Período ya resuelto que viaja a los callables de resumen y reportes (contrato entre sesiones del 29/11/2026). */
-export interface RangoPeriodoVista {
-  readonly desde: string;
-  readonly hasta: string;
-  readonly zona: string;
-}
-
 /** Resumen del período de Inventarios (`inventarios.resumenPeriodo`): misma forma que `ResumenInventario` del módulo. */
 export interface ResumenInventarioVista {
   readonly movimientosPorTipo: Readonly<Record<string, { readonly movimientos: number; readonly unidades: number }>>;
@@ -452,7 +445,7 @@ export type EstadoGarantiaVista = 'vigente' | 'por vencer' | 'vencida';
 /** Lo que el panel pide: el período ya resuelto y los parámetros propios de cada reporte. */
 export interface EntradaReporteInventario {
   readonly tipo: TipoReporteInventario;
-  readonly periodo: RangoPeriodoVista;
+  readonly periodo: RangoPeriodo;
   /** Obligatorio en `kardex`. */
   readonly productoId?: string;
   /** Opcional en `kardex` y `operaciones`. */
