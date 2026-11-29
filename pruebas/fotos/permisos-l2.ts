@@ -37,6 +37,7 @@ export const FOTO_PERMISOS_L2: readonly AccionFoto[] = [
   f('pos', 'cancelarCarrito', ['caj', 'sup', 'adm']),
   f('pos', 'misCarritos', ['caj', 'sup', 'adm']),
   f('pos', 'supervision', ['sup', 'adm']),
+  f('pos', 'resumenPeriodo', ['sup', 'adm']),
   f('pos', 'turnos', ['sup', 'adm']),
   f('pos', 'exportarVentasCsv', ['sup', 'adm']),
   f('pos', 'exportarMovimientosCajaCsv', ['sup', 'adm']),
