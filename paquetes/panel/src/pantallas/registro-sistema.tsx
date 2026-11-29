@@ -3,13 +3,12 @@
 // muestra datos de clientes: la auditoría ya los rechaza al escribirse y aquí solo salen fecha, usuario, rol, acción y motivo.
 import type { JSX } from 'preact';
 import { useState } from 'preact/hooks';
-import type { TipoPeriodo } from '@novutienda/nucleo';
 import type { EntradaAuditoriaVista, UsuarioVista } from '../api/tipos.js';
 import { Alerta, Cargando, ErrorCarga, Pestanas, Seccion, Selector, fechaHora } from '../ui/comun.js';
 import { useApp } from '../ui/contexto.js';
 import { BotonesExportar } from '../ui/exportar.js';
 import { useCarga } from '../ui/hooks.js';
-import { SelectorPeriodo, textoPeriodo, usePeriodo } from '../ui/periodo.js';
+import { SelectorPeriodo, textoPeriodo, usePeriodo, useTipoPeriodoGuardado } from '../ui/periodo.js';
 import { Tabla } from '../ui/tabla.js';
 import { ACCIONES_REGISTRO, nombreAccion } from '../util/acciones-auditoria.js';
 import { textoAlerta } from './inicio.js';
@@ -33,7 +32,7 @@ function quien(a: EntradaAuditoriaVista, usuarios: readonly UsuarioVista[] | und
 
 function Entradas({ soloSesiones }: { soloSesiones: boolean }): JSX.Element {
   const { api } = useApp();
-  const [tipo, setTipo] = useState<TipoPeriodo>('semana');
+  const [tipo, setTipo] = useTipoPeriodoGuardado('registro', 'semana');
   const control = usePeriodo(tipo);
   const [accion, setAccion] = useState('');
   const [uid, setUid] = useState('');

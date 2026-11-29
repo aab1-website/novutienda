@@ -8,6 +8,7 @@ import { ProveedorAvisos } from './avisos.js';
 import { Cargando, Vacio } from './comun.js';
 import { CtxApp, useApp } from './contexto.js';
 import { ProveedorGuardia, useGuardia } from './guardia.js';
+import { useOrden } from './reordenar.js';
 import { Login } from './login.js';
 import { PantallaAprobaciones } from '../pantallas/pos/aprobaciones.js';
 import { PantallaCatalogo } from '../pantallas/consola/catalogo.js';
@@ -262,6 +263,19 @@ function Cabecera(p: PropsCabecera): JSX.Element {
   const boton = useRef<HTMLButtonElement>(null);
   const panel = useRef<HTMLDivElement>(null);
   const { confirmarSalida } = useGuardia();
+  // D12: las pestañas del menú se reordenan arrastrando (o con Alt+Mayús+flechas); el orden queda en el navegador (D10).
+  const orden = useOrden('menu', p.menu.map((i) => i.id));
+  const menu = orden.orden.flatMap((id) => p.menu.filter((i) => i.id === id));
+  const [arrastrando, setArrastrando] = useState<number | null>(null);
+  const [avisoOrden, setAvisoOrden] = useState('');
+  const moverPestana = (desde: number, hasta: number): void => {
+    if (hasta < 0 || hasta >= menu.length) return;
+    orden.mover(desde, hasta);
+    setAvisoOrden(`${menu[desde]?.titulo ?? ''}: lugar ${hasta + 1} de ${menu.length} en el menú.`);
+    // El enlace movido conserva el foco.
+    const id = menu[desde]?.id;
+    setTimeout(() => panel.current?.querySelector<HTMLElement>(`a[href="#/${id ?? ''}"]`)?.focus(), 0);
+  };
 
   // Navegar (cualquier cambio de ruta) cierra el menú.
   useEffect(() => {
@@ -322,14 +336,50 @@ function Cabecera(p: PropsCabecera): JSX.Element {
             <span class="menu" />
           ) : (
             <nav aria-label="Menú principal" class="menu">
-              {p.menu.map((i) => (
-                <a key={i.id} href={`#/${i.id}`} aria-current={p.seccion === i.id ? 'page' : undefined}>
+              {menu.map((i, n) => (
+                <a
+                  key={i.id}
+                  href={`#/${i.id}`}
+                  aria-current={p.seccion === i.id ? 'page' : undefined}
+                  draggable
+                  title="Arrastre para cambiar el orden del menú"
+                  class={arrastrando === n ? 'arrastrando' : undefined}
+                  onDragStart={(e) => {
+                    setArrastrando(n);
+                    e.dataTransfer?.setData('text/plain', i.id);
+                  }}
+                  onDragEnd={() => setArrastrando(null)}
+                  onDragOver={(e) => {
+                    if (arrastrando !== null) e.preventDefault();
+                  }}
+                  onDrop={(e) => {
+                    e.preventDefault();
+                    if (arrastrando !== null) moverPestana(arrastrando, n);
+                    setArrastrando(null);
+                  }}
+                  onKeyDown={(e) => {
+                    if (!e.altKey || !e.shiftKey) return;
+                    if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') {
+                      e.preventDefault();
+                      moverPestana(n, n - 1);
+                    } else if (e.key === 'ArrowRight' || e.key === 'ArrowDown') {
+                      e.preventDefault();
+                      moverPestana(n, n + 1);
+                    }
+                  }}
+                >
                   {i.titulo}
                 </a>
               ))}
             </nav>
           )}
           <div class="controles">
+            <span class="solo-lectores" aria-live="polite">{avisoOrden}</span>
+            {orden.propio && (
+              <button type="button" class="boton boton-secundario boton-chico" onClick={() => { orden.restablecer(); setAvisoOrden('Orden del menú restablecido.'); }}>
+                Restablecer menú
+              </button>
+            )}
             <button type="button" class="boton boton-secundario boton-chico" onClick={p.alternarTema}>
               {p.textoTema}
             </button>

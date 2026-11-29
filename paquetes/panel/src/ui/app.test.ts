@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { h } from 'preact';
-import { act, cleanup, render, screen, waitFor, within } from '@testing-library/preact';
+import { act, cleanup, fireEvent as fireEventPreact, render, screen, waitFor, within } from '@testing-library/preact';
 import { userEvent } from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { crearEntorno } from '../ayuda-pruebas.js';
@@ -319,6 +319,19 @@ describe('cabecera plegable, título y foco', () => {
     await waitFor(() => expect(window.location.hash).toBe('#/inicio'));
     await new Promise((r) => setTimeout(r, 100));
     expect(boton.getAttribute('aria-expanded')).toBe('true');
+  });
+  it('las pestañas del menú se reordenan con Alt+Mayús+flechas y el orden se recuerda (D12)', async () => {
+    localStorage.clear();
+    montar();
+    await entrar('adm@ejemplo.test', 'clave-adm-1');
+    const nav = await screen.findByRole('navigation', { name: 'Menú principal' });
+    const u = userEvent.setup();
+    fireEventPreact.keyDown(within(nav).getByRole('link', { name: 'Reportes' }), { key: 'ArrowLeft', altKey: true, shiftKey: true });
+    expect(within(nav).getAllByRole('link').slice(0, 2).map((a) => a.textContent)).toEqual(['Reportes', 'Inicio']);
+    expect(await screen.findByRole('button', { name: 'Restablecer menú' })).toBeTruthy();
+    await u.click(screen.getByRole('button', { name: 'Restablecer menú' }));
+    expect(within(nav).getAllByRole('link').slice(0, 2).map((a) => a.textContent)).toEqual(['Inicio', 'Reportes']);
+    localStorage.clear();
   });
   it('navegar cierra el menú', async () => {
     montar();

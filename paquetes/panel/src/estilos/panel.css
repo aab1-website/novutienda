@@ -184,3 +184,15 @@ a.inicio-fila:hover, a.inicio-fila:focus-visible { outline: 2px solid var(--acen
 .inicio-fila.con-pendiente strong { color: var(--peligro); }
 .insignia-alerta { display: inline-grid; place-items: center; min-width: 24px; height: 24px; padding: 0 6px; border-radius: 12px; background: var(--peligro); color: #fff; font-size: 13px; }
 .inicio-tc-valor { text-align: right; }
+
+/* Reordenar arrastrando (ui/reordenar.tsx) y comparativo (ui/comparativo.tsx). */
+.reordenable { position: relative; min-width: 0; }
+.reordenable > .tarjeta, .reordenable > section { height: 100%; }
+.reordenable.arrastrando { opacity: .5; }
+.asa-mover { position: absolute; top: 10px; right: 10px; z-index: 1; width: 32px; height: 32px; border-radius: 8px; border: 1px solid var(--borde); background: var(--superficie); color: var(--texto-suave); cursor: grab; font-size: 16px; line-height: 1; }
+.asa-mover:focus-visible, .asa-mover:hover { color: var(--acento); border-color: var(--acento); }
+.inicio-bloques { display: grid; gap: 4px; }
+.menu a.arrastrando { opacity: .5; }
+.comparativo { display: block; font-size: 13px; color: var(--texto-suave); }
+.comparativo.sube { color: var(--acento); }
+.comparativo.baja { color: var(--peligro); }

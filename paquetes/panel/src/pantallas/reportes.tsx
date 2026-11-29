@@ -3,11 +3,10 @@
 // recibe `{ periodo }` y lo monta el compositor (`ui/app.tsx`); los que ya existen en otra pantalla se enlazan. Un reporte
 // cuya pantalla el rol no ve (o de un módulo apagado) no aparece. Las cifras las calcula el servidor: el panel no suma.
 import type { JSX } from 'preact';
-import { useState } from 'preact/hooks';
-import type { Periodo, TipoPeriodo } from '@novutienda/nucleo';
+import type { Periodo } from '@novutienda/nucleo';
 import { Alerta, Cargando } from '../ui/comun.js';
 import { useApp } from '../ui/contexto.js';
-import { SelectorPeriodo, textoPeriodo, usePeriodo } from '../ui/periodo.js';
+import { SelectorPeriodo, textoPeriodo, usePeriodo, useTipoPeriodoGuardado } from '../ui/periodo.js';
 
 /** Un reporte del índice: o se abre aquí con el período común (`Componente`) o lleva a su pantalla (`destino`). */
 export interface ReporteDef {
@@ -75,7 +74,7 @@ function Indice({ reportes }: { reportes: readonly ReporteDef[] }): JSX.Element 
 }
 
 function Reporte({ r }: { r: ReporteDef & { Componente: NonNullable<ReporteDef['Componente']> } }): JSX.Element {
-  const [tipo, setTipo] = useState<TipoPeriodo>('hoy');
+  const [tipo, setTipo] = useTipoPeriodoGuardado('reportes', 'hoy');
   const control = usePeriodo(tipo);
   const res = control.resultado;
   return (
