@@ -948,3 +948,63 @@ export interface ResumenTurnoVista {
   readonly porMoneda: Readonly<Record<string, ResumenMonedaVista>>;
   readonly truncado: boolean;
 }
+
+// Resumen de ventas y caja de un período: forma de `pos.resumenPeriodo` (paquetes/pos/src/resumen-periodo.ts). Por moneda, sin convertir.
+
+export interface CantidadMontoVista {
+  readonly cantidad: number;
+  readonly monto: number;
+}
+
+export interface ResumenPeriodoMonedaVista {
+  readonly vendido: { readonly cantidad: number; readonly bruto: number; readonly descuentos: CantidadMontoVista; readonly total: number };
+  readonly anulado: CantidadMontoVista;
+  /** `vendido.total` menos `anulado.monto`. */
+  readonly neto: number;
+  /** De lo vendido en el período, lo que hoy está anulado (informativo). */
+  readonly luegoAnuladas: CantidadMontoVista;
+  readonly cobradoPorMedio: MontosPorMedioVista;
+  readonly cobrosCredito: CantidadMontoVista;
+  readonly ingresos: CantidadMontoVista;
+  readonly egresos: CantidadMontoVista;
+}
+
+export interface VentasYNetoVista {
+  readonly ventas: number;
+  readonly neto: number;
+}
+
+/** Agrupación (caja o cajero) → moneda → ventas y neto. */
+export type AgrupadoPeriodoVista = Readonly<Record<string, Readonly<Record<string, VentasYNetoVista>>>>;
+
+export interface ProyeccionMonedaVista {
+  readonly apertura: number;
+  readonly efectivoEsperado: number;
+  readonly qr: number;
+  readonly transferencia: number;
+  readonly credito: number;
+  readonly ingresos: number;
+  readonly egresos: number;
+}
+
+export interface TurnoAbiertoPeriodoVista {
+  readonly turnoId: string;
+  readonly cajaId: string;
+  readonly cajeroUid: string;
+  readonly abiertoEnMs: number;
+  readonly proyeccion: Readonly<Partial<Record<string, ProyeccionMonedaVista>>>;
+  readonly abiertoAntesDelPeriodo: boolean;
+}
+
+export interface ResumenPeriodoVista {
+  readonly resumen: {
+    readonly monedas: readonly string[];
+    readonly porMoneda: Readonly<Record<string, ResumenPeriodoMonedaVista>>;
+    readonly porCaja: AgrupadoPeriodoVista;
+    readonly porCajero: AgrupadoPeriodoVista;
+    /** Hay más movimientos de los que el servidor suma: las cifras son parciales. */
+    readonly truncado: boolean;
+  };
+  readonly turnoAbierto: TurnoAbiertoPeriodoVista | null;
+  readonly periodo: { readonly desde: string; readonly hasta: string; readonly zona: string };
+}

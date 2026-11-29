@@ -344,8 +344,9 @@ export async function manejarInventario(e: Entorno, req: PeticionHttp, cfg: Conf
 export async function manejarPedido(e: Entorno, req: PeticionHttp, cfg: ConfigNovuchat, tenantId: string, autorizado: () => Promise<boolean>): Promise<RespuestaApi> {
   if (req.metodo !== 'POST') return json(405, { error: 'metodo_no_permitido' }, { Allow: 'POST' });
   if (cfg.secretoPedidos === '') return json(503, { error: 'no_configurado' });
+  // D1: el valor a precio de lista del pedido usa la MISMA política de redondeo efectiva que el catálogo (incluye `config/redondeo`).
   const r = await confirmarPedidoFirmado(
-    { db: e.db, secreto: cfg.secretoPedidos, ahora: e.ahora, autorizado },
+    { db: e.db, secreto: cfg.secretoPedidos, ahora: e.ahora, autorizado, redondeo: () => e.redondeoDelTenant(tenantId) },
     { tenantId, marcaTiempo: req.cabeceras['x-marca-tiempo'] ?? '', firma: req.cabeceras['x-firma'] ?? '', cuerpo: req.cuerpoCrudo },
   );
   return json(r.estado, r.cuerpo as Datos);

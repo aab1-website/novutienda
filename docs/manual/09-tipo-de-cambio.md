@@ -1,3 +1,4 @@
+<!-- pantalla: tipoCambio -->
 # Tipo de cambio
 
 ## Para qué sirve
