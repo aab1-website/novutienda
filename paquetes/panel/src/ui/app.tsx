@@ -16,6 +16,7 @@ import { PantallaConfiguracion } from '../pantallas/configuracion.js';
 import { PantallaInicio } from '../pantallas/inicio.js';
 import { PantallaRegistroSistema } from '../pantallas/registro-sistema.js';
 import { PantallaReportes } from '../pantallas/reportes.js';
+import { REPORTES_INVENTARIO } from '../pantallas/inventarios/reportes-inventario.js';
 import { PantallaInventario } from '../pantallas/inventarios/inventario.js';
 import { PantallaManual } from '../pantallas/manual/manual.js';
 import { PantallaMermas } from '../pantallas/inventarios/mermas.js';
@@ -96,7 +97,7 @@ function ConfiguracionConRecibos({ sub }: { sub: string }): JSX.Element {
 export const COMPONENTES_PANTALLA: Readonly<Record<string, (p: { sub: string }) => JSX.Element>> = {
   inicio: ({ sub }) => <PantallaInicio sub={sub} />,
   registro: ({ sub }) => <PantallaRegistroSistema sub={sub} />,
-  reportes: ({ sub }) => <PantallaReportes sub={sub} />,
+  reportes: ({ sub }) => <PantallaReportes sub={sub} reportes={[...REPORTES_INVENTARIO]} />,
   venta: ({ sub }) => <PantallaVenta sub={sub} />,
   recibos: () => <PantallaRecibos />,
   inventario: ({ sub }) => <PantallaInventario sub={sub} />,
