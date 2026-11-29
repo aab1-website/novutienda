@@ -47,6 +47,7 @@ export function leerMovimientoCaja(d: Datos | undefined): MovimientoCaja {
   if (typeof moneda !== 'string' || !MONEDA_ISO.test(moneda)) throw corrupto('moneda del movimiento');
   return {
     requestId: textoDe(d, 'requestId'), tipo, moneda, monto: enteroDe(d, 'monto'), motivo: typeof d['motivo'] === 'string' ? d['motivo'] : '',
+    ...(typeof d['comprobante'] === 'string' && d['comprobante'] !== '' ? { comprobante: d['comprobante'] } : {}),
     turnoId: textoDe(d, 'turnoId'), registradoPor: textoDe(d, 'registradoPor'), creadoEnMs: enteroDe(d, 'creadoEnMs'),
   };
 }

@@ -1,0 +1,53 @@
+// @vitest-environment jsdom
+import { h } from 'preact';
+import { cleanup, render, screen, waitFor } from '@testing-library/preact';
+import { userEvent } from '@testing-library/user-event';
+import { afterEach, describe, expect, it } from 'vitest';
+import { TEXTOS_AYUDA, type TextoAyuda } from '../ayuda/textos.js';
+import { BotonAyuda, textoAyudaDe } from './ayuda.js';
+
+afterEach(() => cleanup());
+
+const TEXTOS: Record<string, TextoAyuda> = {
+  venta: { titulo: 'Venta', parrafos: ['Aquí se cobra.'], ejemplo: 'Un cliente paga 50 Bs en efectivo.' },
+  'venta/cierre': {
+    titulo: 'Cierre de turno', parrafos: ['Cuente el dinero.'], pasos: ['Cuente los billetes.', 'Anote el total.'],
+    botones: [{ nombre: 'Cerrar turno', que: 'Cierra la caja.' }], siFalla: [{ problema: 'La diferencia no es cero', solucion: 'Vuelva a contar.' }],
+  },
+};
+
+describe('textoAyudaDe', () => {
+  it('la pestaña con texto propio gana; si no, el de la pantalla; sin texto, nada', () => {
+    expect(textoAyudaDe('venta', 'cierre', TEXTOS)?.titulo).toBe('Cierre de turno');
+    expect(textoAyudaDe('venta', 'terminal', TEXTOS)?.titulo).toBe('Venta');
+    expect(textoAyudaDe('mermas', '', TEXTOS)).toBeUndefined();
+    expect(textoAyudaDe('', '', TEXTOS)).toBeUndefined();
+  });
+  it('cada texto del panel tiene título y al menos un párrafo', () => {
+    for (const [clave, t] of Object.entries(TEXTOS_AYUDA)) {
+      expect(t.titulo.trim(), clave).not.toBe('');
+      expect(t.parrafos.length, clave).toBeGreaterThan(0);
+    }
+  });
+});
+
+describe('BotonAyuda', () => {
+  it('sin texto para la pantalla no muestra el botón', () => {
+    render(h(BotonAyuda, { pantalla: 'mermas', textos: TEXTOS }));
+    expect(screen.queryByRole('button')).toBeNull();
+  });
+  it('abre un panel lateral con el texto, los pasos y el ejemplo, y lo cierra', async () => {
+    const u = userEvent.setup();
+    render(h(BotonAyuda, { pantalla: 'venta', sub: 'cierre', textos: { ...TEXTOS, 'venta/cierre': { ...TEXTOS['venta/cierre']!, ejemplo: 'Cierra con 320 Bs.' } } }));
+    await u.click(screen.getByRole('button', { name: 'Ayuda: Cierre de turno' }));
+    const dialogo = screen.getByRole('dialog', { name: 'Ayuda: Cierre de turno' });
+    expect(dialogo.textContent).toContain('Cuente el dinero.');
+    expect(screen.getAllByRole('listitem').map((li) => li.textContent)).toEqual(['Cuente los billetes.', 'Anote el total.']);
+    expect(dialogo.textContent).toContain('Cierra con 320 Bs.');
+    expect(dialogo.textContent).toContain('Cerrar turnoCierra la caja.');
+    expect(dialogo.textContent).toContain('La diferencia no es ceroVuelva a contar.');
+    await u.keyboard('{Escape}');
+    expect(screen.queryByRole('dialog')).toBeNull();
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Ayuda: Cierre de turno' })));
+  });
+});

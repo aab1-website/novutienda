@@ -165,3 +165,31 @@ legend { padding: 0 6px; font-weight: 700; }
 .aviso-conteo { flex: 1 1 auto; }
 .aviso-conteo-linea { margin: 0 0 4px; }
 .aviso-conteo-vencido { color: var(--peligro); }
+
+/* Tablero de inicio (pantallas/inicio.tsx): rejilla de tarjetas; una tarjeta-enlace es toda ella un botón a su detalle. */
+.inicio-periodo { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px; margin-bottom: 8px; }
+.inicio-periodo .pestanas { margin-bottom: 0; }
+.inicio-fechas { display: flex; gap: 12px; flex-wrap: wrap; }
+.inicio-fechas .campo { margin: 0; }
+.inicio-rejilla { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 16px; align-items: start; margin-bottom: 20px; }
+.inicio-rejilla > .tarjeta, .inicio-tarjeta { margin: 0; }
+.inicio-tarjeta h2 { margin: 0 0 12px; font-size: 17px; display: flex; align-items: center; gap: 8px; }
+.tarjeta-enlace { display: block; color: inherit; text-decoration: none; transition: border-color .15s, box-shadow .15s; }
+.tarjeta-enlace:hover, .tarjeta-enlace:focus-visible { border-color: var(--acento); box-shadow: 0 0 0 1px var(--acento); }
+.inicio-lista { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.inicio-fila { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding: 8px 10px; border-radius: 10px; background: var(--superficie-2); color: inherit; text-decoration: none; }
+a.inicio-fila:hover, a.inicio-fila:focus-visible { outline: 2px solid var(--acento); outline-offset: -2px; }
+.inicio-fila.con-pendiente strong { color: var(--peligro); }
+.insignia-alerta { display: inline-grid; place-items: center; min-width: 24px; height: 24px; padding: 0 6px; border-radius: 12px; background: var(--peligro); color: #fff; font-size: 13px; }
+.inicio-tc-valor { text-align: right; }
+
+/* Ayuda por pantalla (ui/ayuda.tsx): el botón «?» arriba a la derecha de cada pantalla y su panel lateral. */
+.barra-ayuda { display: flex; justify-content: flex-end; margin-bottom: 4px; }
+.barra-ayuda:empty { display: none; }
+.boton-ayuda span[aria-hidden] { display: inline-grid; place-items: center; width: 20px; height: 20px; margin-right: 6px; border-radius: 50%; border: 1px solid currentColor; font-weight: 700; }
+.ayuda-texto p, .ayuda-texto ol { margin: 0 0 12px; line-height: 1.5; }
+.ayuda-texto h3 { margin: 16px 0 8px; font-size: 15px; }
+.ayuda-botones { margin: 0 0 12px; display: grid; gap: 8px; }
+.ayuda-botones dt { font-weight: 700; }
+.ayuda-botones dd { margin: 2px 0 0; line-height: 1.5; }
+.ayuda-ejemplo { padding: 12px; border-radius: 10px; background: var(--superficie-2); border: 1px solid var(--borde-control); line-height: 1.5; }

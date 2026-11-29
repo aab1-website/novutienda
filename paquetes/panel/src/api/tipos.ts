@@ -949,6 +949,45 @@ export interface ResumenTurnoVista {
   readonly truncado: boolean;
 }
 
+// ---- Tablero de inicio (Central, `consola.resumenInicio`, 29/11/2026) -------------------------------------------------
+
+/** Período resuelto que viaja a los callables de resumen y reportes: instantes ISO semiabiertos y zona del negocio. */
+export interface RangoPeriodoVista {
+  readonly desde: string;
+  readonly hasta: string;
+  readonly zona: string;
+}
+
+/** Tipo de cambio de un mercado en el Tablero. */
+export type CotizacionInicio =
+  | { readonly mercado: string; readonly estado: 'vigente' | 'ultimo_verificado'; readonly par: string; readonly valor: number; readonly fecha: string; readonly fuente: string }
+  | { readonly mercado: string; readonly estado: 'sin_cotizacion' };
+
+/** Alerta del sistema (tipo de cambio): tipo, mercado y fecha; el texto lo arma el panel. */
+export interface AlertaSistema {
+  readonly id: string;
+  readonly tipo: string;
+  readonly mercado: string;
+  readonly fecha: string;
+}
+
+/** Pendientes internos (D2). `null` = su módulo está apagado o la cifra no se pudo leer: no se muestra. */
+export interface PendientesInicio {
+  readonly aprobaciones: number | null;
+  readonly mermas: number | null;
+  readonly conteos: number | null;
+  readonly recibosFallidos: number | null;
+  readonly pedidosRechazados: number | null;
+}
+
+export interface ResumenInicio {
+  readonly cotizaciones: readonly CotizacionInicio[];
+  /** Hosts públicos del negocio, el principal primero (vacío si el operador aún no mapeó ninguno). */
+  readonly sitio: { readonly hosts: readonly string[] };
+  readonly alertas: readonly AlertaSistema[];
+  readonly pendientes: PendientesInicio;
+}
+
 // Resumen de ventas y caja de un período: forma de `pos.resumenPeriodo` (paquetes/pos/src/resumen-periodo.ts). Por moneda, sin convertir.
 
 export interface CantidadMontoVista {
@@ -1007,4 +1046,196 @@ export interface ResumenPeriodoVista {
   };
   readonly turnoAbierto: TurnoAbiertoPeriodoVista | null;
   readonly periodo: { readonly desde: string; readonly hasta: string; readonly zona: string };
+}
+
+// Reportes de ventas y caja de un período: forma de `pos.reporteVentas`, `reporteAnulaciones`, `reporteDescuentos`, `reporteCierres`,
+// `reporteCaja`, `reporteCreditos` y `exportarReporteCsv` (paquetes/pos/src/reportes.ts). Montos en centavos, siempre por moneda.
+
+export type AgrupacionReporteVista = 'vendedor' | 'caja' | 'turno' | 'moneda' | 'medio' | 'producto' | 'categoria' | 'marca';
+
+export interface FilaVentasVista {
+  readonly clave: string;
+  readonly moneda: string;
+  readonly ventas: number;
+  readonly bruto: number;
+  readonly descuentos: number;
+  readonly total: number;
+  readonly anulado: number;
+  readonly neto: number;
+}
+
+export interface TotalVentasVista {
+  readonly ventas: number;
+  readonly bruto: number;
+  readonly descuentos: number;
+  readonly total: number;
+  readonly anulado: number;
+  readonly neto: number;
+}
+
+export interface FilaMedioVista {
+  readonly clave: MedioPago;
+  readonly moneda: string;
+  readonly cobrado: number;
+}
+
+export interface FilaProductoVista {
+  readonly clave: string;
+  /** Solo en el reporte por producto. */
+  readonly productoId: string | null;
+  readonly nombre: string;
+  readonly moneda: string;
+  readonly unidades: number;
+  readonly importe: number;
+}
+
+interface BaseReporteVentasVista {
+  readonly resumen: ResumenPeriodoVista['resumen'];
+  readonly truncado: boolean;
+  readonly periodo: { readonly desde: string; readonly hasta: string; readonly zona: string };
+}
+
+/** Vendedor, caja, turno o moneda. */
+export interface ReporteVentasClaveVista extends BaseReporteVentasVista {
+  readonly filas: readonly FilaVentasVista[];
+  readonly totales: Readonly<Record<string, TotalVentasVista>>;
+}
+
+export interface ReporteVentasMedioVista extends BaseReporteVentasVista {
+  readonly filas: readonly FilaMedioVista[];
+  readonly totales: Readonly<Record<string, { readonly cobrado: number }>>;
+}
+
+/** Producto, categoría o marca (estos dos con `nota`). */
+export interface ReporteVentasProductoVista extends BaseReporteVentasVista {
+  readonly filas: readonly FilaProductoVista[];
+  readonly totales: Readonly<Record<string, { readonly unidades: number; readonly importe: number }>>;
+  readonly nota?: string;
+}
+
+/** La salida no repite la agrupación: quien llama sabe cuál pidió y elige la forma. */
+export type ReporteVentasVista = ReporteVentasClaveVista | ReporteVentasMedioVista | ReporteVentasProductoVista;
+
+interface BaseReportePeriodoVista {
+  readonly truncado: boolean;
+  readonly periodo: { readonly desde: string; readonly hasta: string; readonly zona: string };
+}
+
+export interface FilaAnulacionVista {
+  readonly ventaId: string;
+  readonly recibo: string;
+  readonly moneda: string;
+  readonly total: number;
+  readonly motivo: string;
+  readonly solicitadoPor: string;
+  readonly aprobadoPor: string;
+  readonly motivoAprobador: string;
+  readonly creadoEnMs: number;
+  readonly reembolsos: Readonly<Record<MedioPago, number>>;
+  readonly creditoCancelado: number;
+}
+
+export interface ReporteAnulacionesVista extends BaseReportePeriodoVista {
+  readonly filas: readonly FilaAnulacionVista[];
+  readonly totales: Readonly<Record<string, { readonly cantidad: number; readonly total: number }>>;
+}
+
+export interface FilaDescuentoVista {
+  readonly ventaId: string;
+  readonly recibo: string;
+  readonly cajeroUid: string;
+  readonly moneda: string;
+  readonly subtotal: number;
+  readonly descuento: number;
+  readonly motivo: string;
+  /** `null`: el descuento estuvo dentro del tope del vendedor (sin aprobación). */
+  readonly aprobadoPor: string | null;
+  readonly estado: 'confirmada' | 'anulada';
+  readonly creadoEnMs: number;
+}
+
+export interface ReporteDescuentosVista extends BaseReportePeriodoVista {
+  readonly filas: readonly FilaDescuentoVista[];
+  readonly totales: Readonly<Record<string, { readonly cantidad: number; readonly descuento: number }>>;
+}
+
+export interface FilaCierreVista {
+  readonly turnoId: string;
+  readonly cajaId: string;
+  readonly cajeroUid: string;
+  readonly estado: 'cerrado' | 'cerrado_forzado';
+  readonly abiertoEnMs: number;
+  readonly cerradoEnMs: number;
+  readonly moneda: string;
+  readonly apertura: number;
+  readonly esperado: number;
+  readonly contado: number;
+  /** Contado menos esperado: faltante negativo, sobrante positivo. */
+  readonly diferencia: number;
+  readonly cerradoPor: string | null;
+  readonly motivoCierre: string | null;
+}
+
+export interface TotalCierreVista {
+  readonly turnos: number;
+  readonly faltante: number;
+  readonly sobrante: number;
+  readonly diferencia: number;
+}
+
+export interface ReporteCierresVista extends BaseReportePeriodoVista {
+  readonly filas: readonly FilaCierreVista[];
+  readonly totales: Readonly<Record<string, TotalCierreVista>>;
+}
+
+export interface FilaCajaVista {
+  readonly fecha: number;
+  readonly turnoId: string;
+  readonly tipo: 'ingreso' | 'egreso' | 'cobro-credito';
+  readonly moneda: string;
+  readonly monto: number;
+  /** Solo en los cobros de crédito. */
+  readonly medio: MedioPago | null;
+  readonly motivo: string;
+  readonly comprobante: string | null;
+  readonly registradoPor: string;
+}
+
+export interface TotalCajaVista {
+  readonly ingresos: CantidadMontoVista;
+  readonly egresos: CantidadMontoVista;
+  readonly cobrosCredito: CantidadMontoVista;
+}
+
+export interface ReporteCajaVista extends BaseReportePeriodoVista {
+  readonly filas: readonly FilaCajaVista[];
+  readonly totales: Readonly<Record<string, TotalCajaVista>>;
+}
+
+export type TramoCreditoVista = '0-30' | '31-60' | '61-90' | '>90';
+
+export interface FilaCreditoVista {
+  readonly ventaId: string;
+  readonly moneda: string;
+  readonly monto: number;
+  readonly cobrado: number;
+  readonly saldo: number;
+  /** `null`: créditos anteriores al 04/11/2026, sin quién los otorgó. */
+  readonly cajeroUid: string | null;
+  readonly creadoEnMs: number;
+  readonly diasDeAntiguedad: number;
+  readonly tramo: TramoCreditoVista;
+}
+
+export interface TotalCreditoVista {
+  readonly cantidad: number;
+  readonly saldo: number;
+  readonly tramos: Readonly<Record<TramoCreditoVista, { readonly cantidad: number; readonly saldo: number }>>;
+}
+
+/** Sin período ni nombre del deudor: son los créditos pendientes de hoy. */
+export interface ReporteCreditosVista {
+  readonly filas: readonly FilaCreditoVista[];
+  readonly totales: Readonly<Record<string, TotalCreditoVista>>;
+  readonly truncado: boolean;
 }
