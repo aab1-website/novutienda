@@ -403,6 +403,45 @@ export interface MovimientoVista {
   readonly nota?: string;
 }
 
+/** Período ya resuelto que viaja a los callables de resumen y reportes (contrato entre sesiones del 29/11/2026). */
+export interface RangoPeriodoVista {
+  readonly desde: string;
+  readonly hasta: string;
+  readonly zona: string;
+}
+
+/** Resumen del período de Inventarios (`inventarios.resumenPeriodo`): misma forma que `ResumenInventario` del módulo. */
+export interface ResumenInventarioVista {
+  readonly movimientosPorTipo: Readonly<Record<string, { readonly movimientos: number; readonly unidades: number }>>;
+  readonly pedidosWhatsapp: {
+    readonly confirmados: number;
+    readonly anulados: number;
+    readonly rechazados: number;
+    readonly unidadesConfirmadas: number;
+    readonly unidadesAnuladas: number;
+    readonly unidadesNetas: number;
+    /** «A precio de lista» (D1), por moneda: confirmados menos anulados del período. */
+    readonly aPrecioLista: readonly { readonly moneda: string; readonly confirmadoCentavos: number; readonly anuladoCentavos: number; readonly netoCentavos: number }[];
+    readonly sinValor: number;
+    readonly parciales: number;
+  };
+  readonly ingresosMercaderia: {
+    readonly ingresos: number;
+    readonly unidades: number;
+    /** Solo el administrador. */
+    readonly valorCosto?: { readonly moneda: string; readonly centavos: number; readonly unidadesSinCosto: number };
+  };
+  /** `null`: ocultas por un conteo abierto (quien lee no es `adm`). */
+  readonly alertas: {
+    readonly bajoMinimo: number;
+    readonly agotados: number;
+    readonly mermasPorResolver: number;
+    readonly conteosAbiertos: number;
+    readonly criticos: readonly { readonly productoId: string; readonly nombre: string; readonly stock: number; readonly minimo: number }[];
+  } | null;
+  readonly truncado: boolean;
+}
+
 export type EstadoMerma = 'solicitada' | 'aprobada' | 'rechazada';
 export interface MermaVista {
   readonly mermaId: string;

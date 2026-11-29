@@ -54,3 +54,7 @@ export {
   conteoQueBloqueaTraspaso, conteosAbiertosDe, filtrarUnidadesLista, hayOcultamiento, marcaOcultamiento, proyectarMovimiento, proyectarProducto, puedeVerExistencias, recortarFaltantes, MENSAJE_STOCK_OCULTO,
 } from './visibilidad.js';
 export type { ConteoAbierto, Conteos, FaltantesVisibles, MarcaOcultamiento, ProductoProyectado, ProductoVisible } from './visibilidad.js';
+
+// Reportes (Tablero, página de Reportes y CSV): funciones puras, una definición por cifra.
+export { esAnulacionPedido, esConfirmacionPedido, leerValorLista, pedidoDeOperacion, resumirPeriodoInventario } from './reportes.js';
+export type { AlertasInventario, EntradaResumenInventario, MontoPorMoneda, MovimientoReporte, OperacionPedidoReporte, ResumenInventario } from './reportes.js';
