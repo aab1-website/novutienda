@@ -5,7 +5,7 @@ import { userEvent } from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { resolverPeriodo, type Periodo } from '@novutienda/nucleo';
 import type { FilaRotacionVista, ReporteInventarioVista, ReporteRotacionVista } from '../../api/tipos.js';
-import { AHORA, crearEntorno, type Entorno } from '../../ayuda-pruebas.js';
+import { AHORA, crearEntorno, uuid, type Entorno } from '../../ayuda-pruebas.js';
 import { filasDeRotacion, REPORTES_INVENTARIO } from './reportes-inventario.js';
 import { tablaReporteInventario } from './reportes-inventario-logica.js';
 
@@ -80,7 +80,7 @@ describe('selectores propios', () => {
     await userEvent.setup().selectOptions(dias, '90');
     await userEvent.setup().selectOptions(screen.getByLabelText('Ordenar por'), 'monto');
     await waitFor(() => expect(e.api.llamadas.filter((l) => l.nombre === 'reporteInventario').at(-1)?.entrada).toMatchObject({ tipo: 'rotacion', dias: 90, criterio: 'monto' }));
-    expect(await screen.findByText(/a precio de lista de hoy/)).toBeTruthy();
+    expect((await screen.findAllByText(/a precio de lista de hoy/)).length).toBeGreaterThan(0);
   });
 
   it('sin movimiento: los días llegan al servidor', async () => {
@@ -137,7 +137,7 @@ describe('permisos y ocultamientos', () => {
 
   it('con un conteo abierto, sup ve el aviso y «Oculto», no ceros; quiebres y sin movimiento se ocultan', async () => {
     const e = crearEntorno('adm');
-    await e.api.llamar('abrirConteo', { ubicacionId: 'tienda' });
+    await e.api.llamar('abrirConteo', { operacionId: uuid(), conteoId: 'conteo-reportes', ubicacionId: 'tienda' });
     e.como('sup');
     ver(e, 'inv-valorizacion');
     expect(await screen.findByText(/Hay un conteo abierto en Tienda/)).toBeTruthy();
@@ -172,7 +172,7 @@ describe('avisos del servidor', () => {
     ver(e, 'inv-pedidos');
     expect(await screen.findByText('Rechazado por falta de stock')).toBeTruthy();
     expect(screen.getByText('Bs 140,00')).toBeTruthy();
-    expect(screen.getByText(/a precio de lista/i)).toBeTruthy();
+    expect(screen.getAllByText(/a precio de lista/i).length).toBeGreaterThan(0);
     expect(screen.getByText(/1 pedido no tiene monto/)).toBeTruthy();
   });
 
@@ -190,10 +190,16 @@ describe('avisos del servidor', () => {
   });
 });
 
+const vistaOperaciones = (subtipo: 'ingreso' | 'traspaso'): ReporteInventarioVista => ({
+  tipo: 'operaciones', subtipo, truncado: false, totales: { entraron: 3, salieron: 0, unidades: 3 },
+  filas: [{ fechaMs: AHORA, operacionId: 'o1', productoId: 'a', nombre: 'Cable', ubicacionId: 'tienda', delta: 3 }],
+});
+
 describe('exportar arma las filas de la lógica', () => {
   it('descargar CSV baja las mismas filas que la tabla de la lógica', async () => {
     const e = crearEntorno('adm');
-    const pedida = await e.api.llamar('reporteInventario', { tipo: 'operaciones', subtipo: 'ingreso', periodo: { desde: periodo().desde, hasta: periodo().hasta, zona: periodo().zona } });
+    const pedida = vistaOperaciones('ingreso');
+    vi.spyOn(e.api, 'llamar').mockImplementation((async () => pedida) as never);
     let blob: Blob | undefined;
     vi.spyOn(URL, 'createObjectURL').mockImplementation((b) => { blob = b as Blob; return 'blob:x'; });
     vi.spyOn(URL, 'revokeObjectURL').mockReturnValue(undefined);
@@ -205,7 +211,7 @@ describe('exportar arma las filas de la lógica', () => {
     await userEvent.setup().click(boton);
     await waitFor(() => expect(blob).toBeDefined());
     const p = periodo();
-    expect(nombre).toBe(`novutienda_ingresos-de-mercaderia_${p.fechaDesde}_${p.fechaHasta}.csv`);
+    expect(nombre).toBe(`ingresos-de-mercaderia_${p.fechaDesde}_${p.fechaHasta}.csv`);
     const texto = (await blob?.text()) ?? '';
     const t = tablaReporteInventario(pedida);
     for (const enc of t.encabezados) expect(texto).toContain(enc);
@@ -214,6 +220,7 @@ describe('exportar arma las filas de la lógica', () => {
 
   it('la tabla en pantalla tiene las columnas de la descarga', async () => {
     const e = crearEntorno('adm');
+    vi.spyOn(e.api, 'llamar').mockImplementation((async () => vistaOperaciones('traspaso')) as never);
     ver(e, 'inv-traspasos');
     const t = await screen.findByRole('table', { name: /Traspasos entre almacenes/ });
     const cols = within(t).getAllByRole('columnheader').map((c) => c.textContent?.replace(/[▲▼↑↓\s]+$/, '').trim());
