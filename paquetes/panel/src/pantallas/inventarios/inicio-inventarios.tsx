@@ -190,7 +190,8 @@ export function InicioInventarios({ periodo }: { periodo: Periodo }): JSX.Elemen
     { alVolver: true },
   );
   // El período anterior es accesorio: si falla o tarda, las tarjetas se ven igual, sin comparación y sin error.
-  const previo = useCarga(() => api.llamar('resumenPeriodoInventario', { periodo: rangoDe(periodoAnterior(periodo)) }), [periodo.desde, periodo.hasta, periodo.zona], undefined, { alVolver: true });
-  const anterior = previo.error !== null || previo.cargando ? null : (previo.datos ?? null);
+  const previo = useCarga(() => api.llamar('resumenPeriodoInventario', { periodo: rangoDe(periodoAnterior(periodo)) }), [periodo.desde, periodo.hasta, periodo.zona, periodo.tipo], undefined, { alVolver: true });
+  // Sin comparar contra cifras incompletas: si el servidor recortó el anterior, no se compara.
+  const anterior = previo.error !== null || previo.cargando || previo.datos?.truncado === true ? null : (previo.datos ?? null);
   return <ConCarga carga={carga}>{(r) => <ResumenInventario r={r} anterior={anterior} periodo={periodo} />}</ConCarga>;
 }

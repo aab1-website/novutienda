@@ -163,5 +163,56 @@ describe('Inicio: bloque de Inventario', () => {
       expect(screen.queryByRole('alert')).toBeNull();
       expect(document.querySelector('[data-prueba="ingresos-cantidad"]')).not.toBeNull();
     });
+
+    /** Simula el servidor: el período elegido responde con `actual`; el anterior (otro `desde`) lo decide `paraAnterior`. */
+    const simular = (paraAnterior: () => Promise<ResumenInventarioVista>) => {
+      const e = crearEntorno('adm');
+      const orig = e.api.llamar.bind(e.api) as (n: string, d: unknown) => Promise<unknown>;
+      const spy = vi.spyOn(e.api, 'llamar').mockImplementation(((n: string, d: unknown) => {
+        if (n !== 'resumenPeriodoInventario') return orig(n, d);
+        const desde = (d as { periodo: { desde: string } }).periodo.desde;
+        return desde === hoy.desde ? Promise.resolve(actual) : paraAnterior();
+      }) as never);
+      return { e, spy };
+    };
+
+    it('si el anterior llegó recortado (truncado) no se compara', async () => {
+      const { e } = simular(() => Promise.resolve({ ...anterior, truncado: true }));
+      render(e.envolver(h(InicioInventarios, { periodo: hoy })));
+      expect(await screen.findByRole('heading', { name: 'Ingresos de mercadería' })).toBeTruthy();
+      await new Promise((r) => setTimeout(r, 50));
+      expect(document.querySelector('.comparativo')).toBeNull();
+    });
+
+    it('con el anterior completo sí se compara (control de la prueba anterior)', async () => {
+      const { e } = simular(() => Promise.resolve(anterior));
+      render(e.envolver(h(InicioInventarios, { periodo: hoy })));
+      await vi.waitFor(() => expect(document.querySelector('.comparativo')).not.toBeNull());
+    });
+
+    it('si el anterior tarda sin terminar nunca, las tarjetas se ven igual', async () => {
+      const { e } = simular(() => new Promise<ResumenInventarioVista>(() => undefined));
+      render(e.envolver(h(InicioInventarios, { periodo: hoy })));
+      expect(await screen.findByRole('heading', { name: 'Ingresos de mercadería' })).toBeTruthy();
+      await new Promise((r) => setTimeout(r, 50));
+      expect(document.querySelector('.comparativo')).toBeNull();
+      expect(screen.queryByRole('alert')).toBeNull();
+      expect(document.querySelector('[data-prueba="wa-monto-BOB"]')?.textContent).toBe('Bs 300,00');
+    });
+
+    it('si cambia solo el tipo del período, el anterior se vuelve a pedir', async () => {
+      // Mismas fechas: como «mes» el anterior es el mes pasado; como «entre», los días justo antes.
+      const mes = periodoDeFechas('mes', '2026-11-01', '2026-11-04', 'America/La_Paz');
+      const entre = periodoDeFechas('entre', '2026-11-01', '2026-11-04', 'America/La_Paz');
+      expect(mes.desde).toBe(entre.desde);
+      const e = crearEntorno('adm');
+      const spy = vi.spyOn(e.api, 'llamar');
+      const { rerender } = render(e.envolver(h(InicioInventarios, { periodo: mes })));
+      await vi.waitFor(() => expect(spy.mock.calls.filter(([n]) => n === 'resumenPeriodoInventario')).toHaveLength(2));
+      rerender(e.envolver(h(InicioInventarios, { periodo: entre })));
+      await vi.waitFor(() => expect(spy.mock.calls.filter(([n]) => n === 'resumenPeriodoInventario').length).toBeGreaterThanOrEqual(3));
+      const desdes = spy.mock.calls.filter(([n]) => n === 'resumenPeriodoInventario').map(([, d]) => (d as { periodo: { desde: string } }).periodo.desde);
+      expect(new Set(desdes).size).toBe(3);
+    });
   });
 });
