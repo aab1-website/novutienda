@@ -47,9 +47,11 @@ ENV OMITIR_INSTALAR=1 \
 # (1.5.2-6+deb12u3 o superior). Se puede quitar cuando el digest de la base ya la traiga.
 # libzstd1 (CVE-2026-124851, HIGH): la base trae 1.5.4+dfsg2-5; se actualiza a 1.5.4+dfsg2-5+deb12u1 o superior
 # por la misma vía (29/11/2026). Se puede quitar cuando el digest de la base ya la traiga.
+# zlib1g (CVE-2026-85091, HIGH): la base trae 1:1.2.13.dfsg-1; se actualiza a 1:1.2.13.dfsg-1+deb12u1 o superior
+# por la misma vía (30/11/2026). Se puede quitar cuando el digest de la base ya la traiga.
 RUN apt-get update \
     && apt-get install -y --no-install-recommends --only-upgrade \
-       libpam-modules libpam-modules-bin libpam-runtime libpam0g libzstd1 \
+       libpam-modules libpam-modules-bin libpam-runtime libpam0g libzstd1 zlib1g \
     && apt-get install -y --no-install-recommends bash ca-certificates curl jq \
     && rm -rf /var/lib/apt/lists/* \
     && npm install -g "pnpm@${PNPM_VERSION}" "firebase-tools@${FIREBASE_TOOLS_VERSION}" \
