@@ -12,6 +12,8 @@ import type {
   ResumenCarritoSupervision, CursorTurno, CursorVenta, FilaTurnoVista, ResumenTurnoVista, Tablero, TipoMedio, TurnoPos, UbicacionId, UnidadSerie, UsuarioVista, MercadoTipoCambio, IdMercado, VistaRedondeo, ReglaRedondeoVista, VentaPos, EstadoMerma,
   TipoMovimiento, VistaComercial, RangoPeriodoVista, ResumenInicio, AlertaSistema, ResultadoConciliacion,
 } from './tipos.js';
+import type { EntradaReporteInventario, ReporteInventarioVista, ResumenInventarioVista } from './tipos.js';
+import type { RangoPeriodo } from '@novutienda/nucleo';
 
 type Vacio = Record<string, never>;
 type Ok = { readonly ok: true };
@@ -92,6 +94,10 @@ export interface Contrato {
       seriesRecortadas: boolean;
     };
   };
+  /** Resumen del período para el Tablero (sup y adm; el valor a costo de los ingresos solo para adm). */
+  resumenPeriodoInventario: { entrada: { periodo: RangoPeriodo }; salida: ResumenInventarioVista };
+  /** Reportes de Inventarios (sup y adm): kardex, valorización, rotación, sin movimiento, quiebres, operaciones, pedidos y garantías. Costos solo adm. */
+  reporteInventario: { entrada: EntradaReporteInventario; salida: ReporteInventarioVista };
   // ---- Recibos ----
   buscarComprobantes: { entrada: { consulta: ConsultaArchivo }; salida: readonly Recibo[] };
   /** El servidor genera el PDF, lo guarda en una ruta privada y devuelve el enlace `wa.me` (que la persona abre y envía). */
@@ -199,6 +205,14 @@ export interface Contrato {
     entrada: { reporte: 'ventas' | 'anulaciones' | 'descuentos' | 'cierres' | 'caja' | 'creditos'; agrupacion?: import('./tipos.js').AgrupacionReporteVista; desde?: string; hasta?: string; zona?: string };
     salida: { csv: string; truncado: boolean };
   };
+  /** Tipos de ingreso y de egreso de la caja, con los del sistema marcados (`sistema: true`). */
+  leerTiposCaja: { entrada: Vacio; salida: import('./tipos.js').CatalogoTiposCajaVista };
+  /** adm: guarda los dos catálogos; un tipo nuevo no lleva `id` (lo genera el servidor) y uno existente no se quita, se desactiva. */
+  guardarTiposCaja: { entrada: { egreso: readonly import('./tipos.js').TipoCajaEntrada[]; ingreso: readonly import('./tipos.js').TipoCajaEntrada[] }; salida: import('./tipos.js').CatalogoTiposCajaVista };
+  /** Depósito en banco del turno abierto (banco y comprobante obligatorios). */
+  registrarDeposito: { entrada: { requestId: string; deposito: import('./tipos.js').DepositoEntrada }; salida: { movimiento: MovimientoCaja; repetido: boolean } };
+  /** sup/adm, nunca quien lo registró: con el turno abierto repone el efectivo con un ingreso; con el turno cerrado solo lo marca. */
+  anularDeposito: { entrada: { requestId: string; depositoId: string; motivo: string }; salida: { deposito: MovimientoCaja; contramovimiento?: MovimientoCaja; repetido: boolean } };
   /** Recibo emitido para una venta (el módulo lo emite al consumir el evento: puede tardar), o `null`. */
   obtenerRecibo: { entrada: { ventaId: string }; salida: Recibo | null };
   listarFichas: { entrada: Vacio; salida: readonly { productoId: string; ficha: FichaWeb }[] };

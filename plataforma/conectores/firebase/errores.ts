@@ -52,6 +52,8 @@ const POS: Readonly<Record<CodigoErrorPos, CodigoHttps>> = {
   'medio-no-habilitado': 'failed-precondition',
   'egreso-excede-efectivo': 'failed-precondition',
   'venta-ya-anulada': 'failed-precondition',
+  'movimiento-inexistente': 'not-found',
+  'movimiento-ya-anulado': 'failed-precondition',
   'anulacion-sin-solicitud': 'failed-precondition',
   'credito-saldo-insuficiente': 'failed-precondition',
   'carritos-abiertos': 'failed-precondition',

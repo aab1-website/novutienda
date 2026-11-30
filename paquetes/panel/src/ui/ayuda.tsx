@@ -1,6 +1,7 @@
 import type { JSX } from 'preact';
 import { useRef, useState } from 'preact/hooks';
 import { TEXTOS_AYUDA, type TextoAyuda } from '../ayuda/textos.js';
+import { useApp } from './contexto.js';
 import { Dialogo } from './dialogo.js';
 
 /**
@@ -29,6 +30,7 @@ export interface PropsAyuda {
  */
 export function BotonAyuda({ pantalla, sub = '', textos = TEXTOS_AYUDA }: PropsAyuda): JSX.Element | null {
   const [abierta, setAbierta] = useState(false);
+  const { puedeVer } = useApp();
   const boton = useRef<HTMLButtonElement>(null);
   const t = textoAyudaDe(pantalla, sub, textos);
   if (t === undefined) return null;
@@ -86,6 +88,14 @@ export function BotonAyuda({ pantalla, sub = '', textos = TEXTOS_AYUDA }: PropsA
                 <strong>Ejemplo: </strong>
                 {t.ejemplo}
               </div>
+            )}
+            {puedeVer('manual') && (
+              <p class="ayuda-manual">
+                {/* El capítulo de la pantalla en la página Manual (ancla acordada con el manual: id de la pantalla, sin pestaña). */}
+                <a href={`#/manual/${pantalla}`} onClick={() => setAbierta(false)}>
+                  Abrir el manual de esta pantalla
+                </a>
+              </p>
             )}
           </div>
         </Dialogo>

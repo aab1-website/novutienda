@@ -69,6 +69,8 @@ const POR_CODIGO_MODULO: Readonly<Record<string, string>> = {
   'egreso-excede-efectivo': 'El egreso es mayor que el efectivo disponible en esa moneda.',
   'venta-inexistente': 'La venta no existe.',
   'venta-ya-anulada': 'La venta ya está anulada.',
+  'movimiento-inexistente': 'El depósito no existe.',
+  'movimiento-ya-anulado': 'Ese depósito ya está anulado.',
   'anulacion-sin-solicitud': 'La venta no tiene una solicitud de anulación.',
   'credito-inexistente': 'El crédito no existe.',
   'credito-saldo-insuficiente': 'El cobro es mayor que el saldo del crédito.',

@@ -3,6 +3,7 @@
 // mismo período. Montos en centavos, siempre por moneda y sin convertir. Sin datos personales del cliente (ni `cliente`, ni
 // `deudor`, ni teléfonos): los lectores no los copian y las filas no los tienen.
 import type { MovimientoCaja } from './caja.js';
+import { resumirDepositos, sumarPorTipo, tipoDeMovimiento, type MontoPorTipo, type ResumenDepositos } from './tipos-caja.js';
 import type { CobroCredito } from './creditos.js';
 import { aCsv, type CeldaCsv } from './csv.js';
 import { ErrorPos } from './errores.js';
@@ -514,12 +515,31 @@ export interface FilaCaja {
   readonly motivo: string;
   readonly comprobante: string | null;
   readonly registradoPor: string;
+  /** Id del movimiento (para anular un depósito); `null` en los cobros de crédito. */
+  readonly movimientoId: string | null;
+  /** Tipo del catálogo; «Sin tipo» en los documentos anteriores. `null` en los cobros de crédito. */
+  readonly categoriaId: string | null;
+  readonly categoria: string | null;
+  /** Solo en un depósito. */
+  readonly banco: string | null;
+  readonly estado: 'vigente' | 'anulado';
+  /** Anulación (solo en un depósito anulado). */
+  readonly anulacion: { readonly por: string; readonly motivo: string; readonly enMs: number; readonly efectoCaja: 'contramovimiento' | 'ninguno' } | null;
+  /** Depósito que anula (en su contramovimiento) o contramovimiento que lo anuló (en el depósito). */
+  readonly referencia: string | null;
+}
+
+interface TotalTipo {
+  readonly cantidad: number;
+  readonly monto: number;
+  readonly porTipo: Readonly<Record<string, MontoPorTipo>>;
 }
 
 export interface TotalCaja {
-  readonly ingresos: { readonly cantidad: number; readonly monto: number };
-  readonly egresos: { readonly cantidad: number; readonly monto: number };
+  readonly ingresos: TotalTipo;
+  readonly egresos: TotalTipo;
   readonly cobrosCredito: { readonly cantidad: number; readonly monto: number };
+  readonly depositos: ResumenDepositos;
 }
 
 export interface ReporteCaja {
@@ -530,8 +550,19 @@ export interface ReporteCaja {
 
 export function reporteCaja(entrada: { readonly movimientos: readonly MovimientoCaja[]; readonly cobros: readonly CobroCredito[]; readonly declaradas?: readonly string[] }): ReporteCaja {
   const filas: FilaCaja[] = [
-    ...entrada.movimientos.map((m): FilaCaja => ({ fecha: m.creadoEnMs, turnoId: m.turnoId, tipo: m.tipo, moneda: m.moneda, monto: m.monto, medio: null, motivo: m.motivo, comprobante: m.comprobante ?? null, registradoPor: m.registradoPor })),
-    ...entrada.cobros.map((c): FilaCaja => ({ fecha: c.creadoEnMs, turnoId: c.turnoId, tipo: 'cobro-credito', moneda: c.moneda, monto: c.monto, medio: c.medio, motivo: '', comprobante: null, registradoPor: c.registradoPor })),
+    ...entrada.movimientos.map((m): FilaCaja => {
+      const t = tipoDeMovimiento(m);
+      return {
+        fecha: m.creadoEnMs, turnoId: m.turnoId, tipo: m.tipo, moneda: m.moneda, monto: m.monto, medio: null, motivo: m.motivo, comprobante: m.comprobante ?? null, registradoPor: m.registradoPor,
+        movimientoId: m.requestId, categoriaId: t.id, categoria: t.nombre, banco: m.banco ?? null, estado: m.anulacion !== undefined ? 'anulado' : 'vigente',
+        anulacion: m.anulacion === undefined ? null : { por: m.anulacion.por, motivo: m.anulacion.motivo, enMs: m.anulacion.enMs, efectoCaja: m.anulacion.efectoCaja },
+        referencia: m.anulaA ?? m.anulacion?.contramovimientoId ?? null,
+      };
+    }),
+    ...entrada.cobros.map((c): FilaCaja => ({
+      fecha: c.creadoEnMs, turnoId: c.turnoId, tipo: 'cobro-credito', moneda: c.moneda, monto: c.monto, medio: c.medio, motivo: '', comprobante: null, registradoPor: c.registradoPor,
+      movimientoId: null, categoriaId: null, categoria: null, banco: null, estado: 'vigente', anulacion: null, referencia: null,
+    })),
   ].sort((a, b) => a.fecha - b.fecha || textoOrden(a.tipo, b.tipo) || textoOrden(a.turnoId, b.turnoId) || a.monto - b.monto);
   const monedas = ordenarMonedas(filas.map((f) => f.moneda), entrada.declaradas ?? ORDEN_MONEDAS_POR_OMISION);
   const totales: Record<string, TotalCaja> = {};
@@ -540,7 +571,13 @@ export function reporteCaja(entrada: { readonly movimientos: readonly Movimiento
       const de = filas.filter((f) => f.moneda === m && f.tipo === tipo);
       return { cantidad: de.length, monto: de.reduce((s, f) => s + f.monto, 0) };
     };
-    totales[m] = { ingresos: suma('ingreso'), egresos: suma('egreso'), cobrosCredito: suma('cobro-credito') };
+    const conTipo = (tipo: 'ingreso' | 'egreso'): TotalTipo => {
+      const porTipo: Record<string, { nombre: string; cantidad: number; monto: number }> = {};
+      for (const f of filas) if (f.moneda === m && f.tipo === tipo && f.categoriaId !== null) sumarPorTipo(porTipo, { categoriaId: f.categoriaId, categoriaNombre: f.categoria ?? undefined, monto: f.monto });
+      return { ...suma(tipo), porTipo };
+    };
+    const depositos = filas.filter((f) => f.moneda === m && f.categoriaId !== null).map((f) => ({ tipo: f.tipo, categoriaId: f.categoriaId ?? undefined, monto: f.monto, ...(f.estado === 'anulado' ? { anulacion: true } : {}) }));
+    totales[m] = { ingresos: conTipo('ingreso'), egresos: conTipo('egreso'), cobrosCredito: suma('cobro-credito'), depositos: resumirDepositos(depositos) };
   }
   return { monedas, filas, totales };
 }
@@ -549,8 +586,11 @@ const ROTULO_TIPO_CAJA: Readonly<Record<TipoMovimientoReporte, string>> = { ingr
 
 export function csvReporteCaja(r: ReporteCaja): string {
   return aCsv(
-    ['Fecha y hora (UTC)', 'Turno', 'Tipo', 'Moneda', 'Monto', 'Medio', 'Motivo', 'Comprobante', 'Registrado por'],
-    r.filas.map((f) => [fechaUtc(f.fecha), f.turnoId, ROTULO_TIPO_CAJA[f.tipo], f.moneda, monto(f.monto), f.medio, f.motivo, f.comprobante, f.registradoPor]),
+    ['Fecha y hora (UTC)', 'Turno', 'Tipo', 'Tipo de movimiento', 'Moneda', 'Monto', 'Medio', 'Banco', 'Motivo', 'Comprobante', 'Estado', 'Referencia', 'Registrado por'],
+    r.filas.map((f) => [
+      fechaUtc(f.fecha), f.turnoId, ROTULO_TIPO_CAJA[f.tipo], f.categoria, f.moneda, monto(f.monto), f.medio, f.banco, f.motivo, f.comprobante,
+      f.estado === 'anulado' ? 'Anulado' : 'Vigente', f.referencia, f.registradoPor,
+    ]),
   );
 }
 

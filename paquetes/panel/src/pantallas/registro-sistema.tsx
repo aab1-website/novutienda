@@ -7,11 +7,11 @@ import type { TipoPeriodo } from '@novutienda/nucleo';
 import type { EntradaAuditoriaVista, ResultadoConciliacion, UsuarioVista } from '../api/tipos.js';
 import { Alerta, Boton, Cargando, ErrorCarga, Pestanas, Seccion, Selector, fechaHora } from '../ui/comun.js';
 import { useApp } from '../ui/contexto.js';
+import { BotonesExportar } from '../ui/exportar.js';
 import { useAccion, useCarga } from '../ui/hooks.js';
 import { SelectorPeriodo, textoPeriodo, usePeriodo } from '../ui/periodo.js';
 import { Tabla } from '../ui/tabla.js';
 import { ACCIONES_REGISTRO, nombreAccion } from '../util/acciones-auditoria.js';
-import { aCsv, descargarTexto } from '../util/csv.js';
 import { textoAlerta } from './inicio.js';
 
 /** Entradas por consulta (el servidor acepta hasta 200 y avisa si hay más). */
@@ -60,12 +60,6 @@ function Entradas({ soloSesiones }: { soloSesiones: boolean }): JSX.Element {
     [api, p?.desdeMs, p?.hastaMs, filtroAccion, uid],
   );
   const filas = (carga.datos?.entradas ?? []).filter((a) => uid === '' || a.uid === uid);
-  const exportar = (): void => {
-    descargarTexto(
-      soloSesiones ? 'inicios-de-sesion.csv' : 'registro-del-sistema.csv',
-      aCsv(['fecha', 'usuario', 'rol', 'accion', 'codigo', 'motivo'], filas.map((a) => [fechaHora(a.fecha), quien(a, usuarios.datos), a.rol, nombreAccion(a.accion), a.accion, a.motivo ?? ''])),
-    );
-  };
   const opcionesUsuario = [{ valor: '', texto: 'Todas las personas' }, ...(usuarios.datos ?? []).filter((u) => u.estado !== 'invitado').map((u) => ({ valor: u.uid, texto: u.correo || u.uid }))];
   return (
     <Seccion titulo={soloSesiones ? 'Inicios de sesión' : 'Acciones registradas'}>
@@ -78,11 +72,14 @@ function Entradas({ soloSesiones }: { soloSesiones: boolean }): JSX.Element {
         )}
         <Selector etiqueta="Persona" valor={uid} onCambio={setUid} opciones={opcionesUsuario} />
       </div>
-      <div class="fila">
-        <Boton variante="secundario" onClick={exportar} deshabilitado={filas.length === 0}>
-          Descargar CSV
-        </Boton>
-      </div>
+      {p !== null && (
+        <BotonesExportar
+          nombre={soloSesiones ? 'Inicios de sesion' : 'Registro del sistema'}
+          periodo={p}
+          encabezados={['Fecha y hora', 'Persona', 'Rol', 'Acción', 'Código', 'Motivo']}
+          filas={filas.map((a) => [fechaHora(a.fecha), quien(a, usuarios.datos), ROL_TEXTO[a.rol] ?? a.rol, nombreAccion(a.accion), a.accion, a.motivo ?? ''])}
+        />
+      )}
       {(carga.cargando || control.resultado.estado === 'cargando') && <Cargando />}
       {carga.error !== null && <ErrorCarga error={carga.error} reintentar={carga.recargar} />}
       {carga.datos?.truncado === true && (

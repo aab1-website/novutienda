@@ -1,7 +1,7 @@
 // Tipos del contrato del panel. Se re-declaran (no se importan de los módulos) para que el panel no dependa de su
 // código: cada tipo copia la forma serializable que devuelve la función pública del módulo indicado. Los montos son
 // centavos enteros, igual que en el POS. Las fechas viajan como milisegundos (`...Ms`) o texto ISO, como en el módulo.
-import type { CodigoCausaSitio, CopiaCotizacion, EtapaFallaSitio, Rol, TextosInstitucionales } from '@novutienda/nucleo';
+import type { CodigoCausaSitio, CopiaCotizacion, EtapaFallaSitio, RangoPeriodo, Rol, TextosInstitucionales } from '@novutienda/nucleo';
 
 export type { CodigoCausaSitio, CopiaCotizacion, EtapaFallaSitio, Rol };
 
@@ -207,9 +207,18 @@ export interface MovimientoCajaEntrada {
   readonly monto: number;
   readonly motivo: string;
   readonly comprobante?: string;
+  /** Tipo del catálogo de caja. El servidor lo exige; aquí es opcional para leer movimientos anteriores («Sin tipo»). */
+  readonly categoriaId?: string;
 }
 
 export interface MovimientoCaja extends MovimientoCajaEntrada {
+  readonly categoriaNombre?: string;
+  /** Solo en un depósito en banco. */
+  readonly banco?: string;
+  /** Solo en la anulación de un depósito: el depósito que anula. */
+  readonly anulaA?: string;
+  /** Solo en un depósito anulado. */
+  readonly anulacion?: AnulacionDepositoVista;
   readonly requestId: string;
   readonly turnoId: string;
   readonly registradoPor: string;
@@ -402,6 +411,212 @@ export interface MovimientoVista {
   /** Nota opcional del cliente en un pedido firmado. */
   readonly nota?: string;
 }
+
+/** Resumen del período de Inventarios (`inventarios.resumenPeriodo`): misma forma que `ResumenInventario` del módulo. */
+export interface ResumenInventarioVista {
+  readonly movimientosPorTipo: Readonly<Record<string, { readonly movimientos: number; readonly unidades: number }>>;
+  readonly pedidosWhatsapp: {
+    readonly confirmados: number;
+    readonly anulados: number;
+    readonly rechazados: number;
+    readonly unidadesConfirmadas: number;
+    readonly unidadesAnuladas: number;
+    readonly unidadesNetas: number;
+    /** «A precio de lista» (D1), por moneda: confirmados menos anulados del período. */
+    readonly aPrecioLista: readonly { readonly moneda: string; readonly confirmadoCentavos: number; readonly anuladoCentavos: number; readonly netoCentavos: number }[];
+    readonly sinValor: number;
+    readonly parciales: number;
+  };
+  readonly ingresosMercaderia: {
+    readonly ingresos: number;
+    readonly unidades: number;
+    /** Solo el administrador. */
+    readonly valorCosto?: { readonly moneda: string; readonly centavos: number; readonly unidadesSinCosto: number };
+  };
+  /** `null`: ocultas por un conteo abierto (quien lee no es `adm`). */
+  readonly alertas: {
+    readonly bajoMinimo: number;
+    readonly agotados: number;
+    readonly mermasPorResolver: number;
+    readonly conteosAbiertos: number;
+    readonly criticos: readonly { readonly productoId: string; readonly nombre: string; readonly stock: number; readonly minimo: number }[];
+  } | null;
+  readonly truncado: boolean;
+}
+
+// ---- Reportes de Inventarios (`inventarios.reporte`): la forma que arma el servidor con `paquetes/inventarios/src/reportes.ts` ----
+export type TipoReporteInventario = 'kardex' | 'valorizacion' | 'rotacion' | 'sin-movimiento' | 'quiebres' | 'operaciones' | 'pedidos' | 'garantias';
+export type SubtipoOperacionVista = 'ingreso' | 'traspaso' | 'ajuste' | 'merma' | 'conteo';
+export type CriterioRotacionVista = 'unidades' | 'monto';
+export type EstadoPedidoVista = 'confirmado' | 'anulado' | 'rechazado';
+export type EstadoGarantiaVista = 'vigente' | 'por vencer' | 'vencida';
+
+/** Lo que el panel pide: el período ya resuelto y los parámetros propios de cada reporte. */
+export interface EntradaReporteInventario {
+  readonly tipo: TipoReporteInventario;
+  readonly periodo: RangoPeriodo;
+  /** Obligatorio en `kardex`. */
+  readonly productoId?: string;
+  /** Opcional en `kardex` y `operaciones`. */
+  readonly ubicacionId?: UbicacionId;
+  /** Ventana de `rotacion` y `sin-movimiento`: 30 por omisión. */
+  readonly dias?: 30 | 60 | 90;
+  /** `rotacion`: por unidades (por omisión) o por monto. */
+  readonly criterio?: CriterioRotacionVista;
+  /** Obligatorio en `operaciones`. */
+  readonly subtipo?: SubtipoOperacionVista;
+}
+
+interface BaseReporteInventario extends Partial<MarcaOcultamiento> {
+  /** Alguna lectura llegó a su tope: las cifras son parciales y la pantalla debe avisarlo. */
+  readonly truncado: boolean;
+}
+
+export interface LineaKardexVista {
+  readonly fechaMs: number;
+  readonly tipo: string;
+  readonly operacionId: string;
+  readonly referencia?: string;
+  readonly delta: number;
+  readonly saldo: number | null;
+  /** Solo `adm`. */
+  readonly costoUnitCentavos?: number;
+}
+export interface KardexUbicacionVista {
+  readonly ubicacionId: string;
+  readonly saldoInicial: number | null;
+  readonly entradas: number;
+  readonly salidas: number;
+  readonly saldoFinal: number | null;
+  readonly coincide: boolean | null;
+  readonly lineas: readonly LineaKardexVista[];
+}
+export interface ReporteKardexVista extends BaseReporteInventario {
+  readonly tipo: 'kardex';
+  readonly productoId: string;
+  readonly monedaCosto: string;
+  readonly ubicaciones: readonly KardexUbicacionVista[];
+}
+
+export interface FilaValorizacionVista {
+  readonly productoId: string;
+  readonly nombre: string;
+  readonly sku?: string;
+  readonly stockTotal: number | null;
+  readonly porAlmacen: Readonly<Record<string, number | null>>;
+  /** Solo `adm`. */
+  readonly costoUnitCentavos?: number | null;
+  readonly valorCostoCentavos?: number | null;
+  readonly precios: Readonly<Record<string, { readonly precioCentavos: number | null; readonly valorCentavos: number | null }>>;
+}
+export interface ReporteValorizacionVista extends BaseReporteInventario {
+  readonly tipo: 'valorizacion';
+  readonly filas: readonly FilaValorizacionVista[];
+  /** Solo `adm`; `null` = oculto por un conteo abierto. */
+  readonly totalCosto?: { readonly moneda: string; readonly centavos: number } | null;
+  readonly totalesPorMercado: readonly { readonly mercadoId: string; readonly nombre: string; readonly moneda: string; readonly centavos: number | null }[];
+  readonly sinCosto?: number;
+  readonly sinPrecio: Readonly<Record<string, number>>;
+  readonly sinCotizacion: readonly string[];
+}
+
+export interface FilaRotacionVista {
+  readonly productoId: string;
+  readonly nombre: string;
+  readonly sku?: string;
+  readonly unidades: number;
+  readonly montoCentavos: number | null;
+  readonly stock: number | null;
+  readonly ventaDiaria: number;
+  readonly coberturaDias: number | null;
+}
+export interface ReporteRotacionVista extends BaseReporteInventario {
+  readonly tipo: 'rotacion';
+  readonly dias: number;
+  readonly criterio: CriterioRotacionVista;
+  /** Moneda del mercado principal: los montos son «a precio de lista de hoy». */
+  readonly monedaLista: string;
+  readonly filas: readonly FilaRotacionVista[];
+}
+
+export interface ReporteSinMovimientoVista extends BaseReporteInventario {
+  readonly tipo: 'sin-movimiento';
+  readonly dias: number;
+  /** `null` = oculto por un conteo abierto. */
+  readonly total: number | null;
+  readonly filas: readonly { readonly productoId: string; readonly nombre: string; readonly sku?: string; readonly stock: number; readonly ultimoMovimientoMs: number | null; readonly diasSinMovimiento: number | null }[] | null;
+}
+
+export interface ReporteQuiebresVista extends BaseReporteInventario {
+  readonly tipo: 'quiebres';
+  /** `null` = oculto por un conteo abierto. */
+  readonly quiebres: readonly {
+    readonly productoId: string;
+    readonly nombre: string;
+    readonly agotadoEnMs: number;
+    readonly causaTipo: string;
+    readonly causaReferencia?: string;
+    readonly repuestoEnMs: number | null;
+    readonly sigueAgotado: boolean;
+  }[] | null;
+}
+
+export interface ReporteOperacionesVista extends BaseReporteInventario {
+  readonly tipo: 'operaciones';
+  readonly subtipo: SubtipoOperacionVista;
+  readonly filas: readonly {
+    readonly fechaMs: number;
+    readonly operacionId: string;
+    readonly productoId: string;
+    readonly nombre: string;
+    readonly ubicacionId: string;
+    readonly delta: number;
+    readonly valorCostoCentavos?: number | null;
+  }[];
+  readonly totales: {
+    readonly entraron: number;
+    readonly salieron: number;
+    readonly unidades: number;
+    readonly valorNeto?: { readonly moneda: string; readonly centavos: number; readonly movimientosSinCosto: number };
+  };
+  readonly porOperacion?: readonly { readonly operacionId: string; readonly fechaMs: number; readonly diferencias: number; readonly entraron: number; readonly salieron: number; readonly valorNetoCentavos?: number }[];
+}
+
+export interface ReportePedidosVista extends BaseReporteInventario {
+  readonly tipo: 'pedidos';
+  readonly filas: readonly {
+    readonly pedidoId: string;
+    readonly fechaMs: number;
+    readonly estado: EstadoPedidoVista;
+    readonly unidades: number;
+    readonly montoCentavos: number | null;
+    readonly moneda: string | null;
+    readonly parcial: boolean;
+  }[];
+  readonly porEstado: readonly { readonly estado: EstadoPedidoVista; readonly pedidos: number; readonly unidades: number }[];
+  readonly aPrecioLista: ResumenInventarioVista['pedidosWhatsapp']['aPrecioLista'];
+  readonly sinValor: number;
+  readonly parciales: number;
+}
+
+export interface ReporteGarantiasVista extends BaseReporteInventario {
+  readonly tipo: 'garantias';
+  /** `disponible` es `null` si un conteo abierto lo oculta. */
+  readonly conteo: { readonly disponible: number | null; readonly vendida: number; readonly merma: number };
+  readonly filas: readonly {
+    readonly productoId: string;
+    readonly nombre: string;
+    readonly serie: string;
+    readonly ventaRef?: string;
+    readonly garantiaHasta: string;
+    readonly estado: EstadoGarantiaVista;
+    readonly diasRestantes: number;
+  }[];
+}
+
+export type ReporteInventarioVista =
+  | ReporteKardexVista | ReporteValorizacionVista | ReporteRotacionVista | ReporteSinMovimientoVista
+  | ReporteQuiebresVista | ReporteOperacionesVista | ReportePedidosVista | ReporteGarantiasVista;
 
 export type EstadoMerma = 'solicitada' | 'aprobada' | 'rechazada';
 export interface MermaVista {
@@ -1004,8 +1219,10 @@ export interface ResumenPeriodoMonedaVista {
   readonly luegoAnuladas: CantidadMontoVista;
   readonly cobradoPorMedio: MontosPorMedioVista;
   readonly cobrosCredito: CantidadMontoVista;
-  readonly ingresos: CantidadMontoVista;
-  readonly egresos: CantidadMontoVista;
+  readonly ingresos: CantidadMontoPorTipoVista;
+  readonly egresos: CantidadMontoPorTipoVista;
+  /** Depósitos en banco del período (son egresos). */
+  readonly depositos: ResumenDepositosVista;
 }
 
 export interface VentasYNetoVista {
@@ -1214,12 +1431,23 @@ export interface FilaCajaVista {
   readonly motivo: string;
   readonly comprobante: string | null;
   readonly registradoPor: string;
+  /** Id del movimiento (para anular un depósito); `null` en los cobros de crédito. */
+  readonly movimientoId: string | null;
+  readonly categoriaId: string | null;
+  /** Tipo del movimiento; «Sin tipo» en los anteriores al catálogo. `null` en los cobros de crédito. */
+  readonly categoria: string | null;
+  readonly banco: string | null;
+  readonly estado: 'vigente' | 'anulado';
+  readonly anulacion: { readonly por: string; readonly motivo: string; readonly enMs: number; readonly efectoCaja: 'contramovimiento' | 'ninguno' } | null;
+  /** Depósito que anula (en su contramovimiento) o contramovimiento que lo anuló (en el depósito). */
+  readonly referencia: string | null;
 }
 
 export interface TotalCajaVista {
-  readonly ingresos: CantidadMontoVista;
-  readonly egresos: CantidadMontoVista;
+  readonly ingresos: CantidadMontoPorTipoVista;
+  readonly egresos: CantidadMontoPorTipoVista;
   readonly cobrosCredito: CantidadMontoVista;
+  readonly depositos: ResumenDepositosVista;
 }
 
 export interface ReporteCajaVista extends BaseReportePeriodoVista {
@@ -1253,4 +1481,67 @@ export interface ReporteCreditosVista {
   readonly filas: readonly FilaCreditoVista[];
   readonly totales: Readonly<Record<string, TotalCreditoVista>>;
   readonly truncado: boolean;
+}
+
+// Tipos de ingreso y de egreso de la caja y depósitos en banco (D12a): forma de `pos.leerTiposCaja`, `guardarTiposCaja`,
+// `registrarDeposito` y `anularDeposito` (paquetes/pos/src/tipos-caja.ts y depositos.ts).
+
+export interface TipoCajaVista {
+  readonly id: string;
+  readonly nombre: string;
+  readonly activo: boolean;
+  readonly exigeComprobante: boolean;
+  /** `true`: lo pone el sistema (depósito en banco, anulación de depósito); no se edita ni se elige a mano. */
+  readonly sistema?: boolean;
+}
+
+export interface CatalogoTiposCajaVista {
+  readonly egreso: readonly TipoCajaVista[];
+  readonly ingreso: readonly TipoCajaVista[];
+}
+
+/** Un tipo al guardar el catálogo: sin `id` es nuevo (el servidor lo genera). */
+export interface TipoCajaEntrada {
+  readonly id?: string;
+  readonly nombre: string;
+  readonly activo: boolean;
+  readonly exigeComprobante: boolean;
+}
+
+export interface MontoPorTipoVista {
+  readonly nombre: string;
+  readonly cantidad: number;
+  readonly monto: number;
+}
+
+export interface CantidadMontoPorTipoVista extends CantidadMontoVista {
+  /** Clave: id del tipo; los movimientos anteriores al catálogo van a `sin-tipo`. */
+  readonly porTipo: Readonly<Record<string, MontoPorTipoVista>>;
+}
+
+export interface ResumenDepositosVista {
+  readonly cantidad: number;
+  readonly monto: number;
+  /** De lo depositado en el período, lo que hoy está anulado. */
+  readonly luegoAnulados: CantidadMontoVista;
+  /** `monto` menos lo anulado. */
+  readonly neto: number;
+}
+
+export interface AnulacionDepositoVista {
+  readonly requestId: string;
+  readonly por: string;
+  readonly rol: Rol;
+  readonly motivo: string;
+  readonly enMs: number;
+  readonly efectoCaja: 'contramovimiento' | 'ninguno';
+  readonly contramovimientoId?: string;
+}
+
+export interface DepositoEntrada {
+  readonly moneda: string;
+  readonly monto: number;
+  readonly banco: string;
+  readonly comprobante: string;
+  readonly nota?: string;
 }
