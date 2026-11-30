@@ -431,6 +431,10 @@ export const TRADUCCION: { readonly [N in NombreCallable]: Traduccion<N> } = {
       return { hojas: campo<Salida<'exportarInventarioTotal'>['hojas']>(r, 'hojas'), recortado: campo(r, 'recortado') === true, seriesRecortadas: campo(r, 'seriesRecortadas') === true };
     },
   },
+  resumenPeriodoInventario: {
+    usa: ['inventarios.resumenPeriodo'],
+    ejecutar: async (c, e) => (await c.llamar('inventarios', 'resumenPeriodo', { desde: e.periodo.desde, hasta: e.periodo.hasta, zona: e.periodo.zona })) as unknown as Salida<'resumenPeriodoInventario'>,
+  },
   listarProductos: {
     usa: ['inventarios.listarProductos', 'inventarios.costos'],
     roles: TODOS,
