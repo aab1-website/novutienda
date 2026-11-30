@@ -3,7 +3,7 @@
 import { describe, expect, it } from 'vitest';
 import { resolverPeriodo, rangoDe } from '@novutienda/nucleo';
 import { contarPendientes, hostsDelTenant, type FirestoreInicio } from '../../plataforma/coordinador/inicio.js';
-import { accionesSistema, vistaAlerta } from '../../plataforma/funciones/servidor/llamadas/sistema.js';
+import { accionesSistema, motivoExportable, vistaAlerta } from '../../plataforma/funciones/servidor/llamadas/sistema.js';
 import type { Contexto } from '../../plataforma/funciones/servidor/llamadas/marco.js';
 import { COMERCIAL_TRES } from '../inventarios/entorno.js';
 
@@ -194,6 +194,40 @@ describe('registro del sistema: consola.auditoria (Central) y consola.registrarI
     expect(await llamar('registrarInicioSesion', conToken(ahora / 1000 - 60), {})).toEqual({ ok: true, registrado: false });
     expect(await llamar('registrarInicioSesion', conToken(ahora / 1000 - 3600), {})).toEqual({ ok: true, registrado: false });
     expect(creados).toHaveLength(1);
+  });
+});
+
+describe('consola.exportarRespaldo (hoja de auditoría de la copia de seguridad, D8)', () => {
+  const docs = (n: number) => Array.from({ length: n }, (_, i) => ({ id: `a${i}`, data: () => ({ uid: 'u1', rol: 'sup', accion: 'pos.venta', ruta: 'ventas/x', motivo: 'm', en: { toDate: () => new Date(DESDE + i) }, resumenAntes: { telefono: '7000' }, resumenDespues: { cliente: 'Ana' } }) }));
+  function ctx(n: number, rol: 'adm' | 'sup' = 'adm', permitido = true) {
+    const escritas: Record<string, unknown>[] = [];
+    const tx = { nuevoId: () => 'aud1', marcaTiempoServidor: () => 'AHORA', create: (_r: string, d: Record<string, unknown>) => escritas.push(d) };
+    const firestore = { collection: () => ({ select: () => ({ orderBy: () => ({ limit: (k: number) => ({ get: async () => ({ docs: docs(Math.min(n, k)) }) }) }) }) }) };
+    const c = { tenantId: T, rol, sesion: { uid: 'u-adm' }, e: { firestore, ahora: () => DESDE, db: { runTransaction: async (fn: (t: unknown) => Promise<unknown>) => fn(tx) }, limiteRespaldo: { intentar: async () => ({ permitido, reintentarEnSeg: 60 }) } } } as never as Contexto;
+    return { c, escritas };
+  }
+  const llamar = async (c: Contexto): Promise<{ hojas: { nombre: string; filas: string[][] }[]; recortado: boolean }> => accionesSistema['exportarRespaldo']!.ejecutar(c, {}) as never;
+
+  it('entrega la hoja «Auditoría» con la lista blanca y deja la descarga auditada', async () => {
+    const { c, escritas } = ctx(3);
+    const r = await llamar(c);
+    expect(r.recortado).toBe(false);
+    expect(r.hojas).toHaveLength(1);
+    expect(r.hojas[0]?.nombre).toBe('Auditoría');
+    expect(r.hojas[0]?.filas[0]).toEqual(['Fecha', 'Persona (id)', 'Rol', 'Acción', 'Ruta', 'Motivo']);
+    expect(r.hojas[0]?.filas).toHaveLength(4);
+    expect(JSON.stringify(r)).not.toMatch(/7000|Ana|resumen/);
+    expect(escritas[0]).toMatchObject({ accion: 'sistema.respaldo-auditoria', uid: 'u-adm', rol: 'adm' });
+  });
+  it('el motivo sale recortado y sin teléfonos, documentos ni correos', () => {
+    expect(motivoExportable('devolución de cliente, cel 7012 3456, correo ana.p@ejemplo.com')).toBe('devolución de cliente, cel [número], correo [correo]');
+    expect(motivoExportable('caja rota 2')).toBe('caja rota 2');
+    expect(motivoExportable('x'.repeat(300))).toHaveLength(200);
+  });
+  it('avisa el recorte; rechaza a quien no es administrador y respeta el tope por hora', async () => {
+    expect((await llamar(ctx(20_001).c)).recortado).toBe(true);
+    await expect(llamar(ctx(1, 'sup').c)).rejects.toMatchObject({ code: 'permission-denied' });
+    await expect(llamar(ctx(1, 'adm', false).c)).rejects.toMatchObject({ code: 'resource-exhausted' });
   });
 });
 

@@ -125,5 +125,6 @@ export const ROLES_ACCION: Readonly<Record<string, readonly Rol[]>> = {
   'consola.alertas': ['sup', 'adm'],
   'consola.auditoria': ['sup', 'adm'],
   'consola.registrarInicioSesion': ['caj', 'sup', 'adm'],
+  'consola.exportarRespaldo': ['adm'],
   'consola.conciliar': ['adm'],
 };

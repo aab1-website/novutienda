@@ -249,6 +249,8 @@ export interface Contrato {
   alertasSistema: { entrada: { limite?: number }; salida: readonly AlertaSistema[] };
   /** Deja en la auditoría el inicio de sesión (D9). */
   registrarInicioSesion: { entrada: Vacio; salida: Ok };
+  /** Copia de seguridad completa (D8): hoja «Auditoría» (solo administrador), misma forma que las de los módulos. */
+  exportarRespaldoAuditoria: { entrada: Vacio; salida: { hojas: readonly { nombre: string; filas: readonly (readonly string[])[] }[]; recortado: boolean } };
   /** Diagnóstico de conciliación en vivo (solo administrador): ¿cuadran ventas, pedidos, inventario y caja? */
   conciliar: { entrada: Vacio; salida: ResultadoConciliacion };
 }
