@@ -346,23 +346,37 @@ function MercadosYMonedas(): JSX.Element {
   );
 }
 
-/** `plantillaRecibo` la aporta el compositor solo si el módulo de recibos está encendido; sin ella no hay pestaña. */
-export function PantallaConfiguracion({ sub, plantillaRecibo: PestanaRecibo }: { sub: string; plantillaRecibo?: () => JSX.Element }): JSX.Element {
-  const actual = sub === 'recibo' && PestanaRecibo !== undefined ? 'recibo' : 'negocio';
-  const items = PestanaRecibo === undefined ? [{ id: 'negocio', titulo: 'Negocio y POS' }] : [{ id: 'negocio', titulo: 'Negocio y POS' }, { id: 'recibo', titulo: 'Plantilla del recibo' }];
+export interface PropsConfiguracion {
+  readonly sub: string;
+  /** Pestaña «Plantilla del recibo»: la aporta el compositor solo si el módulo de recibos está encendido. */
+  readonly plantillaRecibo?: () => JSX.Element | null;
+  /** Pestaña «Tipos de ingreso y egreso» de la caja: la aporta el compositor solo si el módulo pos está encendido. */
+  readonly tiposCaja?: () => JSX.Element | null;
+}
+
+/** Configuración del negocio. Las pestañas de módulo existen solo si el compositor las aporta (sin ellas, no hay pestaña). */
+export function PantallaConfiguracion({ sub, plantillaRecibo: PestanaRecibo, tiposCaja: PestanaTiposCaja }: PropsConfiguracion): JSX.Element {
+  const items = [
+    { id: 'negocio', titulo: 'Negocio y POS' },
+    ...(PestanaTiposCaja === undefined ? [] : [{ id: 'caja', titulo: 'Tipos de ingreso y egreso' }]),
+    ...(PestanaRecibo === undefined ? [] : [{ id: 'recibo', titulo: 'Plantilla del recibo' }]),
+  ];
+  const actual = items.some((i) => i.id === sub) ? sub : 'negocio';
   return (
     <div>
       <h1>Configuración</h1>
       <Pestanas etiqueta="Configuración" base="configuracion" actual={actual} items={items} />
-      {actual === 'negocio' || PestanaRecibo === undefined ? (
+      {actual === 'caja' && PestanaTiposCaja !== undefined ? (
+        <PestanaTiposCaja />
+      ) : actual === 'recibo' && PestanaRecibo !== undefined ? (
+        <PestanaRecibo />
+      ) : (
         <>
           <DatosDelNegocio />
           <ConfigPosForm />
           <MercadosYMonedas />
           <SeccionRedondeo />
         </>
-      ) : (
-        <PestanaRecibo />
       )}
     </div>
   );

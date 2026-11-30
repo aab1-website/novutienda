@@ -251,6 +251,26 @@ describe('Tablero de inicio con los bloques de los módulos (PR-5)', () => {
   });
 });
 
+describe('Configuración con las pestañas de los módulos', () => {
+  it('con pos encendido, el administrador edita los tipos de ingreso y egreso de la caja', async () => {
+    montar();
+    await entrar('adm@ejemplo.test', 'clave-adm-1');
+    await listo();
+    window.location.hash = '#/configuracion/caja';
+    expect(await screen.findByRole('heading', { name: 'Tipos de ingreso y egreso de la caja' })).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'Tipos de ingreso y egreso' })).toBeTruthy();
+  });
+  it('con pos apagado no hay pestaña y la ruta cae en Negocio y POS', async () => {
+    montar(['pos']);
+    await entrar('adm@ejemplo.test', 'clave-adm-1');
+    await listo();
+    window.location.hash = '#/configuracion/caja';
+    expect(await screen.findByRole('heading', { name: 'Punto de venta' })).toBeTruthy();
+    expect(screen.queryByRole('link', { name: 'Tipos de ingreso y egreso' })).toBeNull();
+    expect(screen.queryByRole('heading', { name: 'Tipos de ingreso y egreso de la caja' })).toBeNull();
+  });
+});
+
 describe('índice de Reportes sin duplicados', () => {
   it('Traspasos y Mermas aparecen una sola vez: solo como reportes de inventario', () => {
     expect(REPORTES_INVENTARIO.map((r) => r.id)).toEqual(expect.arrayContaining(['inv-traspasos', 'inv-mermas']));

@@ -16,6 +16,7 @@ import { PantallaCatalogo } from '../pantallas/consola/catalogo.js';
 import { PantallaConfiguracion } from '../pantallas/configuracion.js';
 import { PantallaInicio, type BloqueInicio } from '../pantallas/inicio.js';
 import { InicioPos } from '../pantallas/pos/inicio-pos.js';
+import { TiposCaja } from '../pantallas/pos/tipos-caja.js';
 import { InicioInventarios } from '../pantallas/inventarios/inicio-inventarios.js';
 import { PantallaRegistroSistema } from '../pantallas/registro-sistema.js';
 import { PantallaReportes } from '../pantallas/reportes.js';
@@ -117,10 +118,16 @@ function useTema(): [Tema, () => void] {
   return [tema, alternar];
 }
 
-/** La pestaña de la plantilla del recibo es del módulo recibos: se pasa solo si está encendido (mismo criterio que el menú). */
-function ConfiguracionConRecibos({ sub }: { sub: string }): JSX.Element {
+/** Pestañas de módulo en Configuración: la plantilla del recibo (módulo recibos) y los tipos de ingreso y egreso de la caja (módulo pos) se pasan solo si su módulo está encendido (mismo criterio que el menú). */
+function ConfiguracionConModulos({ sub }: { sub: string }): JSX.Element {
   const { puedeVer } = useApp();
-  return <PantallaConfiguracion sub={sub} {...(puedeVer('recibos') ? { plantillaRecibo: PestanaPlantillaRecibo } : {})} />;
+  return (
+    <PantallaConfiguracion
+      sub={sub}
+      {...(puedeVer('recibos') ? { plantillaRecibo: PestanaPlantillaRecibo } : {})}
+      {...(puedeVer('venta') ? { tiposCaja: TiposCaja } : {})}
+    />
+  );
 }
 
 /**
@@ -146,7 +153,7 @@ export const COMPONENTES_PANTALLA: Readonly<Record<string, (p: { sub: string }) 
   catalogo: ({ sub }) => <PantallaCatalogo sub={sub} />,
   usuarios: () => <PantallaUsuarios />,
   tipoCambio: () => <PantallaTipoCambio />,
-  configuracion: ({ sub }) => <ConfiguracionConRecibos sub={sub} />,
+  configuracion: ({ sub }) => <ConfiguracionConModulos sub={sub} />,
   manual: ({ sub }) => <PantallaManual sub={sub} />,
 };
 
