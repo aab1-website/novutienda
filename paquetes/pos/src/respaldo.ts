@@ -5,6 +5,7 @@
 import { zonaPrincipal } from '@novutienda/nucleo';
 import { formatearNumeroRecibo } from './contexto.js';
 import { ordenarMonedas } from './lectura.js';
+import { NOMBRE_SIN_TIPO } from './tipos-caja.js';
 
 /** Documentos que se leen como máximo por colección; el borde pide uno más para saber si había más. */
 export const MAX_DOCS_RESPALDO = 5_000;
@@ -166,9 +167,15 @@ export function armarRespaldoPos(e: EntradaRespaldoPos): ResultadoRespaldo {
     });
   });
 
-  const movimientos = m.filas.map((x) => [
-    fecha(num(x, 'creadoEnMs')), turnoDe(txt(x, 'turnoId')), txt(x, 'turnoId'), etiqueta(TIPOS_MOVIMIENTO, txt(x, 'tipo')), txt(x, 'moneda'), monto(x, 'monto'), txt(x, 'motivo'), txt(x, 'comprobante'), txt(x, 'registradoPor'),
-  ]);
+  const movimientos = m.filas.map((x) => {
+    const anulacion = obj(x['anulacion']);
+    return [
+      fecha(num(x, 'creadoEnMs')), turnoDe(txt(x, 'turnoId')), txt(x, 'turnoId'), etiqueta(TIPOS_MOVIMIENTO, txt(x, 'tipo')), txt(x, 'moneda'), monto(x, 'monto'), txt(x, 'motivo'), txt(x, 'comprobante'), txt(x, 'registradoPor'),
+      // Un movimiento anterior a los tipos no trae categoría: «Sin tipo». El estado solo cambia en un depósito anulado.
+      txt(x, 'categoriaNombre') || NOMBRE_SIN_TIPO, txt(x, 'banco'), anulacion === undefined ? 'Vigente' : 'Anulado',
+      anulacion === undefined ? '' : txt(anulacion, 'por'), anulacion === undefined ? '' : txt(anulacion, 'motivo'), txt(x, 'anulaA'),
+    ];
+  });
 
   const creditos = cr.filas.map((x) => [
     fecha(num(x, 'creadoEnMs')), reciboDeVenta(txt(x, 'ventaId')), txt(x, 'ventaId'), txt(x, 'deudor'), txt(x, 'moneda'), monto(x, 'monto'), monto(x, 'cobrado'), monto(x, 'saldo'),
@@ -195,7 +202,7 @@ export function armarRespaldoPos(e: EntradaRespaldoPos): ResultadoRespaldo {
       `Apertura (${aclaracion})`, `Cierre (${aclaracion})`, 'Turno (id)', 'Caja', 'Cajero (usuario)', 'Estado', 'Moneda', 'Monto de apertura', 'Efectivo', 'QR', 'Transferencia', 'Crédito', 'Ingresos', 'Egresos',
       'Contado al cierre', 'Esperado al cierre', 'Diferencia', 'Cerrado por (usuario)', 'Motivo del cierre',
     ], ...turnos] },
-    { nombre: HOJAS_RESPALDO_POS[5], filas: [[encFecha, 'Turno (apertura)', 'Turno (id)', 'Tipo', 'Moneda', 'Monto', 'Motivo', 'Comprobante', 'Registrado por (usuario)'], ...movimientos] },
+    { nombre: HOJAS_RESPALDO_POS[5], filas: [[encFecha, 'Turno (apertura)', 'Turno (id)', 'Tipo', 'Moneda', 'Monto', 'Motivo', 'Comprobante', 'Registrado por (usuario)', 'Tipo de movimiento', 'Banco', 'Estado', 'Anulado por (usuario)', 'Motivo de la anulación', 'Anula a (movimiento)'], ...movimientos] },
     { nombre: HOJAS_RESPALDO_POS[6], filas: [[
       encFecha, 'Recibo', 'Venta (id)', 'Deudor', 'Moneda', 'Monto del crédito', 'Cobrado', 'Saldo', 'Estado', 'Aprobado por (usuario)', 'Cajero (usuario)', 'Turno (apertura)', 'Turno (id)',
     ], ...creditos] },
