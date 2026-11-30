@@ -25,7 +25,7 @@ export { abrirConteo, cancelarConteo, cerrarConteo, ORIGEN_COMO_CERO, registrarL
 export {
   aEnteroEscalado, analizarCsv, centavosAUsd, deshacerNeutralizacion, columnasDeExportacion, exportarProductosCsv, exportarProductosCsvLegado, importarCsvPorLotes, importarProductosCsv, leerCsvFilas, leerCsvProductos, MAX_FILAS_IMPORTACION, neutralizarCelda, simularImportacionCsv,
 } from './importacion.js';
-export { armarExportacionTotal, ETIQUETA_ESTADO_SERIE, ETIQUETA_TIPO, fechaHoraEn, HOJAS_EXPORTACION_TOTAL, MAX_MOVIMIENTOS_EXPORTACION, MAX_SERIES_EXPORTACION } from './exportacion-total.js';
+export { ACCION_DESCARGA_TOTAL, armarExportacionTotal, registrarDescargaTotal, ETIQUETA_ESTADO_SERIE, ETIQUETA_TIPO, fechaHoraEn, HOJAS_EXPORTACION_TOTAL, MAX_MOVIMIENTOS_EXPORTACION, MAX_SERIES_EXPORTACION } from './exportacion-total.js';
 export type { AlmacenTotal, CeldaTotal, CotizacionTotal, EntradaExportacionTotal, ExistenciaTotal, HojaTotal, MovimientoTotal, ResultadoExportacionTotal, UnidadTotal } from './exportacion-total.js';
 export { leerArchivoImportacion, MAX_BYTES_ARCHIVO, MAX_COLUMNAS_ARCHIVO, MAX_FILAS_ARCHIVO, validarMatriz } from './archivo.js';
 export type { LectorHojas } from './archivo.js';
@@ -55,6 +55,16 @@ export {
 } from './visibilidad.js';
 export type { ConteoAbierto, Conteos, FaltantesVisibles, MarcaOcultamiento, ProductoProyectado, ProductoVisible } from './visibilidad.js';
 
+// Reportes (Tablero, página de Reportes y CSV): funciones puras, una definición por cifra.
+export {
+  candidatosSinMovimiento, cuentaMovimiento, DIAS_POR_VENCER, esAnulacionPedido, esConfirmacionPedido, garantiasDeSeries, kardexProducto, leerValorLista, MAX_SIN_MOVIMIENTO, operacionesDeInventario, pedidoDeOperacion,
+  pedidosPorEstado, quiebresDeStock, referenciaTexto, resumirPeriodoInventario, rotacionProductos, sinMovimiento, unidadesDeMovimiento, SUBTIPOS_OPERACION, valorizarInventario,
+} from './reportes.js';
+export type {
+  AlertasInventario, CriterioRotacion, EntradaKardex, EntradaResumenInventario, EntradaRotacion, EntradaValorizacion, EstadoGarantia, EstadoPedido, FilaGarantia, FilaOperacion, FilaPedido, FilaRotacion, FilaSinMovimiento,
+  FilaValorizacion, GarantiasInventario, Kardex, KardexUbicacion, LineaKardex, MercadoValorizacion, MontoPorMoneda, MovimientoReporte, OperacionesInventario, OperacionPedidoDetalle, OperacionPedidoReporte,
+  PedidosPorEstado, ProductoConStock, ProductoRotable, ProductoValorizable, QuiebreStock, RechazoPedido, ResumenInventario, Rotacion, SinMovimiento, SubtipoOperacion, UnidadGarantia, Valorizacion,
+} from './reportes.js';
 // Valor a precio de lista de los pedidos de WhatsApp (D1).
 export { valorarPedido } from './valor-lista.js';
 export type { LineaValorLista, MotivoSinValor, OpcionesValorLista, ValorLista } from './valor-lista.js';

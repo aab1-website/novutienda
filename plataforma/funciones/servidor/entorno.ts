@@ -13,14 +13,14 @@ import { crearLectorDominios, type LectorDominios } from '../../coordinador/domi
 import { crearLectoresModulos, type LectorEstadoModulos, type LectorModulos } from '../../coordinador/modulos-activos.js';
 import { crearLectorComercial, type LectorComercial } from '../../coordinador/comercial.js';
 import { crearLectorHojas } from '../../coordinador/lector-hojas.js';
-import { crearCatalogoConsola, crearLogoDelNegocio, almacenCotizacionesDesde, catalogoParaPos, inventariosParaPos, type LogoDelNegocio } from '../../coordinador/index.js';
+import { crearCatalogoConsola, crearLogoDelNegocio, crearPuertoReportesPos, almacenCotizacionesDesde, catalogoParaPos, inventariosParaPos, type FirestoreReportes, type LogoDelNegocio, type PuertoReportesPos } from '../../coordinador/index.js';
 import {
   appCheckReal, appCheckSimulado, crearAlmacenMedios, crearColaSitio, crearConstructorSitio, crearConsultaBuild, crearLectorSitios, esEntornoDePruebas, crearAuthMin, crearBaseDatos, crearConsultaSubidas, crearEjecutorRecibos, crearAlmacenVistas, crearGuardarContacto, crearIndiceInvitaciones, crearLimiteTasa,
   crearLecturaRecibos, crearLectorDisponibilidad, crearProcesadorMedios, recaptchaEnterprise, recaptchaSimulado,
   type BaseDatosFirestore, type Bucket,
 } from '../../conectores/firebase/index.js';
 import type { AlmacenMedios, ConsultaSubidas } from '@novutienda/consola';
-import { type AlmacenCotizaciones, type AuthMin, type IndiceInvitaciones, type LimiteTasa } from '@novutienda/nucleo';
+import { monedaCostoDe, type AlmacenCotizaciones, type AuthMin, type IndiceInvitaciones, type LimiteTasa } from '@novutienda/nucleo';
 import type { LectorHojas } from '@novutienda/inventarios';
 import type { DepsPos } from '@novutienda/pos';
 import type { EjecutorRecibos, LecturaRecibos } from '@novutienda/recibos';
@@ -31,7 +31,7 @@ import { crearDisparadorSitio } from './disparador-sitio.js';
 import { emisorEnlaceEmulador, emisorEnlaceFirmado, type EmisorEnlacePdf } from './enlace-pdf.js';
 import { MAXIMO_BUSQUEDAS_SERIE_POR_HORA, MAXIMO_BUSQUEDAS_SERIE_POR_MINUTO } from './llamadas/inventarios.js';
 import { MAXIMO_CAMBIOS_TIPO_CAMBIO_POR_HORA, VENTANA_TIPO_CAMBIO_MS } from './llamadas/tipo-cambio.js';
-import { MAXIMO_INICIOS_SESION_POR_HORA } from './llamadas/sistema.js';
+import { MAXIMO_CONCILIACIONES_POR_HORA, MAXIMO_INICIOS_SESION_POR_HORA, MAXIMO_RESPALDOS_POR_HORA } from './llamadas/sistema.js';
 import { MAXIMO_ACTIVACIONES_POR_HORA, MAXIMO_INVITACIONES_POR_HORA, VENTANA_INVITACIONES_MS } from './llamadas/usuarios.js';
 import { lectorRedondeoDe, type LectorRedondeo } from './redondeo.js';
 
@@ -71,6 +71,10 @@ export interface Entorno {
   readonly limiteTipoCambio: LimiteTasa;
   /** Tope de registros de inicio de sesión (D9): 6 por persona y hora, global (sal `inicio-sesion-v1`; clave `inicio-sesion:{tenant}:{uid}`). */
   readonly limiteInicioSesion: LimiteTasa;
+  /** Tope de la copia de seguridad de auditoría (D8): 5 por persona y hora (sal `respaldo-auditoria-v1`). */
+  readonly limiteRespaldo: LimiteTasa;
+  /** Tope del diagnóstico de conciliación (lee el kardex completo): 10 por comercio y hora (sal `conciliar-v1`; clave `conciliar:{tenant}`). */
+  readonly limiteConciliar: LimiteTasa;
   readonly ahora: () => number;
   /** Módulos efectivos del tenant (cache de 60 s por instancia); `undefined` si el tenant no existe o es inválido. */
   readonly modulosDelTenant: LectorModulos;
@@ -89,6 +93,8 @@ export interface Entorno {
   readonly redondeoDelTenant: LectorRedondeo;
   /** `DepsPos` del tenant, con la política de redondeo de su configuración. */
   depsPos(tenantId: string): Promise<DepsPos>;
+  /** Puerto de los reportes de pos que leen inventarios: categoría y marca vigentes, y costo de lo vendido por venta. */
+  readonly reportesPos: PuertoReportesPos;
   readonly leerDisponibilidad: (tenantId: string) => LectorDisponibilidad;
   readonly guardarContacto: (tenantId: string) => GuardarContacto;
   readonly almacenVistas: (tenantId: string) => AlmacenVistas;
@@ -147,6 +153,8 @@ export function crearEntorno(o: OpcionesEntorno): Entorno {
     limiteBusquedaSerieTenant: crearLimiteTasa(o.firestore, { maximo: MAXIMO_BUSQUEDAS_SERIE_POR_HORA, ventanaMs: 3_600_000, sal: 'busqueda-serie-tenant-v1' }),
     limiteTipoCambio: crearLimiteTasa(o.firestore, { maximo: MAXIMO_CAMBIOS_TIPO_CAMBIO_POR_HORA, ventanaMs: VENTANA_TIPO_CAMBIO_MS, sal: 'tipo-cambio-v1' }),
     limiteInicioSesion: crearLimiteTasa(o.firestore, { maximo: MAXIMO_INICIOS_SESION_POR_HORA, ventanaMs: 3_600_000, sal: 'inicio-sesion-v1' }),
+    limiteRespaldo: crearLimiteTasa(o.firestore, { maximo: MAXIMO_RESPALDOS_POR_HORA, ventanaMs: 3_600_000, sal: 'respaldo-auditoria-v1' }),
+    limiteConciliar: crearLimiteTasa(o.firestore, { maximo: MAXIMO_CONCILIACIONES_POR_HORA, ventanaMs: 3_600_000, sal: 'conciliar-v1' }),
     ahora,
     modulosDelTenant: lectoresModulos.modulos,
     estadoModulosDelTenant: lectoresModulos.estado,
@@ -154,6 +162,7 @@ export function crearEntorno(o: OpcionesEntorno): Entorno {
     comercialDelTenant,
     logoDelNegocio: crearLogoDelNegocio({ db, modulosDelTenant: lectoresModulos.modulos, baseMedios: o.mediosBaseUrl ?? '', avisar: (m, d) => logger.warn(m, d) }),
     redondeoDelTenant,
+    reportesPos: crearPuertoReportesPos(o.firestore as unknown as FirestoreReportes, async (t) => monedaCostoDe(await comercialDelTenant(t))),
     depsPos: async (tenantId) => ({
       db, inventarios: inventariosParaPos, catalogo: catalogoParaPos, comercial: await comercialDelTenant(tenantId), redondeo: await redondeoDelTenant(tenantId), ahora,
     }),

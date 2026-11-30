@@ -103,6 +103,7 @@ export function exigirCentavos(x: unknown, nombre: string, minimo = 0): number {
 
 // Rutas (todas bajo tenants/{t}/...).
 export const rutaConfig = (t: string): string => `tenants/${t}/pos_config/main`;
+export const rutaTiposCaja = (t: string): string => `tenants/${t}/pos_config/tipos_caja`;
 export const rutaTurnoActivo = (t: string): string => `tenants/${t}/pos_config/turno_activo`;
 export const rutaTurno = (t: string, id: string): string => `tenants/${t}/turnos/${id}`;
 export const rutaCarrito = (t: string, id: string): string => `tenants/${t}/carritos/${id}`;

@@ -41,6 +41,10 @@ const ACCIONES_INVENTARIOS: readonly (readonly [string, readonly Rol[]])[] = [
   ['conteos', ['caj', 'sup', 'adm']],
   ['exportarCsv', ['sup', 'adm']],
   ['exportarTotal', ['adm']],
+  // Resumen del período para el Tablero (D5: el supervisor también, sin costos).
+  ['resumenPeriodo', ['sup', 'adm']],
+  // Reportes de la página de Reportes (kardex, valorización, rotación, quiebres, operaciones, pedidos, garantías); costos solo adm.
+  ['reporte', ['sup', 'adm']],
 ];
 
 /** Manifiesto del módulo inventarios (lo registra el coordinador en `plataforma/registro.ts`). */

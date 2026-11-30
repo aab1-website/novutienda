@@ -14,9 +14,11 @@ import { Login } from './login.js';
 import { PantallaAprobaciones } from '../pantallas/pos/aprobaciones.js';
 import { PantallaCatalogo } from '../pantallas/consola/catalogo.js';
 import { PantallaConfiguracion } from '../pantallas/configuracion.js';
-import { PantallaInicio } from '../pantallas/inicio.js';
+import { PantallaInicio, type BloqueInicio } from '../pantallas/inicio.js';
+import { InicioPos } from '../pantallas/pos/inicio-pos.js';
 import { PantallaRegistroSistema } from '../pantallas/registro-sistema.js';
 import { PantallaReportes } from '../pantallas/reportes.js';
+import { REPORTES_INVENTARIO } from '../pantallas/inventarios/reportes-inventario.js';
 import { PantallaInventario } from '../pantallas/inventarios/inventario.js';
 import { PantallaManual } from '../pantallas/manual/manual.js';
 import { PantallaMermas } from '../pantallas/inventarios/mermas.js';
@@ -120,11 +122,19 @@ function ConfiguracionConRecibos({ sub }: { sub: string }): JSX.Element {
   return <PantallaConfiguracion sub={sub} {...(puedeVer('recibos') ? { plantillaRecibo: PestanaPlantillaRecibo } : {})} />;
 }
 
+/**
+ * Bloques de tarjetas de los módulos en el Tablero de inicio (PR-5): cada módulo aporta su componente con `{ periodo }`.
+ * Se montan solo si el rol ve su pantalla y el módulo está encendido (lo decide `PantallaInicio`).
+ */
+export const BLOQUES_INICIO: readonly BloqueInicio[] = [
+  { id: 'pos', pantalla: 'venta', Componente: InicioPos },
+];
+
 /** Mapa id de pantalla del registro → componente (L2-4); una prueba exige que sus claves sean las del registro. */
 export const COMPONENTES_PANTALLA: Readonly<Record<string, (p: { sub: string }) => JSX.Element>> = {
-  inicio: ({ sub }) => <PantallaInicio sub={sub} />,
+  inicio: ({ sub }) => <PantallaInicio sub={sub} bloques={BLOQUES_INICIO} />,
   registro: ({ sub }) => <PantallaRegistroSistema sub={sub} />,
-  reportes: ({ sub }) => <PantallaReportes sub={sub} />,
+  reportes: ({ sub }) => <PantallaReportes sub={sub} reportes={[...REPORTES_INVENTARIO]} />,
   venta: ({ sub }) => <PantallaVenta sub={sub} />,
   recibos: () => <PantallaRecibos />,
   inventario: ({ sub }) => <PantallaInventario sub={sub} />,

@@ -430,10 +430,10 @@ describe('doble: crédito, caja y anulaciones', () => {
   });
   it('un egreso mayor al efectivo se rechaza y los movimientos son idempotentes', async () => {
     const { e, turnoId } = await conTurno();
-    expect((await falla(e.api.llamar('registrarMovimientoCaja', { requestId: uuid(), movimiento: { tipo: 'egreso', moneda: 'BOB', monto: 10001, motivo: 'Compra' } }))).detalle.codigo).toBe('egreso-excede-efectivo');
+    expect((await falla(e.api.llamar('registrarMovimientoCaja', { requestId: uuid(), movimiento: { tipo: 'egreso', moneda: 'BOB', monto: 10001, motivo: 'Compra', categoriaId: 'otro-egreso' } }))).detalle.codigo).toBe('egreso-excede-efectivo');
     const requestId = uuid();
-    await e.api.llamar('registrarMovimientoCaja', { requestId, movimiento: { tipo: 'egreso', moneda: 'BOB', monto: 4000, motivo: 'Compra de bolsas' } });
-    const r = await e.api.llamar('registrarMovimientoCaja', { requestId, movimiento: { tipo: 'egreso', moneda: 'BOB', monto: 4000, motivo: 'Compra de bolsas' } });
+    await e.api.llamar('registrarMovimientoCaja', { requestId, movimiento: { tipo: 'egreso', moneda: 'BOB', monto: 4000, motivo: 'Compra de bolsas', categoriaId: 'otro-egreso' } });
+    const r = await e.api.llamar('registrarMovimientoCaja', { requestId, movimiento: { tipo: 'egreso', moneda: 'BOB', monto: 4000, motivo: 'Compra de bolsas', categoriaId: 'otro-egreso' } });
     expect(r.repetido).toBe(true);
     expect((await e.api.llamar('turnoActual', {}))?.totales.BOB?.egresos).toBe(4000);
     expect(await e.api.llamar('listarMovimientosCaja', { turnoId })).toHaveLength(1);
