@@ -27,6 +27,24 @@ describe('TiposCaja (Configuración, solo administrador)', () => {
     }
   });
 
+  it('avisa al cerrar la pestaña si hay cambios sin guardar, y deja de avisar al guardar', async () => {
+    const e = crearEntorno('adm');
+    render(h(ProveedorGuardia, null, e.envolver(h(TiposCaja as never, null) as never)));
+    const u = userEvent.setup();
+    const cierre = (): boolean => {
+      const ev = new Event('beforeunload', { cancelable: true });
+      window.dispatchEvent(ev);
+      return ev.defaultPrevented;
+    };
+    const nombre = (await screen.findAllByLabelText(/Nombre del tipo \(egreso\)/))[0]!;
+    expect(cierre()).toBe(false);
+    await u.type(nombre, ' x');
+    await waitFor(() => expect(cierre()).toBe(true));
+    await u.click(screen.getAllByRole('button', { name: 'Guardar tipos' })[0]!);
+    await screen.findByText('Tipos guardados.');
+    await waitFor(() => expect(cierre()).toBe(false));
+  });
+
   it('el administrador agrega un tipo, lo guarda y el catálogo queda con su id', async () => {
     const e = crearEntorno('adm');
     render(e.envolver(h(TiposCaja as never, null) as never));
