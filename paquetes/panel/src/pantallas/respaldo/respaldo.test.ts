@@ -61,7 +61,7 @@ describe('lógica de la copia de seguridad', () => {
     expect(nombreArchivoRespaldo('2026-11-29')).toBe('copia-de-seguridad-2026-11-29.xlsx');
   });
   it('el registro tiene inventario, ventas y caja, y recibos', () => {
-    expect(FUENTES_RESPALDO.map((f) => f.id).sort()).toEqual(['inventario', 'pos', 'recibos']);
+    expect(FUENTES_RESPALDO.map((f) => f.id).sort()).toEqual(['auditoria', 'inventario', 'pos', 'recibos']);
   });
 });
 
@@ -93,7 +93,7 @@ describe('pantalla Copia de seguridad', () => {
     expect(nombres.length).toBeGreaterThan(2);
     expect(new Set(nombres.map((n) => n.toLowerCase())).size).toBe(nombres.length);
     for (const n of nombres) expect(n.length).toBeLessThanOrEqual(31);
-    const prefijos = ['Ventas y caja - ', 'Recibos - ', 'Inventario - '];
+    const prefijos = ['Ventas y caja - ', 'Recibos - ', 'Sistema - ', 'Inventario - '];
     for (const pre of prefijos) expect(nombres.some((n) => n.startsWith(pre))).toBe(true);
     expect(nombres.every((n) => prefijos.some((pre) => n.startsWith(pre)))).toBe(true);
   });
@@ -105,6 +105,7 @@ describe('pantalla Copia de seguridad', () => {
       e.como(rol);
       await expect(e.api.llamar('exportarRespaldoPos', {})).rejects.toThrow();
       await expect(e.api.llamar('exportarRespaldoRecibos', {})).rejects.toThrow();
+      await expect(e.api.llamar('exportarRespaldoAuditoria', {})).rejects.toThrow();
     }
   });
 

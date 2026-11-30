@@ -27,7 +27,6 @@ export interface FuenteRespaldo {
 
 /**
  * Registro de fuentes. Para sumar una parte se agrega UNA fila aquí cuando su entrada exista en `api/contrato.ts`.
- * Pendiente: Registro del sistema (`sistema.exportarRespaldo`, hoja de Auditoría, pantalla `registro`), con la misma forma `{ hojas, recortado }`.
  * Las celdas llegan SIN neutralizar: el único que las neutraliza es el escritor `util/xlsx.ts`, una sola vez, al armar el libro.
  */
 export const FUENTES_RESPALDO: readonly FuenteRespaldo[] = [
@@ -44,6 +43,13 @@ export const FUENTES_RESPALDO: readonly FuenteRespaldo[] = [
     prefijo: 'Recibos',
     pantalla: 'recibos',
     obtener: (api) => api.llamar('exportarRespaldoRecibos', {}),
+  },
+  {
+    id: 'auditoria',
+    etiqueta: 'Registro del sistema: qué se hizo, quién y cuándo',
+    prefijo: 'Sistema',
+    pantalla: 'registro',
+    obtener: (api) => api.llamar('exportarRespaldoAuditoria', {}),
   },
   {
     id: 'inventario',
