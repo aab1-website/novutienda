@@ -170,9 +170,15 @@ describe('registro del sistema: consola.auditoria (Central) y consola.registrarI
     expect(r.truncado).toBe(true);
     expect(JSON.stringify(r)).not.toContain('secreto');
   });
-  it('rechaza acción y usuario a la vez, y un rango de más de 366 días', async () => {
+  it('con acción y persona a la vez: consulta exacta por acción y la persona se filtra en esa ventana', async () => {
+    const f = auditoriaFalsa(5);
+    const r = (await llamar('auditoria', ctx(f.db), { accion: 'pos.venta', uid: 'u2' })) as { entradas: unknown[]; truncado: boolean };
+    expect(f.ultima().filtros.map(([c, op]) => `${c} ${op}`)).toEqual(['accion ==']);
+    expect(f.ultima().tope).toBe(1000);
+    expect(r.entradas).toEqual([]);
+  });
+  it('rechaza un rango de más de 366 días', async () => {
     const f = auditoriaFalsa(0);
-    await expect(llamar('auditoria', ctx(f.db), { accion: 'pos.venta', uid: 'u2' })).rejects.toMatchObject({ code: 'invalid-argument' });
     await expect(llamar('auditoria', ctx(f.db), { desde: 0, hasta: 367 * 86_400_000 })).rejects.toMatchObject({ code: 'invalid-argument' });
   });
   it('el inicio de sesión escribe una entrada de auditoría sin IP ni correo; un token viejo o el tope no escriben', async () => {
@@ -222,5 +228,40 @@ describe('consola.exportarRespaldo (hoja de auditoría de la copia de seguridad,
     expect((await llamar(ctx(20_001).c)).recortado).toBe(true);
     await expect(llamar(ctx(1, 'sup').c)).rejects.toMatchObject({ code: 'permission-denied' });
     await expect(llamar(ctx(1, 'adm', false).c)).rejects.toMatchObject({ code: 'resource-exhausted' });
+  });
+});
+
+describe('consola.conciliar (diagnóstico en vivo, PR-13)', () => {
+  /** Firestore con colecciones fijas; `limit` recorta como el real. */
+  const fs = (cols: Record<string, { id: string; datos: Record<string, unknown> }[]>) => ({
+    collection: (ruta: string) => {
+      const docs = cols[ruta.split('/').pop() ?? ''] ?? [];
+      const consulta = { limit: (n: number) => ({ get: async () => ({ docs: docs.slice(0, n).map((d) => ({ id: d.id, data: () => d.datos })) }) }) };
+      return { select: () => consulta };
+    },
+  });
+  const ctx = (db: unknown, permitido = true): Contexto =>
+    ({ tenantId: T, rol: 'adm', sesion: { uid: 'u1' }, e: { firestore: db, ahora: () => DESDE, limiteConciliar: { intentar: async () => ({ permitido, reintentarEnSeg: 60 }) } } }) as never;
+  const llamar = async (c: Contexto): Promise<unknown> => accionesSistema['conciliar']!.ejecutar(c, {});
+
+  it('devuelve las diferencias del conciliador del coordinador, con lo revisado', async () => {
+    const db = fs({
+      ventas: [{ id: 'v1', datos: { estado: 'confirmada', lineas: [{ productoId: 'p', almacenId: 'tienda', cantidad: 1 }] } }],
+      productos: [{ id: 'p', datos: { stockTotal: 0 } }],
+    });
+    const r = (await llamar(ctx(db))) as { completo: boolean; total: number; diferencias: { invariante: string; objeto: string }[]; revisados: Record<string, number> };
+    expect(r.completo).toBe(true);
+    expect(r.total).toBe(1);
+    expect(r.diferencias[0]).toMatchObject({ invariante: 'I1', objeto: 'venta v1' });
+    expect(r.revisados).toEqual({ ventas: 1, turnos: 0, movimientos: 0, productos: 1 });
+  });
+  it('si una colección pasa el tope, no concilia (datos cortados darían diferencias falsas)', async () => {
+    const muchas = Array.from({ length: 5_001 }, (_, i) => ({ id: `m${i}`, datos: { operacionId: 'x', productoId: 'p', ubicacionId: 't', delta: 1 } }));
+    const r = (await llamar(ctx(fs({ movimientos: muchas })))) as { completo: boolean; diferencias: unknown[] };
+    expect(r).toMatchObject({ completo: false, total: 0 });
+    expect(r.diferencias).toEqual([]);
+  });
+  it('respeta el tope por hora', async () => {
+    await expect(llamar(ctx(fs({}), false))).rejects.toMatchObject({ code: 'resource-exhausted' });
   });
 });

@@ -4,14 +4,14 @@
 import type { JSX } from 'preact';
 import { useState } from 'preact/hooks';
 import type { TipoPeriodo } from '@novutienda/nucleo';
-import type { EntradaAuditoriaVista, UsuarioVista } from '../api/tipos.js';
+import type { EntradaAuditoriaVista, ResultadoConciliacion, UsuarioVista } from '../api/tipos.js';
 import { Alerta, Boton, Cargando, ErrorCarga, Pestanas, Seccion, Selector, fechaHora } from '../ui/comun.js';
 import { useApp } from '../ui/contexto.js';
-import { useCarga } from '../ui/hooks.js';
+import { BotonesExportar } from '../ui/exportar.js';
+import { useAccion, useCarga } from '../ui/hooks.js';
 import { SelectorPeriodo, textoPeriodo, usePeriodo } from '../ui/periodo.js';
 import { Tabla } from '../ui/tabla.js';
 import { ACCIONES_REGISTRO, nombreAccion } from '../util/acciones-auditoria.js';
-import { aCsv, descargarTexto } from '../util/csv.js';
 import { textoAlerta } from './inicio.js';
 
 /** Entradas por consulta (el servidor acepta hasta 200 y avisa si hay más). */
@@ -22,7 +22,15 @@ const PESTANAS = [
   { id: 'acciones', titulo: 'Acciones' },
   { id: 'sesiones', titulo: 'Inicios de sesión' },
   { id: 'alertas', titulo: 'Alertas' },
+  { id: 'cuadre', titulo: '¿Todo cuadra?' },
 ] as const;
+
+const QUE_REVISA: Readonly<Record<string, string>> = {
+  I1: 'Ventas e inventario',
+  I2: 'Pedidos de WhatsApp e inventario',
+  I3: 'Existencias y movimientos',
+  I4: 'Caja de cada turno',
+};
 
 /** Usuario legible: el correo del personal (no es dato de un cliente) y su rol. */
 function quien(a: EntradaAuditoriaVista, usuarios: readonly UsuarioVista[] | undefined): string {
@@ -52,12 +60,6 @@ function Entradas({ soloSesiones }: { soloSesiones: boolean }): JSX.Element {
     [api, p?.desdeMs, p?.hastaMs, filtroAccion, uid],
   );
   const filas = (carga.datos?.entradas ?? []).filter((a) => uid === '' || a.uid === uid);
-  const exportar = (): void => {
-    descargarTexto(
-      soloSesiones ? 'inicios-de-sesion.csv' : 'registro-del-sistema.csv',
-      aCsv(['fecha', 'usuario', 'rol', 'accion', 'codigo', 'motivo'], filas.map((a) => [fechaHora(a.fecha), quien(a, usuarios.datos), a.rol, nombreAccion(a.accion), a.accion, a.motivo ?? ''])),
-    );
-  };
   const opcionesUsuario = [{ valor: '', texto: 'Todas las personas' }, ...(usuarios.datos ?? []).filter((u) => u.estado !== 'invitado').map((u) => ({ valor: u.uid, texto: u.correo || u.uid }))];
   return (
     <Seccion titulo={soloSesiones ? 'Inicios de sesión' : 'Acciones registradas'}>
@@ -70,11 +72,14 @@ function Entradas({ soloSesiones }: { soloSesiones: boolean }): JSX.Element {
         )}
         <Selector etiqueta="Persona" valor={uid} onCambio={setUid} opciones={opcionesUsuario} />
       </div>
-      <div class="fila">
-        <Boton variante="secundario" onClick={exportar} deshabilitado={filas.length === 0}>
-          Descargar CSV
-        </Boton>
-      </div>
+      {p !== null && (
+        <BotonesExportar
+          nombre={soloSesiones ? 'Inicios de sesion' : 'Registro del sistema'}
+          periodo={p}
+          encabezados={['Fecha y hora', 'Persona', 'Rol', 'Acción', 'Código', 'Motivo']}
+          filas={filas.map((a) => [fechaHora(a.fecha), quien(a, usuarios.datos), ROL_TEXTO[a.rol] ?? a.rol, nombreAccion(a.accion), a.accion, a.motivo ?? ''])}
+        />
+      )}
       {(carga.cargando || control.resultado.estado === 'cargando') && <Cargando />}
       {carga.error !== null && <ErrorCarga error={carga.error} reintentar={carga.recargar} />}
       {carga.datos?.truncado === true && (
@@ -125,13 +130,72 @@ function Alertas(): JSX.Element {
   );
 }
 
+/**
+ * Diagnóstico de conciliación (solo administrador): revisa, a pedido, que cada venta y cada pedido haya movido el
+ * inventario que corresponde, que las existencias sean la suma de sus movimientos y que la caja de cada turno cerrado
+ * salga de sus operaciones. No se corre solo: lee todo el historial y tiene un tope por hora.
+ */
+function Cuadre(): JSX.Element {
+  const { api } = useApp();
+  const accion = useAccion();
+  const [r, setR] = useState<ResultadoConciliacion | null>(null);
+  const revisar = (): void => {
+    void accion.ejecutar(async () => setR(await api.llamar('conciliar', {})));
+  };
+  return (
+    <Seccion titulo="¿Todo cuadra?">
+      <p class="texto-suave">
+        Revisa todo el historial del negocio: que cada venta y cada pedido de WhatsApp hayan descontado el inventario que corresponde (y lo
+        hayan devuelto si se anularon), que cada existencia sea la suma de sus movimientos y que la caja de cada turno cerrado salga de sus
+        ventas, cobros y movimientos. Puede tardar unos segundos y se puede usar hasta 3 veces por hora.
+      </p>
+      <div class="fila">
+        <Boton onClick={revisar} ocupado={accion.ocupado}>Revisar ahora</Boton>
+      </div>
+      {r !== null && (
+        <>
+          {!r.completo ? (
+            <Alerta tipo="info">El negocio tiene más registros de los que esta revisión puede leer de una vez, así que no se revisó: pida a NovuTienda una revisión completa.</Alerta>
+          ) : r.total === 0 ? (
+            <Alerta tipo="ok">
+              Todo cuadra. Se revisaron {r.revisados.ventas} ventas, {r.revisados.turnos} turnos, {r.revisados.movimientos} movimientos y {r.revisados.productos} productos.
+            </Alerta>
+          ) : (
+            <>
+              <Alerta>
+                Hay {r.total} diferencia{r.total === 1 ? '' : 's'}{r.total > r.diferencias.length ? ` (se muestran las primeras ${r.diferencias.length})` : ''}. Avise a NovuTienda
+                con esta lista.
+              </Alerta>
+              <Tabla
+                titulo="Diferencias encontradas"
+                vistaCelular="tarjetas"
+                filas={r.diferencias}
+                clave={(d) => `${d.invariante}-${d.objeto}-${d.detalle}`}
+                vacio={{ titulo: 'Sin diferencias' }}
+                columnas={[
+                  { id: 'que', titulo: 'Qué se revisó', valor: (d) => QUE_REVISA[d.invariante] ?? d.invariante },
+                  { id: 'objeto', titulo: 'Dónde', valor: (d) => d.objeto },
+                  { id: 'detalle', titulo: 'Qué no cuadra', valor: (d) => d.detalle },
+                ]}
+              />
+            </>
+          )}
+        </>
+      )}
+    </Seccion>
+  );
+}
+
 export function PantallaRegistroSistema({ sub }: { sub: string }): JSX.Element {
-  const actual = PESTANAS.find((p) => p.id === sub)?.id ?? 'acciones';
+  const { puedeVer } = useApp();
+  // El diagnóstico es solo del administrador (la pantalla Usuarios es solo suya: sirve de señal del rol).
+  const items = PESTANAS.filter((p) => p.id !== 'cuadre' || puedeVer('usuarios'));
+  const actual = items.find((p) => p.id === sub)?.id ?? 'acciones';
   return (
     <div>
       <h1>Registro del sistema</h1>
-      <Pestanas etiqueta="Registro del sistema" base="registro" actual={actual} items={PESTANAS} />
-      {actual === 'alertas' ? <Alertas /> : <Entradas key={actual} soloSesiones={actual === 'sesiones'} />}
+      <Pestanas etiqueta="Registro del sistema" base="registro" actual={actual} items={items} />
+      {actual === 'alertas' ? <Alertas /> : actual === 'cuadre' ? <Cuadre /> : <Entradas key={actual} soloSesiones={actual === 'sesiones'} />}
     </div>
   );
 }

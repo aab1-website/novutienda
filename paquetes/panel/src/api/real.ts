@@ -358,6 +358,39 @@ export const TRADUCCION: { readonly [N in NombreCallable]: Traduccion<N> } = {
     usa: ['pos.resumenPeriodo'],
     ejecutar: async (c, e) => (await c.llamar('pos', 'resumenPeriodo', { desde: e.desde, hasta: e.hasta, zona: e.zona })) as never,
   },
+  reporteVentas: {
+    usa: ['pos.reporteVentas'],
+    ejecutar: async (c, e) => (await c.llamar('pos', 'reporteVentas', { desde: e.desde, hasta: e.hasta, zona: e.zona, agrupacion: e.agrupacion })) as never,
+  },
+  reporteAnulaciones: {
+    usa: ['pos.reporteAnulaciones'],
+    ejecutar: async (c, e) => (await c.llamar('pos', 'reporteAnulaciones', { desde: e.desde, hasta: e.hasta, zona: e.zona })) as never,
+  },
+  reporteDescuentos: {
+    usa: ['pos.reporteDescuentos'],
+    ejecutar: async (c, e) => (await c.llamar('pos', 'reporteDescuentos', { desde: e.desde, hasta: e.hasta, zona: e.zona })) as never,
+  },
+  reporteCierres: {
+    usa: ['pos.reporteCierres'],
+    ejecutar: async (c, e) => (await c.llamar('pos', 'reporteCierres', { desde: e.desde, hasta: e.hasta, zona: e.zona })) as never,
+  },
+  reporteCaja: {
+    usa: ['pos.reporteCaja'],
+    ejecutar: async (c, e) => (await c.llamar('pos', 'reporteCaja', { desde: e.desde, hasta: e.hasta, zona: e.zona })) as never,
+  },
+  reporteCreditos: {
+    usa: ['pos.reporteCreditos'],
+    ejecutar: async (c) => (await c.llamar('pos', 'reporteCreditos', {})) as never,
+  },
+  exportarReporteCsv: {
+    usa: ['pos.exportarReporteCsv'],
+    ejecutar: async (c, e) => (await c.llamar('pos', 'exportarReporteCsv', sinVacios({ reporte: e.reporte, agrupacion: e.agrupacion, desde: e.desde, hasta: e.hasta, zona: e.zona }))) as never,
+  },
+  // Tipos de ingreso y egreso de la caja y depósitos en banco.
+  leerTiposCaja: directa('pos', 'leerTiposCaja'),
+  guardarTiposCaja: directa('pos', 'guardarTiposCaja'),
+  registrarDeposito: directa('pos', 'registrarDeposito'),
+  anularDeposito: directa('pos', 'anularDeposito'),
 
   // ---- Inventarios ----
   // Alta, edición y cambio de precio viven en Inventarios: precios y costo en centavos de USD, sin conversión; `null` vacía
@@ -397,6 +430,18 @@ export const TRADUCCION: { readonly [N in NombreCallable]: Traduccion<N> } = {
       const r = await c.llamar('inventarios', 'exportarTotal', {});
       return { hojas: campo<Salida<'exportarInventarioTotal'>['hojas']>(r, 'hojas'), recortado: campo(r, 'recortado') === true, seriesRecortadas: campo(r, 'seriesRecortadas') === true };
     },
+  },
+  resumenPeriodoInventario: {
+    usa: ['inventarios.resumenPeriodo'],
+    ejecutar: async (c, e) => (await c.llamar('inventarios', 'resumenPeriodo', { desde: e.periodo.desde, hasta: e.periodo.hasta, zona: e.periodo.zona })) as unknown as Salida<'resumenPeriodoInventario'>,
+  },
+  reporteInventario: {
+    usa: ['inventarios.reporte'],
+    ejecutar: async (c, e) => (await c.llamar('inventarios', 'reporte', {
+      tipo: e.tipo, desde: e.periodo.desde, hasta: e.periodo.hasta, zona: e.periodo.zona,
+      ...(e.productoId !== undefined ? { productoId: e.productoId } : {}), ...(e.ubicacionId !== undefined ? { ubicacionId: e.ubicacionId } : {}),
+      ...(e.dias !== undefined ? { dias: e.dias } : {}), ...(e.criterio !== undefined ? { criterio: e.criterio } : {}), ...(e.subtipo !== undefined ? { subtipo: e.subtipo } : {}),
+    })) as unknown as Salida<'reporteInventario'>,
   },
   listarProductos: {
     usa: ['inventarios.listarProductos', 'inventarios.costos'],
@@ -657,6 +702,22 @@ export const TRADUCCION: { readonly [N in NombreCallable]: Traduccion<N> } = {
         filas: (Array.isArray(h['filas']) ? h['filas'] : []).map((f) => (Array.isArray(f) ? f.map((x) => (typeof x === 'string' || typeof x === 'number' ? String(x) : '')) : [])),
       }));
       return { hojas, recortado: r['recortado'] === true };
+    },
+  },
+  conciliar: {
+    usa: ['consola.conciliar'],
+    ejecutar: async (c) => {
+      const r = (await c.llamar('consola', 'conciliar', {})) as Obj;
+      const rev = (r['revisados'] ?? {}) as Obj;
+      const n = (x: unknown): number => (typeof x === 'number' && Number.isFinite(x) ? x : 0);
+      return {
+        completo: r['completo'] === true,
+        total: n(r['total']),
+        diferencias: lista(r, 'diferencias')
+          .filter((d) => d['invariante'] === 'I1' || d['invariante'] === 'I2' || d['invariante'] === 'I3' || d['invariante'] === 'I4')
+          .map((d) => ({ invariante: d['invariante'] as 'I1', objeto: texto(d['objeto']), detalle: texto(d['detalle']) })),
+        revisados: { ventas: n(rev['ventas']), turnos: n(rev['turnos']), movimientos: n(rev['movimientos']), productos: n(rev['productos']) },
+      };
     },
   },
   registrarInicioSesion: {

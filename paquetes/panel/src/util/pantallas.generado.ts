@@ -15,6 +15,7 @@ export interface PantallaGenerada {
 /** Pantallas del panel según el registro, por `orden`. */
 export const PANTALLAS: readonly PantallaGenerada[] = [
   { id: 'inicio', titulo: 'Inicio', roles: ['sup', 'adm'], orden: 5, modulo: 'panel' },
+  { id: 'reportes', titulo: 'Reportes', roles: ['sup', 'adm'], orden: 7, modulo: 'panel' },
   { id: 'venta', titulo: 'Venta', roles: ['caj', 'sup', 'adm'], orden: 10, modulo: 'pos' },
   { id: 'recibos', titulo: 'Recibos', roles: ['caj', 'sup', 'adm'], orden: 20, modulo: 'recibos', tituloPorRol: { caj: 'Mis recibos' } },
   { id: 'inventario', titulo: 'Inventario', roles: ['sup', 'adm'], orden: 30, modulo: 'inventarios' },

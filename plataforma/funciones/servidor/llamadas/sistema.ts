@@ -12,6 +12,7 @@ import { leerCotizacionDe, registrarAuditoria, SinCotizacionUtilizable, validarR
 import { accion, moduloApagado, type TablaImplementaciones } from './marco.js';
 import { LIMITE, MS, UID, VACIO, objeto, validarRango } from './comunes.js';
 import { contarPendientes, hostsDelTenant, type FirestoreInicio } from '../../../coordinador/inicio.js';
+import { conciliar, type DatosConciliacion, type DocConciliacion } from '../../../coordinador/conciliacion.js';
 
 const ruta = (t: string, col: string): string => `tenants/${t}/${col}`;
 
@@ -71,6 +72,31 @@ export function motivoExportable(m: string): string {
 
 /** Descargas de la copia de seguridad de auditoría por persona y hora. */
 export const MAXIMO_RESPALDOS_POR_HORA = 5;
+/** Diagnósticos de conciliación por comercio y hora (cada uno lee el kardex completo). */
+export const MAXIMO_CONCILIACIONES_POR_HORA = 3;
+/** Documentos que el diagnóstico lee como máximo por colección; más allá avisa que no revisó todo. */
+export const MAX_DOCS_CONCILIACION = 5_000;
+/** Diferencias que se devuelven como máximo (las primeras; el total sale aparte). */
+export const MAX_DIFERENCIAS = 100;
+
+/**
+ * Colecciones del tenant que lee el diagnóstico y SOLO los campos que usa el conciliador (`select`): menos memoria y nada
+ * de datos de clientes en la función (las ventas no traen `cliente`).
+ */
+const COLECCIONES_CONCILIACION: Readonly<Record<keyof DatosConciliacion, { readonly col: string; readonly campos: readonly string[] }>> = {
+  ventas: { col: 'ventas', campos: ['estado', 'lineas', 'turnoId', 'moneda', 'pagos'] },
+  anulaciones: { col: 'anulaciones', campos: ['turnoIdReembolso', 'moneda', 'reembolsos', 'creditoCancelado'] },
+  operaciones: { col: 'operaciones', campos: ['tipo'] },
+  movimientos: { col: 'movimientos', campos: ['operacionId', 'productoId', 'ubicacionId', 'delta'] },
+  existencias: { col: 'existencias', campos: ['productoId', 'ubicacionId', 'cantidad'] },
+  productos: { col: 'productos', campos: ['stockTotal'] },
+  turnos: { col: 'turnos', campos: ['estado', 'totales'] },
+  cobros: { col: 'cobros_credito', campos: ['turnoId', 'moneda', 'medio', 'monto'] },
+  movimientosCaja: { col: 'movimientos_caja', campos: ['turnoId', 'moneda', 'tipo', 'monto'] },
+};
+
+/** Con acción y persona a la vez, cuántas entradas de esa acción se revisan para filtrar la persona. */
+const VENTANA_AMBOS_FILTROS = 1000;
 
 /** Tope de entradas por consulta del registro del sistema. */
 export const MAX_ENTRADAS_REGISTRO = 200;
@@ -140,30 +166,34 @@ export const accionesSistema: TablaImplementaciones = {
 
   /**
    * Auditoría del tenant (sup, adm), de la más reciente a la más antigua. Devuelve solo los campos de la vista (sin los
-   * resúmenes antes/después). Rango por `en`. Con `accion` o `uid` la consulta es EXACTA sobre los índices
-   * auditoria(accion asc, en desc) y auditoria(uid asc, en desc): ya no filtra en memoria una ventana de 1000. `truncado`
-   * avisa si hay más entradas que el límite. Movida desde consola (29/11/2026), mismo contrato.
+   * resúmenes antes/después). Rango por `en`. Con `accion` o con `uid` la consulta es EXACTA sobre los índices
+   * auditoria(accion asc, en desc) y auditoria(uid asc, en desc); con los dos, exacta por acción y la persona se filtra en
+   * una ventana de 1000. `truncado` avisa si hay más entradas. Movida desde consola (29/11/2026), mismo contrato.
    */
   auditoria: accion({
     esquema: objeto({ desde: MS.optional(), hasta: MS.optional(), accion: z.string().min(1).max(60).optional(), uid: UID.optional(), limite: z.number().int().min(1).max(MAX_ENTRADAS_REGISTRO).optional() }),
     ejecutar: async (c, d) => {
       validarRango(d.desde, d.hasta);
-      if (d.accion !== undefined && d.uid !== undefined) throw new HttpsError('invalid-argument', 'Filtre por acción o por usuario, no por ambos a la vez.');
       const limite = d.limite ?? 100;
+      // Con acción Y persona a la vez (contrato previo): consulta exacta por acción sobre su índice y la persona se
+      // filtra sobre esa ventana de 1000; `truncado` avisa si la ventana no alcanzó.
+      const ambos = d.accion !== undefined && d.uid !== undefined;
       let q = c.e.firestore.collection(ruta(c.tenantId, 'auditoria')) as FirebaseFirestore.Query;
       if (d.accion !== undefined) q = q.where('accion', '==', d.accion);
-      if (d.uid !== undefined) q = q.where('uid', '==', d.uid);
+      else if (d.uid !== undefined) q = q.where('uid', '==', d.uid);
       if (d.desde !== undefined) q = q.where('en', '>=', new Date(d.desde));
       if (d.hasta !== undefined) q = q.where('en', '<=', new Date(d.hasta));
-      const snap = await q.orderBy('en', 'desc').limit(limite + 1).get();
-      const entradas = snap.docs.slice(0, limite).map((e) => {
+      const ventana = ambos ? VENTANA_AMBOS_FILTROS : limite + 1;
+      const snap = await q.orderBy('en', 'desc').limit(ventana).get();
+      const filtrados = ambos ? snap.docs.filter((e) => datosDe(e)['uid'] === d.uid) : snap.docs;
+      const entradas = filtrados.slice(0, limite).map((e) => {
         const x = datosDe(e);
         return {
           id: e.id, fecha: fechaIso(x['en']), uid: x['uid'], rol: x['rol'], accion: x['accion'], ruta: x['ruta'],
           ...(typeof x['motivo'] === 'string' ? { motivo: x['motivo'] } : {}),
         };
       });
-      return { entradas, truncado: snap.docs.length > limite };
+      return { entradas, truncado: filtrados.length > limite || (ambos && snap.docs.length >= VENTANA_AMBOS_FILTROS) };
     },
   }),
 
@@ -218,6 +248,38 @@ export const accionesSistema: TablaImplementaciones = {
         registrarAuditoria(tx, { tenantId: c.tenantId, uid: c.sesion.uid, rol: 'adm', accion: 'sistema.respaldo-auditoria', ruta: 'auditoria', resumenDespues: { filas: filas.length, recortado } });
       });
       return { hojas: [{ nombre: 'Auditoría', filas: [['Fecha', 'Persona (id)', 'Rol', 'Acción', 'Ruta', 'Motivo'], ...filas] }], recortado };
+    },
+  }),
+  /**
+   * Diagnóstico de conciliación en vivo (PR-13, solo administrador): corre las invariantes I1-I4 del coordinador sobre los
+   * datos del negocio y devuelve las diferencias en palabras de usuaria (ids, nunca datos de clientes). Lee el kardex
+   * completo, colección por colección (no en paralelo) y solo los campos que usa: a lo sumo 5 000 documentos por
+   * colección y 3 veces por hora y comercio. Si alguna colección tiene más, NO concilia (con datos cortados saldrían
+   * diferencias que no existen): responde `completo: false` sin diferencias.
+   */
+  conciliar: accion({
+    esquema: VACIO,
+    ejecutar: async (c) => {
+      const limite = (c.e as Partial<{ limiteConciliar: { intentar(clave: string, ahoraMs: number): Promise<{ permitido: boolean; reintentarEnSeg?: number }> } }>).limiteConciliar;
+      if (limite === undefined) throw new HttpsError('internal', 'Error interno.');
+      const r = await limite.intentar(`conciliar:${c.tenantId}`, c.e.ahora());
+      if (!r.permitido) throw new HttpsError('resource-exhausted', 'Ya se revisó varias veces en esta hora. Intente más tarde.', { codigo: 'limite-conciliar', reintentarEnSeg: r.reintentarEnSeg });
+      const datos: Partial<Record<keyof DatosConciliacion, DocConciliacion[]>> = {};
+      for (const [k, { col, campos }] of Object.entries(COLECCIONES_CONCILIACION) as [keyof DatosConciliacion, { col: string; campos: readonly string[] }][]) {
+        const snap = await c.e.firestore.collection(ruta(c.tenantId, col)).select(...campos).limit(MAX_DOCS_CONCILIACION + 1).get();
+        if (snap.docs.length > MAX_DOCS_CONCILIACION) {
+          return { completo: false, total: 0, diferencias: [], revisados: { ventas: 0, turnos: 0, movimientos: 0, productos: 0 } };
+        }
+        datos[k] = snap.docs.map((d) => ({ id: d.id, datos: datosDe(d) }));
+      }
+      const completos = datos as DatosConciliacion;
+      const diferencias = conciliar(completos);
+      return {
+        completo: true,
+        total: diferencias.length,
+        diferencias: diferencias.slice(0, MAX_DIFERENCIAS),
+        revisados: { ventas: completos.ventas.length, turnos: completos.turnos.length, movimientos: completos.movimientos.length, productos: completos.productos.length },
+      };
     },
   }),
 };

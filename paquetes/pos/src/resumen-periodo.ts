@@ -6,7 +6,8 @@ import { ErrorPos } from './errores.js';
 import { enteroDe, ordenarMonedas, textoDe } from './lectura.js';
 import { leerAnulacion, type AnulacionReporte } from './reporte.js';
 import { MEDIOS_PAGO, MONEDA_ISO, ORDEN_MONEDAS_POR_OMISION, type MedioPago, type VentaPos } from './tipos.js';
-import type { MovimientoCaja } from './caja.js';
+import type { AnulacionDeposito, MovimientoCaja } from './caja.js';
+import { resumirDepositos, sumarPorTipo, type MontoPorTipo, type ResumenDepositos } from './tipos-caja.js';
 
 /** Documentos que el resumen de un período lee como máximo por colección; si hay más, `truncado`. */
 export const MAX_DOCS_PERIODO = 2000;
@@ -38,15 +39,44 @@ export function leerCobroCredito(d: Datos | undefined): CobroCredito {
   };
 }
 
-/** Movimiento de caja (`movimientos_caja/{id}`): valida lo que usa el resumen. */
+const conTexto = (clave: string, valor: string | undefined): Record<string, string> => (valor === undefined ? {} : { [clave]: valor });
+
+/** Texto opcional de un movimiento: ausente o vacío = no hay; de otro tipo = dato corrupto. */
+function textoOpcional(d: Datos, campo: string): string | undefined {
+  const x = d[campo];
+  if (x === undefined || x === null || x === '') return undefined;
+  if (typeof x !== 'string') throw corrupto(`${campo} del movimiento`);
+  return x;
+}
+
+function leerAnulacionMovimiento(x: unknown): AnulacionDeposito | undefined {
+  if (x === undefined || x === null) return undefined;
+  if (!esObjeto(x)) throw corrupto('anulación del depósito');
+  const efecto = x['efectoCaja'];
+  if (efecto !== 'contramovimiento' && efecto !== 'ninguno') throw corrupto('efecto de la anulación');
+  const rol = x['rol'];
+  if (rol !== 'caj' && rol !== 'sup' && rol !== 'adm') throw corrupto('rol de la anulación');
+  const contra = textoOpcional(x, 'contramovimientoId');
+  return {
+    requestId: textoDe(x, 'requestId'), por: textoDe(x, 'por'), rol, motivo: typeof x['motivo'] === 'string' ? x['motivo'] : '', enMs: enteroDe(x, 'enMs'), efectoCaja: efecto,
+    ...(contra !== undefined ? { contramovimientoId: contra } : {}),
+  };
+}
+
+/** Movimiento de caja (`movimientos_caja/{id}`): valida lo que usa el resumen. Los campos de tipo son opcionales (documentos anteriores). */
 export function leerMovimientoCaja(d: Datos | undefined): MovimientoCaja {
   if (!esObjeto(d)) throw corrupto('movimiento de caja');
   const tipo = d['tipo'];
   const moneda = d['moneda'];
   if (tipo !== 'ingreso' && tipo !== 'egreso') throw corrupto('tipo del movimiento');
   if (typeof moneda !== 'string' || !MONEDA_ISO.test(moneda)) throw corrupto('moneda del movimiento');
+  const anulacion = leerAnulacionMovimiento(d['anulacion']);
   return {
     requestId: textoDe(d, 'requestId'), tipo, moneda, monto: enteroDe(d, 'monto'), motivo: typeof d['motivo'] === 'string' ? d['motivo'] : '',
+    ...(typeof d['comprobante'] === 'string' && d['comprobante'] !== '' ? { comprobante: d['comprobante'] } : {}),
+    ...conTexto('categoriaId', textoOpcional(d, 'categoriaId')), ...conTexto('categoriaNombre', textoOpcional(d, 'categoriaNombre')),
+    ...conTexto('banco', textoOpcional(d, 'banco')), ...conTexto('anulaA', textoOpcional(d, 'anulaA')),
+    ...(anulacion !== undefined ? { anulacion } : {}),
     turnoId: textoDe(d, 'turnoId'), registradoPor: textoDe(d, 'registradoPor'), creadoEnMs: enteroDe(d, 'creadoEnMs'),
   };
 }
@@ -78,8 +108,15 @@ export interface ResumenPeriodoMoneda {
   readonly luegoAnuladas: CantidadMonto;
   readonly cobradoPorMedio: { readonly efectivo: number; readonly qr: number; readonly transferencia: number; readonly credito: number };
   readonly cobrosCredito: CantidadMonto;
-  readonly ingresos: CantidadMonto;
-  readonly egresos: CantidadMonto;
+  readonly ingresos: CantidadMontoPorTipo;
+  readonly egresos: CantidadMontoPorTipo;
+  /** Depósitos en banco del período (son egresos; «luego anulados» es informativo). */
+  readonly depositos: ResumenDepositos;
+}
+
+/** Cantidad y monto con su desglose por tipo (clave: id del tipo; los movimientos sin tipo van a `sin-tipo`). */
+export interface CantidadMontoPorTipo extends CantidadMonto {
+  readonly porTipo: Readonly<Record<string, MontoPorTipo>>;
 }
 
 export interface VentasYNeto {
@@ -110,11 +147,14 @@ interface Acumulador {
   ingMonto: number;
   egrN: number;
   egrMonto: number;
+  ingTipos: Record<string, { nombre: string; cantidad: number; monto: number }>;
+  egrTipos: Record<string, { nombre: string; cantidad: number; monto: number }>;
+  movs: MovimientoCaja[];
 }
 
 const vacio = (): Acumulador => ({
   cantidad: 0, bruto: 0, total: 0, conDescuento: 0, anuladoN: 0, anuladoMonto: 0, luegoN: 0, luegoMonto: 0,
-  cobrosN: 0, cobrosMonto: 0, ingN: 0, ingMonto: 0, egrN: 0, egrMonto: 0,
+  cobrosN: 0, cobrosMonto: 0, ingN: 0, ingMonto: 0, egrN: 0, egrMonto: 0, ingTipos: {}, egrTipos: {}, movs: [],
 });
 
 type Agrupado = Record<string, Record<string, { ventas: number; total: number; anulado: number }>>;
@@ -162,14 +202,18 @@ export function resumirPeriodo(entrada: EntradaResumenPeriodo): ResumenPeriodo {
     a.cobrosN += 1;
     a.cobrosMonto += c.monto;
   }
-  for (const m of entrada.movimientos) {
+  // De la más antigua a la más reciente: el nombre de cada tipo en el desglose es el del movimiento más reciente.
+  for (const m of [...entrada.movimientos].sort((x, y) => x.creadoEnMs - y.creadoEnMs)) {
     const a = de(m.moneda);
+    a.movs.push(m);
     if (m.tipo === 'ingreso') {
       a.ingN += 1;
       a.ingMonto += m.monto;
+      sumarPorTipo(a.ingTipos, m);
     } else {
       a.egrN += 1;
       a.egrMonto += m.monto;
+      sumarPorTipo(a.egrTipos, m);
     }
   }
   for (const a of entrada.anulaciones) de(a.moneda);
@@ -195,8 +239,9 @@ export function resumirPeriodo(entrada: EntradaResumenPeriodo): ResumenPeriodo {
       luegoAnuladas: { cantidad: a.luegoN, monto: a.luegoMonto },
       cobradoPorMedio: { efectivo: t.efectivo, qr: t.qr, transferencia: t.transferencia, credito: t.credito },
       cobrosCredito: { cantidad: a.cobrosN, monto: a.cobrosMonto },
-      ingresos: { cantidad: a.ingN, monto: a.ingMonto },
-      egresos: { cantidad: a.egrN, monto: a.egrMonto },
+      ingresos: { cantidad: a.ingN, monto: a.ingMonto, porTipo: a.ingTipos },
+      egresos: { cantidad: a.egrN, monto: a.egrMonto, porTipo: a.egrTipos },
+      depositos: resumirDepositos(a.movs),
     };
   }
   return { monedas, porMoneda, porCaja: aVentasYNeto(cajas), porCajero: aVentasYNeto(cajeros), truncado: entrada.truncado };

@@ -129,13 +129,13 @@ describe('menú por rol', () => {
     montar();
     await entrar('sup@ejemplo.test', 'clave-sup-1');
     await screen.findByRole('navigation', { name: 'Menú principal' });
-    expect(items()).toEqual(['Inicio', 'Venta', 'Recibos', 'Inventario', 'Mermas', 'Aprobaciones', 'Supervisión', 'Catálogo y sitio', 'Registro del sistema', 'Manual']);
+    expect(items()).toEqual(['Inicio', 'Reportes', 'Venta', 'Recibos', 'Inventario', 'Mermas', 'Aprobaciones', 'Supervisión', 'Catálogo y sitio', 'Registro del sistema', 'Manual']);
   });
   it('administrador ve todo, incluidos Usuarios y Configuración', async () => {
     montar();
     await entrar('adm@ejemplo.test', 'clave-adm-1');
     await screen.findByRole('navigation', { name: 'Menú principal' });
-    expect(items()).toEqual(['Inicio', 'Venta', 'Recibos', 'Inventario', 'Mermas', 'Aprobaciones', 'Supervisión', 'Catálogo y sitio', 'Usuarios', 'Tipo de cambio', 'Registro del sistema', 'Configuración', 'Manual']);
+    expect(items()).toEqual(['Inicio', 'Reportes', 'Venta', 'Recibos', 'Inventario', 'Mermas', 'Aprobaciones', 'Supervisión', 'Catálogo y sitio', 'Usuarios', 'Tipo de cambio', 'Registro del sistema', 'Configuración', 'Manual']);
   });
   it('una ruta fuera del rol muestra «no tiene acceso» y salir vuelve al ingreso', async () => {
     montar();
@@ -152,7 +152,7 @@ describe('menú por rol', () => {
     montar(['pos']);
     await entrar('adm@ejemplo.test', 'clave-adm-1');
     await screen.findByRole('navigation', { name: 'Menú principal' });
-    expect(items()).toEqual(['Inicio', 'Recibos', 'Inventario', 'Mermas', 'Catálogo y sitio', 'Usuarios', 'Tipo de cambio', 'Registro del sistema', 'Configuración', 'Manual']);
+    expect(items()).toEqual(['Inicio', 'Reportes', 'Recibos', 'Inventario', 'Mermas', 'Catálogo y sitio', 'Usuarios', 'Tipo de cambio', 'Registro del sistema', 'Configuración', 'Manual']);
     await waitFor(() => expect(window.location.hash).toBe('#/inicio'));
     window.location.hash = '#/venta';
     expect(await screen.findByText('No tiene acceso a esta página')).toBeTruthy();
@@ -164,7 +164,7 @@ describe('menú por rol', () => {
     render(h(App, { sesion, api, almacen: entorno.almacen }));
     await entrar('adm@ejemplo.test', 'clave-adm-1');
     await screen.findByRole('navigation', { name: 'Menú principal' });
-    expect(items()).toEqual(['Inicio', 'Usuarios', 'Tipo de cambio', 'Registro del sistema', 'Configuración', 'Manual']);
+    expect(items()).toEqual(['Inicio', 'Reportes', 'Usuarios', 'Tipo de cambio', 'Registro del sistema', 'Configuración', 'Manual']);
   });
   it('el tema se puede alternar y se recuerda', async () => {
     montar();
@@ -205,6 +205,21 @@ describe('sesión vencida (G-15)', () => {
     await screen.findByRole('navigation', { name: 'Menú principal' });
     expect(window.location.hash).toBe('#/configuracion');
     expect(screen.queryByText(/Su sesión venció/)).toBeNull();
+  });
+});
+
+describe('Tablero de inicio con los bloques de los módulos (PR-5)', () => {
+  it('el administrador ve las tarjetas de ventas del módulo pos junto a las de Central', async () => {
+    montar();
+    await entrar('adm@ejemplo.test', 'clave-adm-1');
+    expect(await screen.findByRole('heading', { name: 'Vendido en caja' })).toBeTruthy();
+    expect(await screen.findByRole('heading', { name: /Pendientes/ })).toBeTruthy();
+  });
+  it('con pos apagado no aparece el bloque de ventas', async () => {
+    montar(['pos']);
+    await entrar('adm@ejemplo.test', 'clave-adm-1');
+    expect(await screen.findByRole('heading', { name: /Pendientes/ })).toBeTruthy();
+    expect(screen.queryByRole('heading', { name: 'Vendido en caja' })).toBeNull();
   });
 });
 
