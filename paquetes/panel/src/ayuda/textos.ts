@@ -27,7 +27,7 @@ export const TEXTOS_AYUDA: Readonly<Record<string, TextoAyuda>> = {
       'Pulse «Cobrar». Todo crédito que da un Vendedor necesita la aprobación del supervisor. En «Medio» elija cómo paga el cliente, escriba el monto y, con efectivo, lo recibido para ver el «Cambio a entregar». «Restante por cobrar» debe quedar en cero.',
       'Pulse «Confirmar cobro». Cuando aparezca «La venta se registró correctamente.», pulse «Imprimir» o «Preparar WhatsApp» y luego «Nueva venta».',
       'Para atender a otro cliente sin perder lo armado, pulse «Nuevo carrito». Puede tener hasta 10 abiertos.',
-      'En «Ing. y Egr. Excepcionales» registre el dinero que entra o sale de la caja sin ser una venta, y en «Créditos» cobre lo que le deben.',
+      'En «Ing. y Egr. Excepcionales» elija «Movimiento» (ingreso o egreso) y su «Tipo», y registre el dinero que entra o sale de la caja sin ser una venta. Para llevar efectivo al banco, elija egreso y el tipo de depósito en banco, escriba «Banco» y «N.º de comprobante» y pulse «Registrar»; un error lo anula otra persona en «Supervisión». Si le pusieron una multa, aparece en «Multas pendientes»: pulse «Cobrar en caja». En «Créditos» cobre lo que le deben.',
       'Al terminar el día, vaya a «Cierre de turno», escriba el efectivo contado en cada moneda, revise la «Diferencia» y pulse «Cerrar turno» y «Sí, cerrar turno».',
     ],
     botones: [
@@ -38,16 +38,17 @@ export const TEXTOS_AYUDA: Readonly<Record<string, TextoAyuda>> = {
       { nombre: 'Cobrar', que: 'Pasa a la pantalla de cobro.' },
       { nombre: 'Confirmar cobro', que: 'Registra la venta.' },
       { nombre: 'Nueva venta', que: 'Vuelve al terminal para la próxima venta.' },
+      { nombre: 'Cobrar en caja', que: 'Paga una multa pendiente, entera y en efectivo, con el dinero de su caja.' },
       { nombre: 'Solicitar anulación', que: 'En «Ventas y anulaciones», pide anular una venta con su motivo.' },
       { nombre: 'Cerrar turno', que: 'En «Cierre de turno», cierra la caja con el efectivo que contó.' },
     ],
     ejemplo:
-      'Ana abre el turno con 150 Bs. Un cliente lleva dos parlantes de 350 Bs: el subtotal es Bs 700,00. Pide 50 Bs de descuento y su tope es 5 % (35 Bs en esta venta), así que pulsa «Solicitar aprobación». Luis, el supervisor, lo aprueba y el total queda en Bs 650,00. El cliente paga con un billete de 700 y el panel muestra «Cambio a entregar: Bs 50,00». Ana pulsa «Confirmar cobro» y, a la noche, cierra el turno con «Efectivo esperado: Bs 800,00» y «Diferencia: Bs 0,00 (cuadra)».',
+      'Ana abre el turno con 150 Bs. Un cliente lleva dos parlantes de 350 Bs: el subtotal es Bs 700,00. Pide 50 Bs de descuento y su tope es 5 % (35 Bs en esta venta), así que pulsa «Solicitar aprobación». Luis, el supervisor, lo aprueba y el total queda en Bs 650,00. El cliente paga con un billete de 700 y el panel muestra «Cambio a entregar: Bs 50,00». Ana pulsa «Confirmar cobro». Al mediodía hay mucho efectivo: en «Ing. y Egr. Excepcionales» elige egreso, el tipo de depósito en banco, escribe 500, «Banco Ejemplo» y el número de su boleta, y ve «Depósito registrado.» A la noche cierra el turno con «Efectivo esperado: Bs 300,00» y «Diferencia: Bs 0,00 (cuadra)».',
     siFalla: [
       { problema: '«No hay un turno abierto. Abra el turno para vender.»', solucion: 'Abra la caja con «Abrir turno».' },
       { problema: '«El descuento necesita la aprobación de un supervisor: solicítela abajo.»', solucion: 'Pulse «Solicitar aprobación» y espere la respuesta; cada aprobación sirve solo para ese carrito.' },
+      { problema: '«El depósito es mayor que el efectivo disponible en esa moneda.»', solucion: 'Revise el monto: no hay tanto efectivo en la caja. Si falta el banco o la boleta, complételos.' },
       { problema: '«No hay existencias suficientes.»', solucion: 'Cambie la cantidad o elija otro «Almacén».' },
-      { problema: '«El precio cambió mientras vendía. Revise el carrito y vuelva a cobrar.»', solucion: 'Revise el total con los precios nuevos y pulse «Cobrar» otra vez.' },
       { problema: '«Hay ventas en espera sin cobrar ni cancelar. Cóbrelas o cancélelas antes de cerrar el turno.»', solucion: 'En «Cierre de turno», cobre cada carrito con «Retomar» o cancélelo con «Cancelar con motivo».' },
     ],
   },
@@ -196,34 +197,36 @@ export const TEXTOS_AYUDA: Readonly<Record<string, TextoAyuda>> = {
   supervision: {
     titulo: 'Supervisión',
     parrafos: [
-      'Es el tablero de control del supervisor y del administrador: permite ver en vivo qué cajas están abiertas y cuánto llevan, qué carritos hay sin cobrar, bajar las ventas a una planilla y revisar el registro de quién hizo qué.',
+      'Es el tablero de control del supervisor y del administrador: permite ver en vivo qué cajas están abiertas y qué carritos hay sin cobrar, revisar los depósitos en banco, poner multas, bajar las ventas a una planilla y revisar el registro de quién hizo qué. Tiene cuatro pestañas: «En vivo», «Depósitos», «Multas» y «Auditoría y CSV».',
     ],
     pasos: [
       'En «En vivo», «Cajas abiertas» lista cada turno abierto con lo que lleva por moneda. Se actualiza cada 10 segundos; pulse «Actualizar» para traer los datos al momento.',
-      'Más abajo, «Carritos abiertos» lista las ventas armadas y sin cobrar, con su «Antigüedad».',
-      'Para cancelar un carrito olvidado, pulse «Cancelar con motivo», escriba por qué y pulse «Confirmar cancelación». Se perderá lo que tenía.',
+      'Más abajo, «Carritos abiertos» lista las ventas armadas y sin cobrar. Para cancelar uno olvidado, pulse «Cancelar con motivo», escriba por qué y pulse «Confirmar cancelación».',
       'Solo el administrador: si una vendedora se fue sin cerrar su turno, pulse «Cierre forzado…», escriba el motivo y el efectivo contado, y pulse «Cerrar turno a la fuerza».',
+      'En «Depósitos» elija «Depósitos desde» y «Depósitos hasta» y mire la tabla: «Monto», «Banco», «N.º de comprobante», «Lo registró» y «Estado». Si hubo un error, pulse «Anular», escriba el «Motivo de la anulación» y pulse «Confirmar anulación». No puede anular uno que registró usted. Si el turno sigue abierto, el dinero vuelve a la caja.',
+      'En «Multas», elija a la persona en «Persona a multar», la «Moneda», el «Monto (obligatorio)» y el «Motivo (obligatorio)», y pulse «Imponer multa». Rige al instante y la persona la paga entera, en efectivo, desde su caja. No puede multarse a sí mismo.',
+      'Debajo, filtre las multas por «Estado» («Todas», «Pendientes de pago», «Pagadas» o «Anuladas»). Una multa sin pagar se anula con «Anular» y un motivo; la anula quien la impuso o un administrador, nunca la persona multada.',
       'En «Auditoría y CSV», elija «Ventas desde» y «Ventas hasta» (máximo 366 días) y pulse «Exportar ventas (CSV)» para bajar una planilla que se abre con Excel.',
-      'En «Auditoría del POS» elija «Desde», «Hasta» y, si quiere, una «Acción». Pulse «Filtrar».',
-      'La tabla muestra «Fecha», «Usuario», «Acción» y «Motivo» (hasta los 100 más recientes). Pulse «Exportar auditoría (CSV)» para bajarla.',
+      'En «Auditoría del POS» elija «Desde», «Hasta» y, si quiere, una «Acción». Pulse «Filtrar» y, si lo necesita, «Exportar auditoría (CSV)».',
     ],
     botones: [
       { nombre: 'Actualizar', que: 'Trae los datos de cajas y carritos al momento.' },
-      { nombre: 'Cancelar con motivo', que: 'Cancela un carrito abierto, con motivo.' },
-      { nombre: 'Confirmar cancelación', que: 'Confirma la cancelación del carrito.' },
+      { nombre: 'Cancelar con motivo', que: 'Cancela un carrito abierto, con motivo; se confirma con «Confirmar cancelación».' },
       { nombre: 'Cierre forzado…', que: 'Abre el formulario para cerrar la caja de otra persona (administrador).' },
       { nombre: 'Cerrar turno a la fuerza', que: 'Cierra esa caja con el efectivo que usted contó.' },
+      { nombre: 'Anular', que: 'En «Depósitos» y «Multas», abre el cuadro para anular con motivo; se confirma con «Confirmar anulación».' },
+      { nombre: 'Imponer multa', que: 'Registra la multa a la persona elegida.' },
       { nombre: 'Exportar ventas (CSV)', que: 'Baja las ventas del período como planilla.' },
       { nombre: 'Filtrar', que: 'Aplica los filtros de la auditoría.' },
       { nombre: 'Exportar auditoría (CSV)', que: 'Baja la auditoría que ve en pantalla. Está apagado si no hay registros.' },
     ],
     ejemplo:
-      'La dueña quiere saber qué pasó el sábado. En «En vivo» ve una caja abierta desde las 9:00 con «Efectivo esperado: Bs 1.850,00» y un carrito de 3 productos que lleva «4 h 20 min» sin cobrarse. El cliente se fue, así que pulsa «Cancelar con motivo», escribe «Cliente se fue» y «Confirmar cancelación». En «Auditoría y CSV» elige la acción «Anulación aprobada», pone la fecha del sábado y pulsa «Filtrar».',
+      'La dueña quiere saber qué pasó el sábado. En «En vivo» ve una caja abierta desde las 9:00 con «Efectivo esperado: Bs 1.850,00» y un carrito de 3 productos que lleva «4 h 20 min» sin cobrarse. El cliente se fue, así que pulsa «Cancelar con motivo», escribe «Cliente se fue» y «Confirmar cancelación». Una clienta se quejó de que Ana le cobró de más: en «Multas» elige a Ana, escribe 20 en «Monto (obligatorio)» y «Cobró de más» en «Motivo (obligatorio)», y pulsa «Imponer multa». En «Depósitos» ve el del viernes por Bs 1.000,00 en «Banco Ejemplo»: todo en orden.',
     siFalla: [
       { problema: '«Ese carrito ya no está abierto.»', solucion: 'Alguien lo cobró o canceló; pulse «Actualizar».' },
       { problema: '«El rango puede abarcar hasta 366 días. Acórtelo.»', solucion: 'Corrija las fechas de «Exportar ventas».' },
-      { problema: '«El archivo está incompleto: el rango tiene más ventas que el máximo de una exportación (5000).»', solucion: 'Haga varias exportaciones con menos días.' },
-      { problema: '«No hay registros con esos filtros»', solucion: 'Amplíe las fechas o quite la acción.' },
+      { problema: '«Un supervisor puede multar hasta …»', solucion: 'El monto pasa su tope: pida a un administrador que imponga una multa mayor.' },
+      { problema: '«No hubo depósitos en este período»', solucion: 'No se registró ninguno en esas fechas; amplíe el período.' },
       { problema: '«No tiene permiso para esta acción.»', solucion: 'El cierre forzado es solo del administrador.' },
     ],
   },
@@ -360,6 +363,117 @@ export const TEXTOS_AYUDA: Readonly<Record<string, TextoAyuda>> = {
       { problema: '«La dirección del logo debe empezar con https://, sin espacios ni comillas»', solucion: 'Corrija la dirección, o suba el logo en «Catálogo y sitio».' },
       { problema: '«Guarde primero los Datos del negocio»', solucion: 'Vuelva a la primera pestaña y complete el nombre.' },
       { problema: '«Los datos del negocio se guardaron en la configuración de la caja, pero no en la plantilla de recibos: …»', solucion: 'Pulse «Reintentar en la plantilla de recibos».' },
+    ],
+  },
+
+  inicio: {
+    titulo: 'Inicio',
+    parrafos: [
+      'Es el tablero con que entran el supervisor y el administrador: en una mirada muestra lo vendido, lo cobrado, las alertas de existencias, lo pendiente de revisar y los avisos del sistema, para el período que usted elija. Cada tarjeta tiene un enlace al detalle. Algunas tarjetas salen solo si su comercio tiene contratado el punto de venta o el inventario.',
+    ],
+    pasos: [
+      'Arriba elija el período: «Hoy», «Ayer», «Esta semana», «Este mes» o «Entre fechas» (con «Desde» y «Hasta»). El panel recuerda su elección en este navegador.',
+      'Mire las tarjetas de ventas y caja, por ejemplo «Vendido en caja» y «Cobrado por medio de pago». Con varias monedas hay un bloque por cada una; nunca se suman.',
+      'En «Alertas de stock» pulse una cifra o «Ver productos bajo el mínimo» para abrir el inventario ya filtrado.',
+      'En «Pendientes» cada fila lleva a la pantalla donde se resuelve: descuentos o créditos por aprobar, mermas, conteos abiertos y recibos que no llegaron por WhatsApp.',
+      'Para cambiar el orden, arrastre el asa «⠿» de una tarjeta o de un grupo de tarjetas. Queda guardado solo para usted; «Restablecer orden» lo devuelve al de fábrica.',
+    ],
+    botones: [
+      { nombre: 'Hoy / Ayer / Esta semana / Este mes / Entre fechas', que: 'Eligen el período de todas las tarjetas.' },
+      { nombre: 'Ver ventas', que: 'Lleva al detalle de ventas de la tarjeta.' },
+      { nombre: 'Ver productos bajo el mínimo', que: 'Abre «Inventario» con la lista ya filtrada.' },
+      { nombre: 'Ver todas las alertas', que: 'Abre el registro con los avisos del sistema.' },
+      { nombre: '⠿', que: 'Asa para mover un grupo de tarjetas.' },
+      { nombre: 'Restablecer orden', que: 'Devuelve las tarjetas a su lugar de fábrica.' },
+    ],
+    ejemplo:
+      'Es lunes por la mañana. Luis, supervisor, pulsa «Ayer». En «Vendido en caja» lee «Ventas realizadas 12» y «Neto Bs 8.400,00». En «Alertas de stock» ve «Productos bajo el mínimo 3»: pulsa la cifra y se abre «Inventario» con esos tres productos. Vuelve a «Inicio», ve en «Pendientes» «Descuentos o créditos por aprobar 1», pulsa la fila y aprueba el pedido de Ana.',
+    siFalla: [
+      { problema: '«No hubo movimientos en este período.»', solucion: 'No hay ventas ni movimientos en esas fechas; pruebe con otro período.' },
+      { problema: '«Hay más movimientos de los que se pueden sumar aquí: las cifras son parciales; acorte el período.»', solucion: 'Elija un período más corto.' },
+      { problema: '«Mientras hay un conteo abierto, las existencias solo las ve el administrador.»', solucion: 'Las cifras vuelven cuando se cierra el conteo.' },
+      { problema: '«No hay tipo de cambio al día: los precios en esa moneda pueden no mostrarse.»', solucion: 'El administrador debe cargarlo en «Tipo de cambio».' },
+    ],
+  },
+
+  reportes: {
+    titulo: 'Reportes',
+    parrafos: [
+      'Es el índice de todos los reportes de su negocio, en cuatro grupos: «Ventas y caja», «Inventario», «Recibos» y «Sistema». Cada reporte responde una pregunta, como cuánto vendió o qué se está agotando. El supervisor no ve costos: esas columnas salen solo para el administrador.',
+    ],
+    pasos: [
+      'Entre a «Reportes» y pulse el reporte que quiera. Algunos se abren aquí; otros lo llevan a su pantalla.',
+      'Elija el período: «Hoy», «Ayer», «Esta semana», «Este mes» o «Entre fechas». Algunos reportes tienen filtros propios, como «Almacén», «Producto» o «Últimos» (30, 60 o 90 días).',
+      'Pulse el título de una columna para ordenar, cuando se pueda.',
+      'Pulse «Descargar CSV» o «Descargar Excel» para bajar la misma tabla que ve. Están apagados si no hay filas.',
+      'Para volver al índice pulse «Todos los reportes».',
+    ],
+    botones: [
+      { nombre: 'Todos los reportes', que: 'Vuelve al índice.' },
+      { nombre: 'Hoy / Ayer / Esta semana / Este mes / Entre fechas', que: 'Eligen el período del reporte.' },
+      { nombre: 'Descargar CSV', que: 'Baja la tabla como planilla simple que se abre con Excel.' },
+      { nombre: 'Descargar Excel', que: 'Baja la tabla como libro de Excel.' },
+    ],
+    ejemplo:
+      'Luis, supervisor, quiere saber qué pedir al proveedor. Abre «Cobertura de existencias» con «Últimos» en 30 días y ve «Parlante portátil» con «Existencia 1» y «Días que alcanza la existencia 10». Pulsa «Descargar Excel» y se lo manda al encargado de compras. Luego abre «Productos sin movimiento» con 90 días y ve tres televisores parados: decide hacer una oferta.',
+    siFalla: [
+      { problema: '«No hay nada que mostrar en este período.»', solucion: 'Pruebe con otro período o filtro.' },
+      { problema: '«Elija un producto» (en «Kardex de un producto»)', solucion: 'El reporte no se arma hasta que elija uno.' },
+      { problema: '«Hay más movimientos de los que se pueden mostrar: las cifras son parciales; acorte el período.»', solucion: 'Elija un período más corto.' },
+      { problema: '«Este reporte no se muestra mientras haya un conteo abierto…»', solucion: 'Espere a que se cierre el conteo.' },
+      { problema: '«Falta el tipo de cambio para valorar en: …»', solucion: 'El administrador debe cargarlo en «Tipo de cambio».' },
+    ],
+  },
+
+  registro: {
+    titulo: 'Registro del sistema',
+    parrafos: [
+      'Es el cuaderno donde el panel anota qué se hizo, quién lo hizo y cuándo: ventas, anulaciones, cambios de precio, ingresos de mercadería y más. También guarda quién entró al panel y los avisos del sistema. Tiene cuatro pestañas: «Acciones», «Inicios de sesión», «Alertas» y «¿Todo cuadra?» (esta última, solo del administrador).',
+    ],
+    pasos: [
+      'En «Acciones» elija el período («Hoy», «Ayer», «Esta semana», «Este mes» o «Entre fechas»). Por defecto se ve la semana.',
+      'Para acotar, elija una «Acción» (por ejemplo «Venta anulada») o una «Persona».',
+      'Lea la tabla «Registro de acciones»: «Fecha y hora», «Persona», «Acción» y «Motivo». Pulse «Descargar CSV» o «Descargar Excel» para guardarla.',
+      'En «Inicios de sesión» vea quién entró al panel y cuándo; en «Alertas», los avisos del sistema.',
+      'Solo el administrador: en «¿Todo cuadra?» pulse «Revisar ahora» (hasta 3 veces por hora). Verá «Todo cuadra.» o la tabla «Diferencias encontradas».',
+    ],
+    botones: [
+      { nombre: 'Hoy / Ayer / Esta semana / Este mes / Entre fechas', que: 'Eligen el período.' },
+      { nombre: 'Descargar CSV', que: 'Baja lo que ve como planilla simple.' },
+      { nombre: 'Descargar Excel', que: 'Baja lo que ve como libro de Excel.' },
+      { nombre: 'Revisar ahora', que: 'Comprueba que ventas, existencias y cajas cuadren (administrador).' },
+    ],
+    ejemplo:
+      'La dueña quiere saber quién cambió un precio. En «Acciones» pulsa «Esta semana» y elige «Cambio de precio» en «Acción»: la tabla muestra «30/11/2026 10:15», «luis@ejemplo.com (Supervisor)». Pulsa «Descargar Excel». Después, en «¿Todo cuadra?», pulsa «Revisar ahora» y lee «Todo cuadra. Se revisaron 120 ventas, 30 turnos, 400 movimientos y 80 productos.»',
+    siFalla: [
+      { problema: '«No hay registros en este período con esos filtros»', solucion: 'Amplíe el período o quite la acción o la persona.' },
+      { problema: '«Hay más de 200 registros en este período: se muestran los más recientes.»', solucion: 'Acorte el período o elija una acción o una persona.' },
+      { problema: '«Hay … diferencias» (en «¿Todo cuadra?»)', solucion: 'Avise a NovuTienda con la lista de diferencias.' },
+      { problema: '«Ya se revisó varias veces en esta hora. Intente más tarde.»', solucion: 'Se puede usar hasta 3 veces por hora; espere un rato y vuelva a intentar.' },
+    ],
+  },
+
+  respaldo: {
+    titulo: 'Copia de seguridad',
+    parrafos: [
+      'Baja a su computadora una copia de los datos de su negocio, en un archivo de Excel con una hoja por tema. Solo la ve el administrador. Queda anotado en el «Registro del sistema» quién la bajó y cuándo.',
+    ],
+    pasos: [
+      'En «Qué incluye» vea la lista de lo que se copia: «Ventas y caja», «Recibos», «Registro del sistema» e «Inventario», según lo que su comercio tenga contratado.',
+      'Pulse «Descargar copia de seguridad» y espere unos segundos.',
+      'Cuando vea «La copia de seguridad se descargó.», busque el archivo «copia-de-seguridad» con la fecha del día en la carpeta de descargas.',
+      'Guárdelo en un lugar seguro: tiene costos y datos de ventas. No lo comparta.',
+    ],
+    botones: [
+      { nombre: 'Descargar copia de seguridad', que: 'Prepara y baja el archivo de Excel con todas las partes.' },
+    ],
+    ejemplo:
+      'Es fin de mes. La dueña pulsa «Descargar copia de seguridad» y aparece «La copia de seguridad se descargó.» Queda el archivo «copia-de-seguridad-2026-11-30». Lo abre con Excel, ve las hojas de «Ventas y caja», «Recibos», «Sistema» e «Inventario», y lo guarda en una memoria USB en la caja fuerte.',
+    siFalla: [
+      { problema: '«No se descargó nada: falló la parte «…».»', solucion: 'Pulse el botón de nuevo. Si sigue, avise a NovuTienda e indique qué parte falló.' },
+      { problema: '«Estas partes tenían más datos de los que caben en la copia y salieron incompletas: …»', solucion: 'La copia se bajó, pero esas partes están cortadas; para el detalle use «Reportes» o la pantalla de cada tema.' },
+      { problema: '«Ya descargó la copia de seguridad varias veces en esta hora. Intente más tarde.»', solucion: 'Espere un rato y vuelva a intentar.' },
+      { problema: '«Solo el administrador puede bajar la copia de seguridad.»', solucion: 'Pídala al administrador.' },
     ],
   },
 };
