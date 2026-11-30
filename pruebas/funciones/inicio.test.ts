@@ -170,9 +170,15 @@ describe('registro del sistema: consola.auditoria (Central) y consola.registrarI
     expect(r.truncado).toBe(true);
     expect(JSON.stringify(r)).not.toContain('secreto');
   });
-  it('rechaza acción y usuario a la vez, y un rango de más de 366 días', async () => {
+  it('con acción y persona a la vez: consulta exacta por acción y la persona se filtra en esa ventana', async () => {
+    const f = auditoriaFalsa(5);
+    const r = (await llamar('auditoria', ctx(f.db), { accion: 'pos.venta', uid: 'u2' })) as { entradas: unknown[]; truncado: boolean };
+    expect(f.ultima().filtros.map(([c, op]) => `${c} ${op}`)).toEqual(['accion ==']);
+    expect(f.ultima().tope).toBe(1000);
+    expect(r.entradas).toEqual([]);
+  });
+  it('rechaza un rango de más de 366 días', async () => {
     const f = auditoriaFalsa(0);
-    await expect(llamar('auditoria', ctx(f.db), { accion: 'pos.venta', uid: 'u2' })).rejects.toMatchObject({ code: 'invalid-argument' });
     await expect(llamar('auditoria', ctx(f.db), { desde: 0, hasta: 367 * 86_400_000 })).rejects.toMatchObject({ code: 'invalid-argument' });
   });
   it('el inicio de sesión escribe una entrada de auditoría sin IP ni correo; un token viejo o el tope no escriben', async () => {

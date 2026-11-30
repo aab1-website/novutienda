@@ -5,7 +5,7 @@ import type {
 } from '../../api/tipos.js';
 import { MEDIOS_PAGO } from '../../api/tipos.js';
 import { ordenarMonedas } from './arqueo.js';
-import { resumirPeriodoDoble, type EntradaResumenPeriodoDoble } from './resumen-periodo.js';
+import { resumirPeriodoDoble, sumarPorTipoDoble, type EntradaResumenPeriodoDoble } from './resumen-periodo.js';
 
 // Reportes de ventas y caja de un período que calcula el doble del panel: las mismas cuentas, el mismo orden y los mismos CSV que
 // `paquetes/pos/src/reportes.ts` (la prueba de `pruebas/pos` las compara con `toEqual`). El panel no importa el módulo, por eso se
@@ -337,8 +337,17 @@ export function csvReporteCierresDoble(r: { readonly filas: readonly FilaCierreV
 
 export function reporteCajaDoble(entrada: { readonly movimientos: readonly MovimientoCaja[]; readonly cobros: readonly CobroCredito[]; readonly declaradas: readonly string[] }): Omit<ReporteCajaVista, 'truncado' | 'periodo'> & { readonly monedas: readonly string[] } {
   const filas: FilaCajaVista[] = [
-    ...entrada.movimientos.map((m): FilaCajaVista => ({ fecha: m.creadoEnMs, turnoId: m.turnoId, tipo: m.tipo, moneda: m.moneda, monto: m.monto, medio: null, motivo: m.motivo, comprobante: m.comprobante ?? null, registradoPor: m.registradoPor })),
-    ...entrada.cobros.map((c): FilaCajaVista => ({ fecha: c.creadoEnMs, turnoId: c.turnoId, tipo: 'cobro-credito', moneda: c.moneda, monto: c.monto, medio: c.medio, motivo: '', comprobante: null, registradoPor: c.registradoPor })),
+    ...entrada.movimientos.map((m): FilaCajaVista => ({
+      fecha: m.creadoEnMs, turnoId: m.turnoId, tipo: m.tipo, moneda: m.moneda, monto: m.monto, medio: null, motivo: m.motivo, comprobante: m.comprobante ?? null, registradoPor: m.registradoPor,
+      movimientoId: m.requestId, categoriaId: m.categoriaId ?? 'sin-tipo', categoria: m.categoriaId === undefined ? 'Sin tipo' : (m.categoriaNombre ?? m.categoriaId), banco: m.banco ?? null,
+      estado: m.anulacion !== undefined ? 'anulado' : 'vigente',
+      anulacion: m.anulacion === undefined ? null : { por: m.anulacion.por, motivo: m.anulacion.motivo, enMs: m.anulacion.enMs, efectoCaja: m.anulacion.efectoCaja },
+      referencia: m.anulaA ?? m.anulacion?.contramovimientoId ?? null,
+    })),
+    ...entrada.cobros.map((c): FilaCajaVista => ({
+      fecha: c.creadoEnMs, turnoId: c.turnoId, tipo: 'cobro-credito', moneda: c.moneda, monto: c.monto, medio: c.medio, motivo: '', comprobante: null, registradoPor: c.registradoPor,
+      movimientoId: null, categoriaId: null, categoria: null, banco: null, estado: 'vigente', anulacion: null, referencia: null,
+    })),
   ].sort((a, b) => a.fecha - b.fecha || textoOrden(a.tipo, b.tipo) || textoOrden(a.turnoId, b.turnoId) || a.monto - b.monto);
   const monedas = ordenarMonedas(filas.map((f) => f.moneda), entrada.declaradas);
   const totales: Record<string, TotalCajaVista> = {};
@@ -347,7 +356,18 @@ export function reporteCajaDoble(entrada: { readonly movimientos: readonly Movim
       const de = filas.filter((f) => f.moneda === m && f.tipo === tipo);
       return { cantidad: de.length, monto: de.reduce((s, f) => s + f.monto, 0) };
     };
-    totales[m] = { ingresos: suma('ingreso'), egresos: suma('egreso'), cobrosCredito: suma('cobro-credito') };
+    const conTipo = (tipo: 'ingreso' | 'egreso'): TotalCajaVista['ingresos'] => {
+      const porTipo: Record<string, { nombre: string; cantidad: number; monto: number }> = {};
+      for (const f of filas) if (f.moneda === m && f.tipo === tipo && f.categoriaId !== null) sumarPorTipoDoble(porTipo, { categoriaId: f.categoriaId, categoriaNombre: f.categoria ?? undefined, monto: f.monto });
+      return { ...suma(tipo), porTipo };
+    };
+    const depositos = filas.filter((f) => f.moneda === m && f.tipo === 'egreso' && f.categoriaId === 'deposito-banco');
+    const anulados = depositos.filter((f) => f.estado === 'anulado');
+    const sumaMonto = (x: readonly FilaCajaVista[]): number => x.reduce((s, f) => s + f.monto, 0);
+    totales[m] = {
+      ingresos: conTipo('ingreso'), egresos: conTipo('egreso'), cobrosCredito: suma('cobro-credito'),
+      depositos: { cantidad: depositos.length, monto: sumaMonto(depositos), luegoAnulados: { cantidad: anulados.length, monto: sumaMonto(anulados) }, neto: sumaMonto(depositos) - sumaMonto(anulados) },
+    };
   }
   return { monedas, filas, totales };
 }
@@ -356,8 +376,11 @@ const ROTULO_TIPO_CAJA: Readonly<Record<FilaCajaVista['tipo'], string>> = { ingr
 
 export function csvReporteCajaDoble(r: { readonly filas: readonly FilaCajaVista[] }): string {
   return aCsv(
-    ['Fecha y hora (UTC)', 'Turno', 'Tipo', 'Moneda', 'Monto', 'Medio', 'Motivo', 'Comprobante', 'Registrado por'],
-    r.filas.map((f) => [fechaUtc(f.fecha), f.turnoId, ROTULO_TIPO_CAJA[f.tipo], f.moneda, monto(f.monto), f.medio, f.motivo, f.comprobante, f.registradoPor]),
+    ['Fecha y hora (UTC)', 'Turno', 'Tipo', 'Tipo de movimiento', 'Moneda', 'Monto', 'Medio', 'Banco', 'Motivo', 'Comprobante', 'Estado', 'Referencia', 'Registrado por'],
+    r.filas.map((f) => [
+      fechaUtc(f.fecha), f.turnoId, ROTULO_TIPO_CAJA[f.tipo], f.categoria, f.moneda, monto(f.monto), f.medio, f.banco, f.motivo, f.comprobante,
+      f.estado === 'anulado' ? 'Anulado' : 'Vigente', f.referencia, f.registradoPor,
+    ]),
   );
 }
 

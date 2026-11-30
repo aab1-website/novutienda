@@ -16,3 +16,5 @@ export {
   reporteCierresDoble, reporteCreditosDoble, reporteDescuentosDoble, repartirEnCentavosDoble,
 } from './reportes-periodo.js';
 export type { AnulacionDetalleDoble, CatalogoReporteDoble, CreditoReporteDoble } from './reportes-periodo.js';
+// Editor de los tipos de ingreso y egreso de la caja (solo administrador): Central lo monta en Configuración.
+export { TiposCaja } from './tipos-caja.js';

@@ -233,9 +233,9 @@ describe('CSV: mismas filas, neutralizado y con la suma de la columna igual al t
 
   it('encabezados en español y fecha en UTC', () => {
     const csv = csvReporteCaja(reporteCaja({ movimientos: [mov({ creadoEnMs: Date.UTC(2026, 10, 3, 14, 5) })], cobros: [cobro({ creadoEnMs: Date.UTC(2026, 10, 3, 15, 0) })] }));
-    expect(csv.split('\r\n')[0]).toBe('Fecha y hora (UTC),Turno,Tipo,Moneda,Monto,Medio,Motivo,Comprobante,Registrado por');
-    expect(csv).toContain('2026-11-03T14:05:00.000Z,t1,Ingreso,BOB,1.00,,m,,u1');
-    expect(csv).toContain('Cobro de crédito,BOB,1.00,efectivo');
+    expect(csv.split('\r\n')[0]).toBe('Fecha y hora (UTC),Turno,Tipo,Tipo de movimiento,Moneda,Monto,Medio,Banco,Motivo,Comprobante,Estado,Referencia,Registrado por');
+    expect(csv).toContain('2026-11-03T14:05:00.000Z,t1,Ingreso,Sin tipo,BOB,1.00,,,m,,Vigente,,u1');
+    expect(csv).toContain('Cobro de crédito,,BOB,1.00,efectivo');
   });
 });
 

@@ -208,6 +208,21 @@ describe('sesión vencida (G-15)', () => {
   });
 });
 
+describe('Tablero de inicio con los bloques de los módulos (PR-5)', () => {
+  it('el administrador ve las tarjetas de ventas del módulo pos junto a las de Central', async () => {
+    montar();
+    await entrar('adm@ejemplo.test', 'clave-adm-1');
+    expect(await screen.findByRole('heading', { name: 'Vendido en caja' })).toBeTruthy();
+    expect(await screen.findByRole('heading', { name: /Pendientes/ })).toBeTruthy();
+  });
+  it('con pos apagado no aparece el bloque de ventas', async () => {
+    montar(['pos']);
+    await entrar('adm@ejemplo.test', 'clave-adm-1');
+    expect(await screen.findByRole('heading', { name: /Pendientes/ })).toBeTruthy();
+    expect(screen.queryByRole('heading', { name: 'Vendido en caja' })).toBeNull();
+  });
+});
+
 describe('cabecera plegable, título y foco', () => {
   it('el botón Menú declara aria-expanded y aria-controls; abre, Esc cierra y devuelve el foco', async () => {
     montar();

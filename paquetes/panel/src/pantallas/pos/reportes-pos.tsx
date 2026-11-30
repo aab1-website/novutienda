@@ -343,9 +343,12 @@ export function ReporteCaja({ periodo }: { periodo: Periodo }): JSX.Element | nu
         const cols: ColumnaTabla<FilaCajaVista>[] = [
           { id: 'fecha', titulo: 'Fecha y hora', valor: (f) => f.fecha, celda: (f) => fechaDe(f.fecha), ordenable: true },
           { id: 'tipo', titulo: 'Qué fue', valor: (f) => NOMBRE_TIPO_CAJA[f.tipo], encabezadoFila: true, ordenable: true },
+          { id: 'categoria', titulo: 'Tipo', valor: (f) => f.categoria ?? '', ordenable: true },
           { id: 'monto', titulo: 'Monto', valor: (f) => f.monto, celda: (f) => con(f.monto, f.moneda), numerica: true, ordenable: true },
           { id: 'medio', titulo: 'Medio', valor: (f) => (f.medio === null ? '' : NOMBRE_MEDIO[f.medio]) },
+          { id: 'banco', titulo: 'Banco', valor: (f) => f.banco ?? '' },
           { id: 'motivo', titulo: 'Motivo', valor: (f) => f.motivo },
+          { id: 'estado', titulo: 'Estado', valor: (f) => (f.estado === 'anulado' ? 'Anulado' : 'Vigente'), ordenable: true },
           { id: 'por', titulo: 'Lo registró', valor: (f) => nombreDe(f.registradoPor) },
         ];
         return (
@@ -353,7 +356,10 @@ export function ReporteCaja({ periodo }: { periodo: Periodo }): JSX.Element | nu
             totales={(m) => {
               const t = d.totales[m];
               const x = (c: { cantidad: number; monto: number } | undefined): string => `${con(c?.monto ?? 0, m)} (${c?.cantidad ?? 0})`;
-              return [{ titulo: 'Ingresos', valor: x(t?.ingresos) }, { titulo: 'Egresos', valor: x(t?.egresos) }, { titulo: 'Cobros de crédito', valor: x(t?.cobrosCredito) }];
+              return [
+                { titulo: 'Ingresos', valor: x(t?.ingresos) }, { titulo: 'Egresos', valor: x(t?.egresos) }, { titulo: 'Cobros de crédito', valor: x(t?.cobrosCredito) },
+                { titulo: 'Depósitos en banco', valor: x(t?.depositos) }, { titulo: 'Depósitos luego anulados', valor: x(t?.depositos.luegoAnulados) },
+              ];
             }} />
         );
       }}
