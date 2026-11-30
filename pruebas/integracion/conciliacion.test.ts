@@ -270,6 +270,7 @@ describe('I6: Tablero = Reportes = CSV (Ventas, el mismo día de trabajo)', () =
   });
 
   it('cobrado por medio: tarjeta del Tablero = Σ filas del reporte = columna «Cobrado» del CSV, por moneda', () => {
+    // Tablero = filas se cumple por construcción (`reporteMedios` sale de `resumirPeriodo`): solo la comparación con el CSV es independiente.
     for (const tipo of ['ayer', 'hoy'] as const) {
       const entrada = leerPeriodoPos(periodo(tipo));
       const tablero = resumirPeriodo(entrada);
@@ -299,7 +300,8 @@ describe('I6: Tablero = Reportes = CSV (Ventas, el mismo día de trabajo)', () =
 /**
  * Movimientos de «hoy» tal como los lee el servidor (`movimientoReporte`), desde la base en memoria. El doble guarda la marca de
  * tiempo del servidor como el texto «MARCA», sin fecha: «hoy» son los movimientos escritos después de `idsMovimientosAntesDeHoy`
- * (el stock inicial del entorno y las ventas de ayer quedan fuera), con la fecha del reloj del día.
+ * (quedan fuera el stock inicial, las ventas de ayer y las ventas y anulaciones de hoy, que no son subtipos de operación), con la fecha
+ * del reloj del día. Limitación: como la fecha es «MARCA», NO se prueba el filtro por fecha de `delPeriodo` (eso queda para los emuladores).
  */
 function movimientosDe(): MovimientoReporte[] {
   return e.db.coleccion(`tenants/${T}/movimientos`).filter((x) => !idsMovimientosAntesDeHoy.has(x.id)).map((x) => x.datos).map((m) => ({
@@ -332,7 +334,7 @@ describe('I6: Tablero = Reportes = CSV (Inventarios, el mismo día de trabajo)',
     expect(r.movimientosPorTipo['merma']?.unidades).toBe(1);
   });
 
-  it('unidades por tipo: resumen = Σ filas del reporte de operaciones = columna «Cantidad» del CSV', () => {
+  it('unidades por tipo (ingreso, traspaso, ajuste y merma con datos; conteo sin datos ese día, 0 = 0 = 0): resumen = Σ filas del reporte = columna «Cantidad» del CSV', () => {
     const r = resumenHoy();
     for (const subtipo of SUBTIPOS) {
       const desdeTablero = r.movimientosPorTipo[subtipo]?.unidades ?? 0;
