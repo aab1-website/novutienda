@@ -25,7 +25,7 @@ describe('tablas de los reportes de Inventarios', () => {
       totalCosto: { moneda: 'USD', centavos: 0 },
       filas: [
         { productoId: 'a', nombre: 'Cable', sku: 'C1', stockTotal: 3, porAlmacen: { tienda: 3 }, precios: {}, costoUnitCentavos: null, valorCostoCentavos: null },
-        { productoId: 'b', nombre: 'Foco', sku: 'F1', stockTotal: 2, porAlmacen: { tienda: null }, precios: {}, costoUnitCentavos: 150, valorCostoCentavos: null },
+        { productoId: 'b', nombre: 'Foco', sku: 'F1', stockTotal: null, porAlmacen: { tienda: null }, precios: {}, costoUnitCentavos: 150, valorCostoCentavos: null },
       ],
     });
     const i = t.encabezados.indexOf('Costo unitario');
