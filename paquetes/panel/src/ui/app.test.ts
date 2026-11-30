@@ -7,6 +7,8 @@ import { crearEntorno } from '../ayuda-pruebas.js';
 import { CUENTAS_DOBLE, SesionDoble } from '../sesion/doble.js';
 import { ErrorApi } from '../api/errores.js';
 import { App } from './app.js';
+import { REPORTES_EXISTENTES } from '../pantallas/reportes.js';
+import { REPORTES_INVENTARIO } from '../pantallas/inventarios/reportes-inventario.js';
 
 afterEach(() => {
   cleanup();
@@ -235,6 +237,25 @@ describe('Tablero de inicio con los bloques de los módulos (PR-5)', () => {
     await entrar('adm@ejemplo.test', 'clave-adm-1');
     expect(await screen.findByRole('heading', { name: /Pendientes/ })).toBeTruthy();
     expect(screen.queryByRole('heading', { name: 'Vendido en caja' })).toBeNull();
+  });
+  it('el bloque de Inventario aparece con inventarios encendido y desaparece si está apagado', async () => {
+    montar();
+    await entrar('adm@ejemplo.test', 'clave-adm-1');
+    await screen.findByRole('heading', { name: /Pendientes/ });
+    await waitFor(() => expect(document.querySelector('[data-prueba="inicio-inventarios"]')).not.toBeNull());
+    cleanup();
+    montar(['inventarios']);
+    await entrar('adm@ejemplo.test', 'clave-adm-1');
+    await screen.findByRole('heading', { name: /Pendientes/ });
+    expect(document.querySelector('[data-prueba="inicio-inventarios"]')).toBeNull();
+  });
+});
+
+describe('índice de Reportes sin duplicados', () => {
+  it('Traspasos y Mermas aparecen una sola vez: solo como reportes de inventario', () => {
+    expect(REPORTES_INVENTARIO.map((r) => r.id)).toEqual(expect.arrayContaining(['inv-traspasos', 'inv-mermas']));
+    expect(REPORTES_EXISTENTES.map((r) => r.id)).not.toContain('traspasos');
+    expect(REPORTES_EXISTENTES.map((r) => r.id)).not.toContain('mermas');
   });
 });
 

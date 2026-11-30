@@ -16,6 +16,7 @@ import { PantallaCatalogo } from '../pantallas/consola/catalogo.js';
 import { PantallaConfiguracion } from '../pantallas/configuracion.js';
 import { PantallaInicio, type BloqueInicio } from '../pantallas/inicio.js';
 import { InicioPos } from '../pantallas/pos/inicio-pos.js';
+import { InicioInventarios } from '../pantallas/inventarios/inicio-inventarios.js';
 import { PantallaRegistroSistema } from '../pantallas/registro-sistema.js';
 import { PantallaReportes } from '../pantallas/reportes.js';
 import { REPORTES_INVENTARIO } from '../pantallas/inventarios/reportes-inventario.js';
@@ -128,6 +129,7 @@ function ConfiguracionConRecibos({ sub }: { sub: string }): JSX.Element {
  */
 export const BLOQUES_INICIO: readonly BloqueInicio[] = [
   { id: 'pos', pantalla: 'venta', Componente: InicioPos },
+  { id: 'inventarios', pantalla: 'inventario', Componente: InicioInventarios },
 ];
 
 /** Mapa id de pantalla del registro → componente (L2-4); una prueba exige que sus claves sean las del registro. */
