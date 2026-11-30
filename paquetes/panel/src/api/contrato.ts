@@ -205,7 +205,7 @@ export interface Contrato {
   reporteCreditos: { entrada: Vacio; salida: import('./tipos.js').ReporteCreditosVista };
   /** El CSV de un reporte, armado por el servidor con las mismas filas. `creditos` no lleva período; `ventas` exige `agrupacion`. */
   exportarReporteCsv: {
-    entrada: { reporte: 'ventas' | 'anulaciones' | 'descuentos' | 'cierres' | 'caja' | 'creditos' | 'multas'; agrupacion?: import('./tipos.js').AgrupacionReporteVista; desde?: string; hasta?: string; zona?: string };
+    entrada: { reporte: 'ventas' | 'anulaciones' | 'descuentos' | 'cierres' | 'caja' | 'creditos' | 'multas' | 'margen'; agrupacion?: import('./tipos.js').AgrupacionReporteVista; desde?: string; hasta?: string; zona?: string };
     salida: { csv: string; truncado: boolean };
   };
   /** Tipos de ingreso y de egreso de la caja, con los del sistema marcados (`sistema: true`). */
@@ -268,6 +268,8 @@ export interface Contrato {
   exportarRespaldoAuditoria: { entrada: Vacio; salida: { hojas: readonly { nombre: string; filas: readonly (readonly string[])[] }[]; recortado: boolean } };
   /** Diagnóstico de conciliación en vivo (solo administrador): ¿cuadran ventas, pedidos, inventario y caja? */
   conciliar: { entrada: Vacio; salida: ResultadoConciliacion };
+  /** adm: margen y utilidad de un período `[desde, hasta)` en la moneda de costo del comercio (neto convertido − costo de lo vendido), con aviso de unidades sin costo. */
+  reporteMargen: { entrada: { desde: string; hasta: string; zona: string }; salida: import('./tipos.js').ReporteMargenVista };
 }
 
 export type NombreCallable = keyof Contrato;

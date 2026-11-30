@@ -1,10 +1,10 @@
 import {
   AGRUPACIONES_REPORTE, csvReporteAgrupado, csvReporteAnulaciones, csvReporteCaja, csvReporteCierres, csvReporteCreditos, csvReporteDescuentos, reporteAgrupado, reporteAnulaciones, reporteCaja, reporteCierres,
-  reporteCreditos, reporteDescuentos, repartirEnCentavos, type AnulacionDetalle, type CobroCredito, type CreditoReporte, type EntradaResumenPeriodo, type MovimientoCaja, type TurnoCerrado, type VentaPos,
+  reporteCreditos, reporteDescuentos, repartirEnCentavos, csvReporteMargen, reporteMargen, type CostoVenta, type AnulacionDetalle, type CobroCredito, type CreditoReporte, type EntradaResumenPeriodo, type MovimientoCaja, type TurnoCerrado, type VentaPos,
 } from '@novutienda/pos';
 import {
   csvReporteAgrupadoDoble, csvReporteAnulacionesDoble, csvReporteCajaDoble, csvReporteCierresDoble, csvReporteCreditosDoble, csvReporteDescuentosDoble, reporteAgrupadoDoble, reporteAnulacionesDoble, reporteCajaDoble,
-  reporteCierresDoble, reporteCreditosDoble, reporteDescuentosDoble, repartirEnCentavosDoble,
+  reporteCierresDoble, reporteCreditosDoble, reporteDescuentosDoble, repartirEnCentavosDoble, csvReporteMargenDoble, reporteMargenDoble,
 } from '@novutienda/panel/pos';
 import { describe, expect, it } from 'vitest';
 import { UUID } from './ayudas.js';
@@ -156,6 +156,23 @@ describe('reportes del doble = reportes del módulo', () => {
     const modulo = reporteCreditos(creditos, ahora, DECLARADAS);
     expect(doble).toEqual(modulo);
     expect(csvReporteCreditosDoble(doble)).toBe(csvReporteCreditos(modulo));
+  });
+
+  it('margen y utilidad: filas, totales, avisos y CSV, con conversión, anulaciones, ventas sin cotización y sin costo', () => {
+    const cot = (par: string, valor: number): NonNullable<VentaPos['cotizacion']> => ({ cotizacionId: 'c1', par, valor, fecha: '2026-11-04', fuente: 'manual', estado: 'vigente' });
+    const bob = venta({ moneda: 'BOB', total: 69600, cotizacion: cot('BOB/USD', 6.96) });
+    const bobAnulada = anulada(venta({ moneda: 'BOB', total: 13920, cotizacion: cot('BOB/USD', 6.96), creadoEnMs: -1000 }));
+    const usd = venta({ moneda: 'USD', total: 5000 });
+    const sinCotizacion = venta({ moneda: 'ARS', total: 900000 });
+    const e = { ventasCreadas: [bob, usd, sinCotizacion], ventasAnuladas: [bobAnulada], declaradas: DECLARADAS };
+    const costos: Record<string, CostoVenta> = {
+      [bob.ventaId]: { monedaCosto: 'USD', costo: 6000.4, sinCosto: 0 }, [usd.ventaId]: { monedaCosto: 'USD', costo: 2000, sinCosto: 3 }, [bobAnulada.ventaId]: { monedaCosto: 'USD', costo: 1000, sinCosto: 0 },
+    };
+    const doble = reporteMargenDoble(e as never, costos, 'USD');
+    const modulo = reporteMargen(e, costos, 'USD');
+    expect(doble).toEqual(modulo);
+    expect(modulo.avisos).toHaveLength(2);
+    expect(csvReporteMargenDoble(doble)).toBe(csvReporteMargen(modulo));
   });
 
   it('repartir en centavos da lo mismo', () => {

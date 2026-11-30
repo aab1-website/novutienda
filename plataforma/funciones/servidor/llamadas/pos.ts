@@ -8,11 +8,12 @@ import {
   abrirTurno, anularDeposito, anularMulta, imponerMulta, pagarMulta, leerMulta, reporteMultas, csvReporteMultas, ESTADOS_MULTA, armarRespaldoPos, guardarTiposCaja, leerTiposCaja, registrarDeposito, MAX_DOCS_RESPALDO, aprobarAnulacion, cancelarCarrito, crearCarrito, guardarCarrito, FILAS_POR_PAGINA, filaTurno, leerAnulacion, leerCarrito, leerCarritosAbiertos, MAX_DOCS_RESUMEN, misCarritos, paginar, resumirTurnoAgregado, resumirCarrito, cerrarTurno, cerrarTurnoForzado, cobrarCredito, confirmarVenta, csvMovimientosCaja, csvVentas, MAX_FILAS_CSV, recortarExportacion,
   guardarConfigPos, leerAnulacionPeriodo, leerCobroCredito, leerConfigPos, leerMovimientoCaja, leerTurno, leerVenta, MAX_DOCS_PERIODO, resumirPeriodo, proyectarTurno, registrarMovimientoCaja, resolverAprobacion, solicitarAnulacion, solicitarAprobacion,
   AGRUPACIONES_REPORTE, csvReporteAgrupado, csvReporteAnulaciones, csvReporteCaja, csvReporteCierres, csvReporteCreditos, csvReporteDescuentos, leerAnulacionDetalle, leerCreditoReporte, leerTurnoCerrado,
-  reporteAgrupado, reporteAnulaciones, reporteCaja, reporteCierres, reporteCreditos, reporteDescuentos,
-  type AgregadoVentasMoneda, type AgrupacionReporte, type Carrito, type CobroCreditoEntrada, type EntradaResumenPeriodo, type EstadoMulta, type MovimientoCaja, type MultaEntrada, type MovimientoCajaEntrada, type SolicitudAprobacion, type VentaPos,
+  reporteAgrupado, reporteAnulaciones, reporteCaja, reporteCierres, reporteCreditos, reporteDescuentos, reporteMargen, csvReporteMargen,
+  type AgregadoVentasMoneda, type AgrupacionReporte, type CatalogoReporte, type CostoVenta, type Carrito, type CobroCreditoEntrada, type EntradaResumenPeriodo, type EstadoMulta, type MovimientoCaja, type MultaEntrada, type MovimientoCajaEntrada, type SolicitudAprobacion, type VentaPos,
 } from '@novutienda/pos';
-import { leerCotizacionDe, mercadosDe, registrarAuditoria, validarRangoPeriodo, zonaPrincipal, SinCotizacionUtilizable, tieneTipoCambio, type CopiaCotizacion, type LimiteTasa } from '@novutienda/nucleo';
+import { leerCotizacionDe, mercadosDe, monedaCostoDe, registrarAuditoria, validarRangoPeriodo, zonaPrincipal, SinCotizacionUtilizable, tieneTipoCambio, type CopiaCotizacion, type LimiteTasa } from '@novutienda/nucleo';
 import { crearLimiteTasa } from '../../../conectores/firebase/index.js';
+import { MAX_IDS_REPORTE } from '../../../coordinador/index.js';
 import { accion, actorPos, type Contexto, type TablaImplementaciones } from './marco.js';
 import { LIMITE, MS, OBJETO, UID, UUID, VACIO, objeto, validarRango, TEXTO } from './comunes.js';
 
@@ -75,16 +76,47 @@ async function leerCreditosPendientes(c: Contexto): Promise<{ creditos: ReturnTy
   return { creditos: snap.docs.slice(0, MAX_FILAS_CSV).map((x) => leerCreditoReporte(datosDe(x))), truncado: snap.size > MAX_FILAS_CSV };
 }
 
+/** Partes de a lo sumo `n` elementos (el puerto del coordinador rechaza más de `MAX_IDS_REPORTE` ids por llamada). */
+function enTandas<T>(xs: readonly T[], n: number): T[][] {
+  const salida: T[][] = [];
+  for (let i = 0; i < xs.length; i += n) salida.push(xs.slice(i, i + n));
+  return salida;
+}
+
+/** Catálogo VIGENTE (categoría y marca de hoy) de los productos de las ventas del período, pedido por tandas al puerto del coordinador. */
+async function catalogoDeVentas(c: Contexto, entrada: EntradaResumenPeriodo): Promise<CatalogoReporte> {
+  const ids = new Set<string>();
+  for (const v of [...entrada.ventasCreadas, ...entrada.ventasAnuladas]) for (const l of v.lineas) if (l.productoId !== '') ids.add(l.productoId);
+  const catalogo: Record<string, { categoria: string | null; marca: string | null }> = {};
+  for (const tanda of enTandas([...ids], MAX_IDS_REPORTE)) Object.assign(catalogo, await c.e.reportesPos.datosReporteProductos(c.tenantId, tanda));
+  return catalogo;
+}
+
+/** Costo de lo vendido de las ventas del período (creadas y anuladas, únicas), pedido por tandas al puerto del coordinador. */
+async function costosDeVentas(c: Contexto, entrada: EntradaResumenPeriodo): Promise<Record<string, CostoVenta>> {
+  const ids = [...new Set([...entrada.ventasCreadas, ...entrada.ventasAnuladas].map((v) => v.ventaId))];
+  const costos: Record<string, CostoVenta> = {};
+  for (const tanda of enTandas(ids, MAX_IDS_REPORTE)) Object.assign(costos, await c.e.reportesPos.costoDeOperaciones(c.tenantId, tanda));
+  return costos;
+}
+
 /**
- * Cada reporte lee solo lo que necesita y devuelve `{ ...reporte, truncado }`. `catalogo` de categoría y marca: aún sin fuente
- * (TODO: puerto del coordinador pendiente de S1), así que todo cae en «Sin categoría» / «Sin marca».
+ * Cada reporte lee solo lo que necesita y devuelve `{ ...reporte, truncado }`. Los de ventas por categoría y marca piden el
+ * catálogo vigente al puerto del coordinador (la línea de venta no guarda ni categoría ni marca).
  */
-async function armarReporte(c: Contexto, desdeMs: number, hastaMs: number, monedas: readonly string[], tipo: 'ventas' | 'anulaciones' | 'descuentos' | 'cierres' | 'caja' | 'creditos' | 'multas', agrupacion?: AgrupacionReporte): Promise<{ reporte: Record<string, unknown>; csv: () => string; truncado: boolean }> {
+async function armarReporte(c: Contexto, desdeMs: number, hastaMs: number, monedas: readonly string[], tipo: 'ventas' | 'anulaciones' | 'descuentos' | 'cierres' | 'caja' | 'creditos' | 'multas' | 'margen', agrupacion?: AgrupacionReporte): Promise<{ reporte: Record<string, unknown>; csv: () => string; truncado: boolean }> {
   switch (tipo) {
     case 'ventas': {
       const entrada = await leerPeriodo(c, desdeMs, hastaMs, monedas);
-      const r = reporteAgrupado(entrada, agrupacion ?? 'moneda'); // TODO(S1): pasar el catálogo vigente por el puerto del coordinador para categoría y marca.
+      const catalogo = agrupacion === 'categoria' || agrupacion === 'marca' ? await catalogoDeVentas(c, entrada) : undefined;
+      const r = reporteAgrupado(entrada, agrupacion ?? 'moneda', catalogo);
       return { reporte: { ...r, resumen: resumirPeriodo(entrada) }, csv: () => csvReporteAgrupado(r), truncado: entrada.truncado };
+    }
+    case 'margen': {
+      // Solo el administrador: revela el costo de la mercadería. La acción y el CSV lo exigen antes de leer nada.
+      const entrada = await leerPeriodo(c, desdeMs, hastaMs, monedas);
+      const r = reporteMargen(entrada, await costosDeVentas(c, entrada), monedaCostoDe(await c.e.comercialDelTenant(c.tenantId)));
+      return { reporte: { ...r }, csv: () => csvReporteMargen(r), truncado: entrada.truncado };
     }
     case 'anulaciones': {
       const [an, ventas] = await Promise.all([leerColeccionPeriodo(c, 'anulaciones', 'creadoEnMs', desdeMs, hastaMs), leerColeccionPeriodo(c, 'ventas', 'anuladaEnMs', desdeMs, hastaMs)]);
@@ -142,6 +174,10 @@ async function limitarRespaldo(c: Contexto): Promise<void> {
 const MAX_MIS_MULTAS = 500;
 /** Documentos que `multas` revisa en memoria para un supervisor (filtra por `vendedorRol` sin un índice más). */
 const MAX_ESCANEO_MULTAS = 1000;
+/** Defensa en profundidad: el manifiesto ya limita `reporteMargen` a `adm`, pero el CSV de `exportarReporteCsv` lo comparte con `sup`. */
+function exigirAdministrador(c: Contexto): void {
+  if (c.rol !== 'adm') throw new HttpsError('permission-denied', 'Solo el administrador ve el margen y la utilidad.');
+}
 /** El administrador ve todas las multas; el supervisor, solo las de vendedores. */
 const visibleParaRol = (m: { readonly vendedorRol: string }, rol: string | undefined): boolean => rol === 'adm' || m.vendedorRol === 'caj';
 
@@ -608,6 +644,17 @@ export const accionesPos: TablaImplementaciones = {
       return { filas: reporte['filas'], totales: reporte['totales'], truncado, periodo: { desde: d.desde, hasta: d.hasta, zona: d.zona } };
     },
   }),
+  /** Margen y utilidad del período en la moneda de costo del comercio (solo `adm`): neto convertido − costo de lo vendido, con aviso de unidades sin costo. */
+  reporteMargen: accion({
+    esquema: objeto(PERIODO),
+    ejecutar: async (c, d) => {
+      exigirAdministrador(c);
+      const { desdeMs, hastaMs, monedas } = await validarPeriodo(c, d);
+      const { reporte, truncado } = await armarReporte(c, desdeMs, hastaMs, monedas, 'margen');
+      const { monedaCosto, filas, totales, sinCosto, ventasSinConversion, avisos } = reporte as unknown as ReturnType<typeof reporteMargen>;
+      return { monedaCosto, filas, totales, sinCosto, ventasSinConversion, avisos, truncado, periodo: { desde: d.desde, hasta: d.hasta, zona: d.zona } };
+    },
+  }),
   reporteCaja: accion({
     esquema: objeto(PERIODO),
     ejecutar: async (c, d) => {
@@ -654,10 +701,11 @@ export const accionesPos: TablaImplementaciones = {
   /** CSV de un reporte de período, desde las mismas funciones y filas que la acción del reporte. `creditos` no lleva período. */
   exportarReporteCsv: accion({
     esquema: objeto({
-      reporte: z.enum(['ventas', 'anulaciones', 'descuentos', 'cierres', 'caja', 'creditos', 'multas']),
+      reporte: z.enum(['ventas', 'anulaciones', 'descuentos', 'cierres', 'caja', 'creditos', 'multas', 'margen']),
       agrupacion: ENUM_AGRUPACION.optional(), desde: ISO.optional(), hasta: ISO.optional(), zona: ZONA.optional(),
     }),
     ejecutar: async (c, d) => {
+      if (d.reporte === 'margen') exigirAdministrador(c);
       if (d.reporte === 'ventas' && d.agrupacion === undefined) throw new HttpsError('invalid-argument', 'Falta la agrupación del reporte de ventas.');
       let desdeMs = 0;
       let hastaMs = 0;
