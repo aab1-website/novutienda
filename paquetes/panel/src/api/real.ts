@@ -761,6 +761,10 @@ export const TRADUCCION: { readonly [N in NombreCallable]: Traduccion<N> } = {
     usa: ['consola.resumenInicio'],
     ejecutar: async (c, e) => resumenInicioDe(await c.llamar('consola', 'resumenInicio', { periodo: { desde: e.periodo.desde, hasta: e.periodo.hasta, zona: e.periodo.zona } })),
   },
+  reporteMargen: {
+    usa: ['pos.reporteMargen'],
+    ejecutar: async (c, e) => (await c.llamar('pos', 'reporteMargen', { desde: e.desde, hasta: e.hasta, zona: e.zona })) as never,
+  },
 };
 
 const numeroONulo = (x: unknown): number | null => (typeof x === 'number' && Number.isFinite(x) && x >= 0 ? x : null);

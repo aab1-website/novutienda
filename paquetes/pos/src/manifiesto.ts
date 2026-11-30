@@ -52,6 +52,8 @@ const ACCIONES_POS: readonly (readonly [string, readonly Rol[]])[] = [
   ['multas', ['sup', 'adm']],
   ['misMultas', ['caj', 'sup', 'adm']],
   ['reporteMultas', ['sup', 'adm']],
+  /** Margen y utilidad del período: solo el administrador (revela el costo de la mercadería). */
+  ['reporteMargen', ['adm']],
 ];
 
 /**

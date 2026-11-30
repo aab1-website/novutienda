@@ -7,7 +7,9 @@ import { resolverPeriodo, type Periodo } from '@novutienda/nucleo';
 import { AHORA, crearEntorno, uuid, type Entorno } from '../../ayuda-pruebas.js';
 import type { AgrupacionReporteVista, ReporteVentasClaveVista, ReporteVentasProductoVista } from '../../api/tipos.js';
 import { formatearMonto } from '../../util/dinero.js';
-import { REPORTES_POS, ReporteAnulaciones, ReporteCaja, ReporteCierres, ReporteCreditos, ReporteDescuentos, ReporteVentas } from './reportes-pos.js';
+import { REPORTES_POS, ReporteAnulaciones, ReporteCaja, ReporteCierres, ReporteCreditos, ReporteDescuentos, ReporteMargen, ReporteVentas } from './reportes-pos.js';
+import { agruparReportes } from '../reportes.js';
+import { puedeVer } from '../../util/menu.js';
 
 afterEach(() => {
   cleanup();
@@ -51,12 +53,12 @@ const celdaTotal = (b: HTMLElement, titulo: string): string | null | undefined =
 };
 
 describe('lista REPORTES_POS', () => {
-  it('trae los 14 reportes del grupo «Ventas y caja» con la forma de ReporteDef', () => {
-    expect(REPORTES_POS).toHaveLength(14);
-    expect(new Set(REPORTES_POS.map((r) => r.id)).size).toBe(14);
+  it('trae los 15 reportes del grupo «Ventas y caja» con la forma de ReporteDef', () => {
+    expect(REPORTES_POS).toHaveLength(15);
+    expect(new Set(REPORTES_POS.map((r) => r.id)).size).toBe(15);
     for (const r of REPORTES_POS) {
       expect(r.grupo).toBe('Ventas y caja');
-      expect(['venta', 'supervision']).toContain(r.pantalla);
+      expect(['venta', 'supervision', 'configuracion']).toContain(r.pantalla);
       expect(typeof r.Componente).toBe('function');
       expect(r.titulo.length).toBeGreaterThan(3);
     }
@@ -164,6 +166,58 @@ describe('el vendedor no ve nada', () => {
     expect(espia.mock.calls.filter((c) => String(c[0]).startsWith('reporte') || c[0] === 'exportarReporteCsv')).toEqual([]);
     ver(e, REPORTES_POS[0]?.Componente as never);
     expect(document.body.textContent).toBe('');
+  });
+});
+
+describe('margen y utilidad (solo administrador)', () => {
+  it('el administrador ve el margen en la moneda de costo y las cifras cuadran con la acción', async () => {
+    const e = await jornada();
+    e.como('adm');
+    const p = datosPeriodo(hoy());
+    const r = await e.api.llamar('reporteMargen', p);
+    expect(r.monedaCosto).toBe('USD');
+    expect(r.totales.netoConvertido).toBe(r.filas.reduce((x, f) => x + f.netoConvertido, 0));
+    expect(r.totales.margen).toBe(r.totales.netoConvertido - r.totales.costo);
+    ver(e, ReporteMargen);
+    expect(await screen.findByRole('heading', { name: 'Todo en dólares' })).toBeTruthy();
+    const t = document.querySelector('table.reporte-totales') as HTMLElement;
+    expect(t.querySelectorAll('tbody td')[3]?.textContent).toBe(formatearMonto(r.totales.margen, 'USD'));
+    expect(document.body.textContent).toContain('lo vendido menos lo que costó');
+  });
+
+  it('el supervisor y el vendedor no ven nada y no llaman al servidor; el índice lo oculta', async () => {
+    for (const rol of ['sup', 'caj'] as const) {
+      const e = crearEntorno(rol);
+      const espia = vi.spyOn(e.api, 'llamar');
+      ver(e, ReporteMargen);
+      await new Promise((x) => setTimeout(x, 30));
+      expect(document.body.textContent).toBe('');
+      expect(espia.mock.calls.filter((c) => c[0] === 'reporteMargen')).toEqual([]);
+      cleanup();
+    }
+    const ids = (rol: 'sup' | 'adm'): string[] => agruparReportes(REPORTES_POS, (s) => puedeVer(rol, s, ['pos'])).flatMap((g) => g.reportes.map((r) => r.id));
+    expect(ids('sup')).not.toContain('margen-y-utilidad');
+    expect(ids('adm')).toContain('margen-y-utilidad');
+  });
+
+  it('el servidor del doble niega el margen y su CSV al supervisor', async () => {
+    const e = await jornada(); // la jornada corre como sup
+    const p = datosPeriodo(hoy());
+    await expect(e.api.llamar('reporteMargen', p)).rejects.toMatchObject({ codigoHttps: 'permission-denied' });
+    await expect(e.api.llamar('exportarReporteCsv', { reporte: 'margen', ...p })).rejects.toMatchObject({ codigoHttps: 'permission-denied' });
+    e.como('adm');
+    expect((await e.api.llamar('exportarReporteCsv', { reporte: 'margen', ...p })).csv).toContain('Moneda de venta,Ventas,Neto en la moneda de venta');
+  });
+
+  it('descarga el CSV del margen con su tipo y período', async () => {
+    const e = await jornada();
+    e.como('adm');
+    vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:x');
+    vi.spyOn(URL, 'revokeObjectURL').mockReturnValue(undefined);
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => undefined);
+    ver(e, ReporteMargen);
+    await userEvent.setup().click(await screen.findByRole('button', { name: 'Descargar CSV' }));
+    await waitFor(() => expect(e.api.llamadas.filter((l) => l.nombre === 'exportarReporteCsv').at(-1)?.entrada).toEqual({ reporte: 'margen', ...datosPeriodo(hoy()) }));
   });
 });
 

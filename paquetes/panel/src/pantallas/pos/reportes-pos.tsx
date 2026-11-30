@@ -3,7 +3,7 @@ import { useState } from 'preact/hooks';
 import type { Periodo } from '@novutienda/nucleo';
 import type {
   AgrupacionReporteVista, FilaAnulacionVista, FilaCajaVista, FilaCierreVista, FilaCreditoVista, FilaDescuentoVista, FilaMedioVista, FilaProductoVista, FilaVentasVista, MedioPago, ReporteVentasClaveVista,
-  FilaMultaVista, ReporteVentasMedioVista, ReporteVentasProductoVista, TramoCreditoVista, UsuarioVista,
+  FilaMargenVista, FilaMultaVista, ReporteVentasMedioVista, ReporteVentasProductoVista, TramoCreditoVista, UsuarioVista,
 } from '../../api/tipos.js';
 import type { Contrato } from '../../api/contrato.js';
 import { Alerta, Boton, Cargando, ErrorCarga, fechaHora } from '../../ui/comun.js';
@@ -15,7 +15,7 @@ import { formatearMonto } from '../../util/dinero.js';
 
 // Reportes de ventas y caja de un período para la página Reportes (Central): cada uno es un componente que recibe `{ periodo }`,
 // pide su reporte al servidor y lo muestra por moneda (nunca se suman monedas distintas) con su fila de totales y su botón de CSV.
-// Las cifras y el CSV los arma el servidor: el navegador no suma ni arma archivos. Sin costo ni margen (aún no existen). El vendedor
+// Las cifras y el CSV los arma el servidor: el navegador no suma ni arma archivos. El margen solo lo ve el administrador. El vendedor
 // (rol caj) no ve nada ni llama al servidor.
 
 /**
@@ -473,12 +473,79 @@ export function ReporteCreditos({ periodo }: { periodo: Periodo }): JSX.Element 
   );
 }
 
+// ---- Margen y utilidad (solo el administrador) ----
+
+const pct = (x: number): string => `${String(x).replace('.', ',')} %`;
+
+function TablaMargen({ d }: { d: { readonly monedaCosto: string; readonly filas: readonly FilaMargenVista[]; readonly totales: { readonly ventas: number; readonly netoConvertido: number; readonly costo: number; readonly margen: number; readonly porcentaje: number }; readonly avisos: readonly string[] } }): JSX.Element {
+  const mc = d.monedaCosto;
+  const cols: ColumnaTabla<FilaMargenVista>[] = [
+    { id: 'moneda', titulo: 'Se vendió en', valor: (f) => nombreMoneda(f.moneda), encabezadoFila: true, ordenable: true },
+    { id: 'ventas', titulo: 'Ventas', valor: (f) => f.ventas, numerica: true, ordenable: true },
+    { id: 'neto', titulo: 'Neto en esa moneda', valor: (f) => f.neto, celda: (f) => con(f.neto, f.moneda), numerica: true, ordenable: true },
+    { id: 'convertido', titulo: `Neto en ${nombreMoneda(mc).toLowerCase()}`, valor: (f) => f.netoConvertido, celda: (f) => con(f.netoConvertido, mc), numerica: true, ordenable: true },
+    { id: 'costo', titulo: 'Costo', valor: (f) => f.costo, celda: (f) => con(f.costo, mc), numerica: true, ordenable: true },
+    { id: 'margen', titulo: 'Margen', valor: (f) => f.margen, celda: (f) => <strong>{con(f.margen, mc)}</strong>, numerica: true, ordenable: true },
+    { id: 'porcentaje', titulo: 'Margen %', valor: (f) => f.porcentaje, celda: (f) => pct(f.porcentaje), numerica: true, ordenable: true },
+  ];
+  const t = d.totales;
+  return (
+    <>
+      {d.avisos.map((a) => <Alerta key={a} tipo="info">{a}</Alerta>)}
+      <section class="reporte-moneda" aria-label={`Margen en ${nombreMoneda(mc)}`}>
+        <h3>Todo en {nombreMoneda(mc).toLowerCase()}</h3>
+        {d.filas.length === 0 ? <p class="texto-suave">{SIN_MOVIMIENTOS}</p> : <Tabla titulo="Margen por moneda de venta" filas={d.filas} clave={(f) => f.moneda} columnas={cols} porPagina={50} />}
+        <table class="tabla tabla-desplazar reporte-totales">
+          <caption class="solo-lectores">{`Totales en ${nombreMoneda(mc)}`}</caption>
+          <thead>
+            <tr>
+              <th scope="col">Total en {nombreMoneda(mc)}</th>
+              {['Ventas', 'Neto', 'Costo', 'Margen', 'Margen %'].map((x) => <th key={x} scope="col" class="num">{x}</th>)}
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <th scope="row">Total</th>
+              <td class="num">{t.ventas}</td>
+              <td class="num">{con(t.netoConvertido, mc)}</td>
+              <td class="num">{con(t.costo, mc)}</td>
+              <td class="num"><strong>{con(t.margen, mc)}</strong></td>
+              <td class="num">{pct(t.porcentaje)}</td>
+            </tr>
+          </tbody>
+        </table>
+      </section>
+    </>
+  );
+}
+
+function MargenAdm({ periodo }: { periodo: Periodo }): JSX.Element | null {
+  return (
+    <Marco
+      periodo={periodo}
+      archivo="margen-y-utilidad"
+      cargar={(llamar) => llamar('reporteMargen', periodoDe(periodo))}
+      csv={{ reporte: 'margen', ...periodoDe(periodo) }}
+      truncado={(d) => d.truncado}
+      nota={(d) => `El margen es lo vendido menos lo que costó la mercadería, todo en ${nombreMoneda(d.monedaCosto).toLowerCase()}. Las ventas en otra moneda se pasan con la cotización que tenían al venderse; las anulaciones restan venta y costo.`}
+    >
+      {(d) => <TablaMargen d={d} />}
+    </Marco>
+  );
+}
+
+/** Margen y utilidad del período: solo el administrador (el costo de la mercadería no se muestra a otros roles). */
+export function ReporteMargen({ periodo }: { periodo: Periodo }): JSX.Element | null {
+  const { usuario } = useApp();
+  return usuario.rol === 'adm' ? <MargenAdm periodo={periodo} /> : null;
+}
+
 // ---- La lista que monta la página Reportes ----
 
 const VENTAS_Y_CAJA = 'Ventas y caja';
 const SEGUN_VIGENTES = 'según la categoría y marca vigentes';
 const porAgrupacion = (agrupacion: AgrupacionReporteVista) => ({ periodo }: { periodo: Periodo }): JSX.Element => <ReporteVentas periodo={periodo} agrupacion={agrupacion} />;
-const de = (id: string, titulo: string, descripcion: string, Componente: (p: { periodo: Periodo }) => JSX.Element | null, pantalla: 'venta' | 'supervision' = 'supervision'): ReporteDef => ({ id, grupo: VENTAS_Y_CAJA, titulo, descripcion, pantalla, Componente });
+const de = (id: string, titulo: string, descripcion: string, Componente: (p: { periodo: Periodo }) => JSX.Element | null, pantalla: 'venta' | 'supervision' | 'configuracion' = 'supervision'): ReporteDef => ({ id, grupo: VENTAS_Y_CAJA, titulo, descripcion, pantalla, Componente });
 
 /** Reportes de ventas y caja del punto de venta, en el orden del índice. */
 export const REPORTES_POS: readonly ReporteDef[] = [
@@ -495,5 +562,7 @@ export const REPORTES_POS: readonly ReporteDef[] = [
   de('cierres-de-turno', 'Cierres de turno', 'Lo esperado y lo contado al cerrar cada turno, con faltantes y sobrantes.', ReporteCierres),
   de('caja-del-periodo', 'Caja del período', 'Ingresos, egresos y cobros de crédito.', ReporteCaja),
   de('multas-del-periodo', 'Multas', 'Multas impuestas en el período, por persona, con las pagadas, pendientes y anuladas.', ReporteMultas),
+  // Solo el administrador: `pantalla: 'configuracion'` es una pantalla que solo él ve, así que el índice no lo muestra a otros roles.
+  de('margen-y-utilidad', 'Margen y utilidad', 'Cuánto se ganó: lo vendido menos lo que costó la mercadería, en la moneda de costo del negocio.', ReporteMargen, 'configuracion'),
   de('creditos-pendientes', 'Créditos pendientes por antigüedad', 'Lo que falta cobrar, agrupado en 0 a 30, 31 a 60, 61 a 90 y más de 90 días.', ReporteCreditos),
 ];
