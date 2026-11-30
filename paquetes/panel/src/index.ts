@@ -9,4 +9,4 @@ export { ROLES_ACCION, TRADUCCION, usd } from './api/real.js';
 export { precioDeVentaMercado, restablecerRedondeo } from './util/precio.js';
 export { ClienteRemoto } from './api/transporte.js';
 export type { Sobre, Transporte } from './api/transporte.js';
-export { ACCIONES_REGISTRO, AUTORES_SISTEMA, autorSistema, nombreAccion } from './util/acciones-auditoria.js';
+export { ACCIONES_REGISTRO, AUTORES_SISTEMA, autorSistema, nombreAccion, ROL_TEXTO, textoRol } from './util/acciones-auditoria.js';
