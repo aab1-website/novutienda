@@ -44,6 +44,16 @@ describe('pantalla Registro del sistema', () => {
     expect(within(tabla).getByText('Ajuste de existencia')).toBeTruthy();
   });
 
+  it('los pedidos de NovuChat salen a nombre de «NovuChat (WhatsApp)», no de una persona no identificada', async () => {
+    const e = crearEntorno('adm');
+    sembrar(e, [{ uid: 'sistema-pedidos', rol: 'sup', accion: 'inventarios.salida-pedido' }]);
+    ver(e);
+    const tabla = await screen.findByRole('table', { name: 'Registro de acciones' });
+    await waitFor(() => expect(within(tabla).getByText('Salida de inventario por un pedido de WhatsApp')).toBeTruthy());
+    expect(within(tabla).getByText('NovuChat (WhatsApp)')).toBeTruthy();
+    expect(within(tabla).queryByText(/usuario no identificado/)).toBeNull();
+  });
+
   it('inicios de sesión: solo esa acción (D9)', async () => {
     const e = crearEntorno('sup');
     sembrar(e, [

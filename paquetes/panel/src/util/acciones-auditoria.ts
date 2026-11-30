@@ -4,25 +4,47 @@
 const NOMBRES: Readonly<Record<string, string>> = {
   'panel.inicio-sesion': 'Inicio de sesión',
   'pos.turno.abrir': 'Apertura de caja',
+  'pos.turno.cerrar': 'Cierre de caja',
+  'pos.turno.cerrar_forzado': 'Cierre forzado de caja',
   'pos.venta': 'Venta',
   'pos.venta.confirmar': 'Venta cobrada',
   'pos.carrito.crear': 'Carrito nuevo',
+  'pos.carrito.cancelar': 'Carrito cancelado',
+  'pos.carrito.cancelar_forzado': 'Carrito cancelado al cerrar la caja',
   'pos.aprobacion.solicitar': 'Pedido de aprobación',
+  'pos.aprobacion.aprobar': 'Aprobación concedida',
+  'pos.aprobacion.rechazar': 'Aprobación rechazada',
   'pos.anulacion.solicitar': 'Pedido de anulación',
   'pos.anulacion.aprobar': 'Venta anulada',
   'pos.credito.cobrar': 'Cobro de crédito',
+  'pos.caja.ingreso': 'Ingreso de dinero a la caja',
+  'pos.caja.egreso': 'Egreso de dinero de la caja',
+  'pos.caja.deposito': 'Depósito en banco',
+  'pos.caja.deposito_anular': 'Depósito en banco anulado',
+  'pos.tipos_caja.guardar': 'Tipos de ingreso y egreso guardados',
+  'pos.multa.imponer': 'Multa impuesta',
+  'pos.multa.pagar': 'Multa pagada en caja',
+  'pos.multa.anular': 'Multa anulada',
   'pos.config.guardar': 'Datos de la caja guardados',
   'inventarios.ingreso': 'Ingreso de mercadería',
   'inventarios.traspaso': 'Traspaso entre almacenes',
   'inventarios.ajuste': 'Ajuste de existencia',
   'inventarios.merma-solicitar': 'Merma solicitada',
+  'inventarios.merma-aprobar': 'Merma aprobada',
+  'inventarios.merma-rechazar': 'Merma rechazada',
   'inventarios.conteo-abrir': 'Conteo abierto',
   'inventarios.conteo-linea': 'Conteo: línea contada',
   'inventarios.conteo-cerrar': 'Conteo cerrado',
   'inventarios.conteo-cancelar': 'Conteo cancelado',
   'inventarios.producto-crear': 'Producto creado',
+  'inventarios.producto-actualizar': 'Producto modificado',
+  'inventarios.producto-precio': 'Cambio de precio del producto',
   'inventarios.importar-csv': 'Importación de productos',
   'inventarios.ubicacion-crear': 'Almacén creado',
+  'inventarios.salida-venta': 'Salida de inventario por una venta',
+  'inventarios.salida-pedido': 'Salida de inventario por un pedido de WhatsApp',
+  'inventarios.reversion-venta': 'Devolución al inventario por una venta anulada',
+  'inventarios.reversion-pedido': 'Devolución al inventario por un pedido anulado',
   'inventarios.pedido-rechazado': 'Pedido de WhatsApp rechazado por falta de existencia',
   'inventarios.pedido-anulado': 'Pedido de WhatsApp anulado',
   'inventarios.pedido-descartado-anulado': 'Pedido de WhatsApp anulado antes de confirmarse',
@@ -37,26 +59,62 @@ const NOMBRES: Readonly<Record<string, string>> = {
   'medio.subir': 'Foto subida',
   'medio.borrar': 'Foto borrada',
   'logo.quitar': 'Logo quitado',
+  'seccion.crear': 'Sección del sitio creada',
+  'seccion.editar': 'Sección del sitio editada',
   'seccion.eliminar': 'Sección del sitio eliminada',
   'seccion.ordenar': 'Secciones del sitio reordenadas',
   'carrusel.guardar': 'Carrusel guardado',
   'sitio.config': 'Configuración del sitio',
   'sitio.negocio.guardar': 'Datos del negocio guardados',
   'sitio.publicar': 'Sitio publicado',
+  'sitio.negocio.sembrar': 'Datos del negocio cargados por NovuTienda',
   'miembro.invitar': 'Invitación enviada',
   'miembro.reenviar-invitacion': 'Invitación reenviada',
   'miembro.anular-invitacion': 'Invitación anulada',
+  'miembro.invitacion-vencida': 'Invitación vencida',
+  'miembro.invitacion-sin-efecto': 'Invitación sin efecto',
   'miembro.activar': 'Cuenta activada',
+  'miembro.revertir-activacion': 'Activación de cuenta revertida',
+  'miembro.asignar-rol': 'Rol asignado',
+  'miembro.quitar-rol': 'Rol quitado',
+  'miembro.revertir-rol': 'Cambio de rol revertido',
+  'miembro.asignar-primer-adm': 'Primer administrador asignado',
   'redondeo.fijar': 'Redondeo cambiado',
+  'dominio.asignar': 'Dominio web asignado',
+  'dominio.reasignar': 'Dominio web pasado a otro negocio',
+  'dominio.eliminar': 'Dominio web quitado',
+  'tenant.plan': 'Plan del negocio cambiado',
+  'tenant.estado': 'Estado del negocio cambiado',
+  // Copia de seguridad (D8): cada parte que se descarga queda registrada aparte.
+  'pos.respaldo-descargado': 'Copia de seguridad: ventas y caja descargadas',
+  'recibos.respaldo-descargado': 'Copia de seguridad: recibos descargados',
+  'inventarios.descarga-total': 'Copia de seguridad: inventario descargado',
+  'sistema.respaldo-auditoria': 'Copia de seguridad: registro del sistema descargado',
 };
 
 const GRUPOS: Readonly<Record<string, string>> = {
   pos: 'Venta y caja', inventarios: 'Inventario', recibos: 'Recibos', miembro: 'Usuarios', sitio: 'Sitio', ficha: 'Sitio', medio: 'Sitio',
-  seccion: 'Sitio', carrusel: 'Sitio', logo: 'Sitio', producto: 'Productos', redondeo: 'Precios', tenant: 'Negocio', panel: 'Panel',
+  seccion: 'Sitio', carrusel: 'Sitio', logo: 'Sitio', producto: 'Productos', redondeo: 'Precios', tenant: 'Negocio', panel: 'Panel', sistema: 'Sistema', dominio: 'Sitio',
 };
 
 /** Acciones que el filtro del Registro ofrece, en el orden del diccionario. */
 export const ACCIONES_REGISTRO: readonly { codigo: string; nombre: string }[] = Object.entries(NOMBRES).map(([codigo, nombre]) => ({ codigo, nombre }));
+
+/**
+ * Autores que no son personas. Los pedidos que llegan por NovuChat quedan a nombre del actor de sistema del módulo de
+ * inventarios (`ACTOR_SISTEMA` de `@novutienda/inventarios`; Central no lo importa, por eso el valor está aquí y
+ * `pruebas/panel/nombres-registro.test.ts` exige que coincidan).
+ */
+export const AUTORES_SISTEMA: Readonly<Record<string, string>> = {
+  'sistema-pedidos': 'NovuChat (WhatsApp)',
+};
+
+/** Texto del autor cuando no es una persona del comercio: NovuChat o el operador de NovuTienda (`operador`, `operador:<cuenta>`). */
+export function autorSistema(uid: string): string | undefined {
+  const fijo = AUTORES_SISTEMA[uid];
+  if (fijo !== undefined) return fijo;
+  return uid === 'operador' || uid.startsWith('operador:') ? 'NovuTienda (operador)' : undefined;
+}
 
 export function nombreAccion(codigo: string): string {
   const n = NOMBRES[codigo];
