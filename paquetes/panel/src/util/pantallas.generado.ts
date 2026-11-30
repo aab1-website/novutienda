@@ -24,6 +24,7 @@ export const PANTALLAS: readonly PantallaGenerada[] = [
   { id: 'catalogo', titulo: 'Catálogo y sitio', roles: ['sup', 'adm'], orden: 70, modulo: 'consola' },
   { id: 'usuarios', titulo: 'Usuarios', roles: ['adm'], orden: 80, modulo: 'panel' },
   { id: 'tipoCambio', titulo: 'Tipo de cambio', roles: ['adm'], orden: 85, modulo: 'panel' },
+  { id: 'registro', titulo: 'Registro del sistema', roles: ['sup', 'adm'], orden: 88, modulo: 'panel' },
   { id: 'configuracion', titulo: 'Configuración', roles: ['adm'], orden: 90, modulo: 'panel' },
   { id: 'manual', titulo: 'Manual', roles: ['caj', 'sup', 'adm'], orden: 95, modulo: 'panel' },
 ];

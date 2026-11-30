@@ -15,6 +15,7 @@ import { PantallaCatalogo } from '../pantallas/consola/catalogo.js';
 import { PantallaConfiguracion } from '../pantallas/configuracion.js';
 import { PantallaInicio, type BloqueInicio } from '../pantallas/inicio.js';
 import { InicioPos } from '../pantallas/pos/inicio-pos.js';
+import { PantallaRegistroSistema } from '../pantallas/registro-sistema.js';
 import { PantallaInventario } from '../pantallas/inventarios/inventario.js';
 import { PantallaManual } from '../pantallas/manual/manual.js';
 import { PantallaMermas } from '../pantallas/inventarios/mermas.js';
@@ -102,6 +103,7 @@ export const BLOQUES_INICIO: readonly BloqueInicio[] = [
 /** Mapa id de pantalla del registro → componente (L2-4); una prueba exige que sus claves sean las del registro. */
 export const COMPONENTES_PANTALLA: Readonly<Record<string, (p: { sub: string }) => JSX.Element>> = {
   inicio: ({ sub }) => <PantallaInicio sub={sub} bloques={BLOQUES_INICIO} />,
+  registro: ({ sub }) => <PantallaRegistroSistema sub={sub} />,
   venta: ({ sub }) => <PantallaVenta sub={sub} />,
   recibos: () => <PantallaRecibos />,
   inventario: ({ sub }) => <PantallaInventario sub={sub} />,
@@ -203,7 +205,8 @@ function AppInterna({ sesion, api, almacen, usuario }: { sesion: Sesion; api: Cl
     titulo.focus({ preventScroll: false });
   }, [principalListo, ruta.seccion]);
 
-  if (usuario === null || contexto === null) return <Login sesion={sesion} nombre={NOMBRE_APP} motivo={vencida ? 'vencida' : undefined} />;
+  // D9: un ingreso con contraseña deja una entrada en la auditoría (sin IP). Si falla, el ingreso sigue igual.
+  if (usuario === null || contexto === null) return <Login sesion={sesion} nombre={NOMBRE_APP} motivo={vencida ? 'vencida' : undefined} alIngresar={() => void api.llamar('registrarInicioSesion', {}).catch(() => undefined)} />;
 
   const menu = menuPara(usuario.rol, modulos);
   const existe = ruta.seccion === '' || ITEMS_MENU.some((i) => i.id === ruta.seccion);

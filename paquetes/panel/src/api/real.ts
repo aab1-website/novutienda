@@ -680,6 +680,26 @@ export const TRADUCCION: { readonly [N in NombreCallable]: Traduccion<N> } = {
       return { ok: true };
     },
   },
+  registroAuditoria: {
+    usa: ['consola.auditoria'],
+    ejecutar: async (c, e) => {
+      // El servidor toma `hasta` inclusive; el período es semiabierto: se pide hasta el milisegundo anterior.
+      const r = (await c.llamar('consola', 'auditoria', sinVacios({ desde: e.desdeMs, hasta: e.hastaMs - 1, accion: e.accion, uid: e.uid, limite: e.limite }))) as Obj;
+      return { entradas: lista(r, 'entradas') as never, truncado: r['truncado'] === true };
+    },
+  },
+  alertasSistema: {
+    usa: ['consola.alertas'],
+    ejecutar: async (c, e) =>
+      lista(await c.llamar('consola', 'alertas', sinVacios({ limite: e.limite })), 'alertas').map((a) => ({ id: texto(a['id']), tipo: texto(a['tipo']), mercado: texto(a['mercado']), fecha: texto(a['fecha']) })),
+  },
+  registrarInicioSesion: {
+    usa: ['consola.registrarInicioSesion'],
+    ejecutar: async (c) => {
+      await c.llamar('consola', 'registrarInicioSesion', {});
+      return { ok: true };
+    },
+  },
   resumenInicio: {
     usa: ['consola.resumenInicio'],
     ejecutar: async (c, e) => resumenInicioDe(await c.llamar('consola', 'resumenInicio', { periodo: { desde: e.periodo.desde, hasta: e.periodo.hasta, zona: e.periodo.zona } })),

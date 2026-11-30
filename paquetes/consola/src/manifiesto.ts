@@ -84,8 +84,7 @@ const ACCIONES_CONSOLA: readonly (readonly [string, readonly Rol[]])[] = [
   ['quitarLogo', ['adm']],
   ['publicarSitio', ['adm']],
   ['tablero', ['sup', 'adm']],
-  ['alertas', ['sup', 'adm']],
-  ['auditoria', ['sup', 'adm']],
+  // `alertas` y `auditoria` son del núcleo y las declara el panel (Central) desde el 29/11/2026: ver paquetes/panel/src/manifiesto.ts.
 ];
 
 const ACCIONES_MEDIOS: readonly (readonly [string, readonly Rol[]])[] = [

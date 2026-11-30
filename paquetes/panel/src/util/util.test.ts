@@ -160,7 +160,7 @@ describe('menú por rol', () => {
     expect(menuPara('caj', TODOS).map((i) => i.titulo)).toEqual(['Venta', 'Mis recibos', 'Manual']);
   });
   it('supervisor agrega inventario, mermas, aprobaciones y supervisión', () => {
-    expect(menuPara('sup', TODOS).map((i) => i.id)).toEqual(['inicio', 'venta', 'recibos', 'inventario', 'mermas', 'aprobaciones', 'supervision', 'catalogo', 'manual']);
+    expect(menuPara('sup', TODOS).map((i) => i.id)).toEqual(['inicio', 'venta', 'recibos', 'inventario', 'mermas', 'aprobaciones', 'supervision', 'catalogo', 'registro', 'manual']);
   });
   it('administrador ve todo', () => {
     expect(menuPara('adm', TODOS)).toHaveLength(ITEMS_MENU.length);
@@ -171,12 +171,12 @@ describe('menú por rol', () => {
   });
   it('un módulo apagado quita sus pantallas del menú y de puedeVer; Central no depende de módulos', () => {
     const sinPos = TODOS.filter((m) => m !== 'pos');
-    expect(menuPara('adm', sinPos).map((i) => i.id)).toEqual(['inicio', 'recibos', 'inventario', 'mermas', 'catalogo', 'usuarios', 'tipoCambio', 'configuracion', 'manual']);
+    expect(menuPara('adm', sinPos).map((i) => i.id)).toEqual(['inicio', 'recibos', 'inventario', 'mermas', 'catalogo', 'usuarios', 'tipoCambio', 'registro', 'configuracion', 'manual']);
     expect(puedeVer('adm', 'venta', sinPos)).toBe(false);
-    expect(menuPara('adm', []).map((i) => i.id)).toEqual(['inicio', 'usuarios', 'tipoCambio', 'configuracion', 'manual']);
+    expect(menuPara('adm', []).map((i) => i.id)).toEqual(['inicio', 'usuarios', 'tipoCambio', 'registro', 'configuracion', 'manual']);
   });
   it('falla cerrado: sin módulos conocidos solo se ven las pantallas de Central', () => {
-    expect(menuPara('adm', null).map((i) => i.id)).toEqual(['inicio', 'usuarios', 'tipoCambio', 'configuracion', 'manual']);
+    expect(menuPara('adm', null).map((i) => i.id)).toEqual(['inicio', 'usuarios', 'tipoCambio', 'registro', 'configuracion', 'manual']);
     expect(menuPara('caj', null).map((i) => i.id)).toEqual(['manual']);
     expect(puedeVer('adm', 'venta', null)).toBe(false);
     expect(puedeVer('adm', 'usuarios', null)).toBe(true);

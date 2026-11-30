@@ -139,3 +139,60 @@ describe('vistaAlerta', () => {
     expect(v).toEqual({ id: 'fallas_fuente-BO-2026', tipo: 'fallas_fuente', mercado: 'BO', fecha: '2026-11-29T10:00:00.000Z' });
   });
 });
+
+describe('registro del sistema: consola.auditoria (Central) y consola.registrarInicioSesion (D9)', () => {
+  interface Consulta { filtros: [string, string, unknown][]; orden: string[]; tope: number }
+  /** Firestore que registra la consulta de auditoría y devuelve `n` entradas. */
+  function auditoriaFalsa(n: number): { db: unknown; ultima: () => Consulta } {
+    let ultima: Consulta = { filtros: [], orden: [], tope: 0 };
+    const q = (c: Consulta): unknown => ({
+      where: (campo: string, op: string, v: unknown) => q({ ...c, filtros: [...c.filtros, [campo, op, v]] }),
+      orderBy: (campo: string, dir: string) => q({ ...c, orden: [...c.orden, `${campo} ${dir}`] }),
+      limit: (t: number) => q({ ...c, tope: t }),
+      get: async () => {
+        ultima = c;
+        const docs = Array.from({ length: Math.min(n, c.tope) }, (_, i) => ({ id: `e${i}`, data: () => ({ uid: 'u1', rol: 'sup', accion: 'pos.venta', ruta: 'x', en: { toDate: () => new Date(DESDE + i) }, resumenAntes: { secreto: 1 } }) }));
+        return { docs };
+      },
+    });
+    return { db: { collection: () => q({ filtros: [], orden: [], tope: 0 }) }, ultima: () => ultima };
+  }
+  const ctx = (db: unknown, extra: Record<string, unknown> = {}): Contexto => ({ tenantId: T, rol: 'sup', sesion: { uid: 'u1' }, e: { firestore: db, ...extra } }) as never;
+  const llamar = async (accion: string, c: Contexto, datos: unknown): Promise<unknown> => accionesSistema[accion]!.ejecutar(c, datos);
+
+  it('con acción, la consulta es exacta por índice (accion ==, en desc), sin ventana en memoria; avisa truncado', async () => {
+    const f = auditoriaFalsa(5);
+    const r = (await llamar('auditoria', ctx(f.db), { accion: 'pos.venta', desde: DESDE, hasta: HASTA - 1, limite: 3 })) as { entradas: unknown[]; truncado: boolean };
+    expect(f.ultima().filtros.map(([c, op]) => `${c} ${op}`)).toEqual(['accion ==', 'en >=', 'en <=']);
+    expect(f.ultima().orden).toEqual(['en desc']);
+    expect(f.ultima().tope).toBe(4);
+    expect(r.entradas).toHaveLength(3);
+    expect(r.truncado).toBe(true);
+    expect(JSON.stringify(r)).not.toContain('secreto');
+  });
+  it('con acción y persona a la vez: consulta exacta por acción y la persona se filtra en esa ventana', async () => {
+    const f = auditoriaFalsa(5);
+    const r = (await llamar('auditoria', ctx(f.db), { accion: 'pos.venta', uid: 'u2' })) as { entradas: unknown[]; truncado: boolean };
+    expect(f.ultima().filtros.map(([c, op]) => `${c} ${op}`)).toEqual(['accion ==']);
+    expect(f.ultima().tope).toBe(1000);
+    expect(r.entradas).toEqual([]);
+  });
+  it('rechaza un rango de más de 366 días', async () => {
+    const f = auditoriaFalsa(0);
+    await expect(llamar('auditoria', ctx(f.db), { desde: 0, hasta: 367 * 86_400_000 })).rejects.toMatchObject({ code: 'invalid-argument' });
+  });
+  it('el inicio de sesión escribe una entrada de auditoría sin IP ni correo; un token viejo o el tope no escriben', async () => {
+    const creados: [string, Record<string, unknown>][] = [];
+    const tx = { nuevoId: () => 'abc123', marcaTiempoServidor: () => 'AHORA', create: (ruta: string, d: Record<string, unknown>) => creados.push([ruta, d]) };
+    const db = { runTransaction: async (fn: (t: unknown) => Promise<unknown>) => fn(tx) };
+    let usos = 0;
+    const limiteInicioSesion = { intentar: async () => ({ permitido: ++usos <= 1 }) };
+    const ahora = DESDE;
+    const conToken = (authTime: number): Contexto => ({ tenantId: T, rol: 'sup', sesion: { uid: 'u1', claims: { auth_time: authTime } }, e: { db, limiteInicioSesion, ahora: () => ahora } }) as never;
+    expect(await llamar('registrarInicioSesion', conToken(ahora / 1000 - 60), {})).toEqual({ ok: true, registrado: true });
+    expect(creados).toEqual([[`tenants/${T}/auditoria/abc123`, { tenantId: T, uid: 'u1', rol: 'sup', accion: 'panel.inicio-sesion', ruta: 'panel', en: 'AHORA' }]]);
+    expect(await llamar('registrarInicioSesion', conToken(ahora / 1000 - 60), {})).toEqual({ ok: true, registrado: false });
+    expect(await llamar('registrarInicioSesion', conToken(ahora / 1000 - 3600), {})).toEqual({ ok: true, registrado: false });
+    expect(creados).toHaveLength(1);
+  });
+});
