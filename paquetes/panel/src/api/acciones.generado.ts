@@ -68,6 +68,7 @@ export const ROLES_ACCION: Readonly<Record<string, readonly Rol[]>> = {
   'pos.turnos': ['sup', 'adm'],
   'pos.exportarVentasCsv': ['sup', 'adm'],
   'pos.exportarMovimientosCajaCsv': ['sup', 'adm'],
+  'pos.exportarRespaldo': ['adm'],
   'recibos.leerPlantilla': ['caj', 'sup', 'adm'],
   'recibos.guardarPlantilla': ['sup', 'adm'],
   'recibos.buscarComprobantes': ['caj', 'sup', 'adm'],
@@ -76,6 +77,7 @@ export const ROLES_ACCION: Readonly<Record<string, readonly Rol[]>> = {
   'recibos.htmlRecibo': ['caj', 'sup', 'adm'],
   'recibos.pdfRecibo': ['caj', 'sup', 'adm'],
   'recibos.enviarRecibo': ['caj', 'sup', 'adm'],
+  'recibos.exportarRespaldo': ['adm'],
   'consola.catalogo': ['sup', 'adm'],
   'consola.preciosDelDia': ['sup', 'adm'],
   'consola.guardarFicha': ['sup', 'adm'],
@@ -116,4 +118,5 @@ export const ROLES_ACCION: Readonly<Record<string, readonly Rol[]>> = {
   'consola.quitarCotizacionManual': ['adm'],
   'consola.verRedondeo': ['adm'],
   'consola.cambiarRedondeo': [],
+  'consola.resumenInicio': ['sup', 'adm'],
 };

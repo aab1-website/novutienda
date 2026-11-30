@@ -981,6 +981,45 @@ export interface ResumenTurnoVista {
   readonly truncado: boolean;
 }
 
+// ---- Tablero de inicio (Central, `consola.resumenInicio`, 29/11/2026) -------------------------------------------------
+
+/** Período resuelto que viaja a los callables de resumen y reportes: instantes ISO semiabiertos y zona del negocio. */
+export interface RangoPeriodoVista {
+  readonly desde: string;
+  readonly hasta: string;
+  readonly zona: string;
+}
+
+/** Tipo de cambio de un mercado en el Tablero. */
+export type CotizacionInicio =
+  | { readonly mercado: string; readonly estado: 'vigente' | 'ultimo_verificado'; readonly par: string; readonly valor: number; readonly fecha: string; readonly fuente: string }
+  | { readonly mercado: string; readonly estado: 'sin_cotizacion' };
+
+/** Alerta del sistema (tipo de cambio): tipo, mercado y fecha; el texto lo arma el panel. */
+export interface AlertaSistema {
+  readonly id: string;
+  readonly tipo: string;
+  readonly mercado: string;
+  readonly fecha: string;
+}
+
+/** Pendientes internos (D2). `null` = su módulo está apagado o la cifra no se pudo leer: no se muestra. */
+export interface PendientesInicio {
+  readonly aprobaciones: number | null;
+  readonly mermas: number | null;
+  readonly conteos: number | null;
+  readonly recibosFallidos: number | null;
+  readonly pedidosRechazados: number | null;
+}
+
+export interface ResumenInicio {
+  readonly cotizaciones: readonly CotizacionInicio[];
+  /** Hosts públicos del negocio, el principal primero (vacío si el operador aún no mapeó ninguno). */
+  readonly sitio: { readonly hosts: readonly string[] };
+  readonly alertas: readonly AlertaSistema[];
+  readonly pendientes: PendientesInicio;
+}
+
 // Resumen de ventas y caja de un período: forma de `pos.resumenPeriodo` (paquetes/pos/src/resumen-periodo.ts). Por moneda, sin convertir.
 
 export interface CantidadMontoVista {

@@ -190,6 +190,30 @@ const ACCIONES: Readonly<Record<string, WireHandler>> = {
   'consola.modulosActivos': async (c) => ({ modulos: (await legado(c, 'modulosActivos', {})) as string[] }),
   'consola.configuracionComercial': (c) => legado(c, 'configuracionComercial', {}),
   'consola.verTipoCambio': async (c) => ({ mercados: await legado(c, 'verTipoCambio', {}) }),
+  // Tablero de inicio: mismo cálculo que `llamadas/sistema.ts` sobre el estado en memoria (módulo apagado = null).
+  'consola.resumenInicio': (c, d) => {
+    const periodo = (d['periodo'] ?? {}) as Obj;
+    const desde = Date.parse(String(periodo['desde']));
+    const hasta = Date.parse(String(periodo['hasta']));
+    if (!Number.isFinite(desde) || !Number.isFinite(hasta) || desde >= hasta) throw fallo('entrada-invalida', 'El período no es válido.');
+    if (periodo['zona'] !== c.e.comercial.mercados[0]?.zonaHoraria) throw fallo('entrada-invalida', 'La zona horaria no es la del negocio. Recargue la página.');
+    const on = (m: string): boolean => c.e.modulos.includes(m);
+    return {
+      cotizaciones: c.e.comercial.mercados.filter((m) => m.tieneTipoCambio).map((m) => {
+        const k = c.e.cotizaciones[m.id];
+        return k == null ? { mercado: m.id, estado: 'sin_cotizacion' } : { mercado: m.id, estado: k.estado, par: k.par, valor: k.valor, fecha: k.fecha, fuente: k.fuente };
+      }),
+      sitio: { hosts: ['tienda.ejemplo.test'] },
+      alertas: [],
+      pendientes: {
+        aprobaciones: on('pos') ? [...c.e.aprobaciones.values()].filter((a) => a.estado === 'pendiente').length : null,
+        mermas: on('inventarios') ? c.e.mermas.filter((m) => m.estado === 'solicitada').length : null,
+        conteos: on('inventarios') ? [...c.e.conteos.values()].filter((x) => x.estado === 'abierto').length : null,
+        recibosFallidos: on('recibos') ? [...c.e.recibos.values()].filter((r) => r.envioWhatsapp.estado === 'fallido').length : null,
+        pedidosRechazados: on('inventarios') ? 0 : null,
+      },
+    };
+  },
   'consola.cotizacionManual': ok('cotizacionManual'),
   'consola.quitarCotizacionManual': ok('quitarCotizacionManual'),
   'consola.verRedondeo': (c) => ({ monedas: monedasDeVenta(c), reglas: c.e.redondeo, puedeEditar: c.e.operador }),

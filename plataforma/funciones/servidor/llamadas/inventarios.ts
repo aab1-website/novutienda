@@ -6,7 +6,7 @@ import { logger } from 'firebase-functions';
 import { HttpsError } from 'firebase-functions/v2/https';
 import { z } from 'zod';
 import {
-  abrirConteo, actualizarProducto, armarExportacionTotal, MAX_MOVIMIENTOS_EXPORTACION, MAX_SERIES_EXPORTACION, type CotizacionTotal, type ProductoLeido, cancelarConteo, claveDePrecio, ajustar, cerrarConteo, conteosAbiertosDe, crearProducto, crearUbicacion, esDisponible, exportarProductosCsv, importarCsvPorLotes, leerArchivoImportacion, MAX_BYTES_ARCHIVO, type FuenteTabla, type LectorHojas, type LecturaSinBloqueo, type LeerCatalogo,
+  abrirConteo, actualizarProducto, armarExportacionTotal, registrarDescargaTotal, MAX_MOVIMIENTOS_EXPORTACION, MAX_SERIES_EXPORTACION, type CotizacionTotal, type ProductoLeido, cancelarConteo, claveDePrecio, ajustar, cerrarConteo, conteosAbiertosDe, crearProducto, crearUbicacion, esDisponible, exportarProductosCsv, importarCsvPorLotes, leerArchivoImportacion, MAX_BYTES_ARCHIVO, type FuenteTabla, type LectorHojas, type LecturaSinBloqueo, type LeerCatalogo,
   filtrarUnidadesLista, ingresar, normalizarSerieBusqueda, ORIGEN_COMO_CERO, leerDocumentoProducto, marcaOcultamiento, mercadosSinPrecio, proyectarMovimiento, proyectarProducto, registrarLineaConteo, resolverMerma, simularImportacionCsv, solicitarMerma, traspasar, UBICACION_DISPONIBILIDAD,
   esConfirmacionPedido, esAnulacionPedido, pedidoDeOperacion, resumirPeriodoInventario, type AlertasInventario, type MovimientoReporte, type OperacionPedidoReporte,
   type Autor, type CambiosProducto, type Conteos, type EntradaProducto, type LineaAjuste, type LineaIngreso, type LineaTraspaso, type ProductoExportable,
@@ -786,7 +786,7 @@ export const accionesInventarios: TablaImplementaciones = {
           if (!(error instanceof SinCotizacionUtilizable)) throw error;
         }
       }
-      return armarExportacionTotal({
+      const resultado = armarExportacionTotal({
         productos, comercial, cotizaciones,
         almacenes: ubic.docs.map((u) => ({ id: u.id, nombre: typeof u.data()['nombre'] === 'string' ? String(u.data()['nombre']) : u.id })),
         existencias: exis.docs.map(datosDe).filter((x) => typeof x['productoId'] === 'string' && typeof x['ubicacionId'] === 'string' && typeof x['cantidad'] === 'number')
@@ -803,6 +803,9 @@ export const accionesInventarios: TablaImplementaciones = {
           };
         }),
       });
+      // D8: cada descarga total queda en la auditoría (quién, cuándo, filas por hoja), antes de entregarla.
+      await c.e.db.runTransaction(async (tx) => registrarDescargaTotal(tx, { tenantId: c.tenantId, por: autor(c), resultado }));
+      return resultado;
     },
   }),
   exportarCsv: accion({

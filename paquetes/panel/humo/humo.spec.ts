@@ -602,7 +602,9 @@ for (const esquema of ESQUEMAS) {
         const v = vigilar(page);
         await page.setViewportSize({ width: ancho, height: alto });
         await entrar(page, 'adm');
-        await expect(page.getByRole('heading', { name: 'Productos (solo consulta)' })).toBeVisible();
+        // El administrador entra al Tablero de inicio (29/11/2026, D5).
+        await expect(page.getByRole('heading', { name: 'Inicio', level: 1 })).toBeVisible();
+        await expect(page.getByRole('heading', { name: 'Pendientes' })).toBeVisible();
         const boton = page.getByRole('button', { name: 'Menú', exact: true });
         const nav = page.getByRole('navigation', { name: 'Menú principal' });
         const sinDesborde = async (): Promise<void> => {

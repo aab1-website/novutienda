@@ -48,6 +48,7 @@ export const FOTO_PERMISOS_L2: readonly AccionFoto[] = [
   f('pos', 'turnos', ['sup', 'adm']),
   f('pos', 'exportarVentasCsv', ['sup', 'adm']),
   f('pos', 'exportarMovimientosCajaCsv', ['sup', 'adm']),
+  f('pos', 'exportarRespaldo', ['adm']),
   f('inventarios', 'ingresar', ['sup', 'adm']),
   f('inventarios', 'traspasar', ['sup', 'adm']),
   f('inventarios', 'ajustar', ['adm']),
@@ -82,6 +83,7 @@ export const FOTO_PERMISOS_L2: readonly AccionFoto[] = [
   f('recibos', 'htmlRecibo', ['caj', 'sup', 'adm']),
   f('recibos', 'pdfRecibo', ['caj', 'sup', 'adm']),
   f('recibos', 'enviarRecibo', ['caj', 'sup', 'adm']),
+  f('recibos', 'exportarRespaldo', ['adm']),
   f('medios', 'reservarSubida', ['sup', 'adm']),
   f('medios', 'finalizarSubida', ['sup', 'adm']),
   f('medios', 'estadoSubida', ['sup', 'adm']),
@@ -126,4 +128,6 @@ export const FOTO_PERMISOS_L2: readonly AccionFoto[] = [
   f('consola', 'invitarUsuario', ['adm'], true),
   f('consola', 'anularInvitacion', ['adm'], true),
   f('consola', 'reenviarInvitacion', ['adm'], true),
+  // Tablero de inicio (29/11/2026, D5): administrador y supervisor, sin propietario.
+  f('consola', 'resumenInicio', ['sup', 'adm']),
 ];

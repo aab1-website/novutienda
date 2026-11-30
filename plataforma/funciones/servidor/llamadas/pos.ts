@@ -1,16 +1,18 @@
 // Callable `pos`: turno, venta, aprobaciones, anulaciones, caja, créditos, cierre y configuración, más las
 // lecturas del vendedor «solo lo mío» y la supervisión en vivo de `sup`/`adm`.
+import { logger } from 'firebase-functions';
 import { HttpsError } from 'firebase-functions/v2/https';
 import { AggregateField, FieldPath } from 'firebase-admin/firestore';
 import { z } from 'zod';
 import {
-  abrirTurno, aprobarAnulacion, cancelarCarrito, crearCarrito, guardarCarrito, FILAS_POR_PAGINA, filaTurno, leerAnulacion, leerCarrito, leerCarritosAbiertos, MAX_DOCS_RESUMEN, misCarritos, paginar, resumirTurnoAgregado, resumirCarrito, cerrarTurno, cerrarTurnoForzado, cobrarCredito, confirmarVenta, csvMovimientosCaja, csvVentas, MAX_FILAS_CSV, recortarExportacion,
+  abrirTurno, armarRespaldoPos, MAX_DOCS_RESPALDO, aprobarAnulacion, cancelarCarrito, crearCarrito, guardarCarrito, FILAS_POR_PAGINA, filaTurno, leerAnulacion, leerCarrito, leerCarritosAbiertos, MAX_DOCS_RESUMEN, misCarritos, paginar, resumirTurnoAgregado, resumirCarrito, cerrarTurno, cerrarTurnoForzado, cobrarCredito, confirmarVenta, csvMovimientosCaja, csvVentas, MAX_FILAS_CSV, recortarExportacion,
   guardarConfigPos, leerAnulacionPeriodo, leerCobroCredito, leerConfigPos, leerMovimientoCaja, leerTurno, leerVenta, MAX_DOCS_PERIODO, resumirPeriodo, proyectarTurno, registrarMovimientoCaja, resolverAprobacion, solicitarAnulacion, solicitarAprobacion,
   AGRUPACIONES_REPORTE, csvReporteAgrupado, csvReporteAnulaciones, csvReporteCaja, csvReporteCierres, csvReporteCreditos, csvReporteDescuentos, leerAnulacionDetalle, leerCreditoReporte, leerTurnoCerrado,
   reporteAgrupado, reporteAnulaciones, reporteCaja, reporteCierres, reporteCreditos, reporteDescuentos,
   type AgregadoVentasMoneda, type AgrupacionReporte, type Carrito, type CobroCreditoEntrada, type EntradaResumenPeriodo, type MovimientoCaja, type MovimientoCajaEntrada, type SolicitudAprobacion, type VentaPos,
 } from '@novutienda/pos';
-import { leerCotizacionDe, mercadosDe, validarRangoPeriodo, zonaPrincipal, SinCotizacionUtilizable, tieneTipoCambio, type CopiaCotizacion } from '@novutienda/nucleo';
+import { leerCotizacionDe, mercadosDe, registrarAuditoria, validarRangoPeriodo, zonaPrincipal, SinCotizacionUtilizable, tieneTipoCambio, type CopiaCotizacion, type LimiteTasa } from '@novutienda/nucleo';
+import { crearLimiteTasa } from '../../../conectores/firebase/index.js';
 import { accion, actorPos, type Contexto, type TablaImplementaciones } from './marco.js';
 import { LIMITE, MS, OBJETO, UID, UUID, VACIO, objeto, validarRango, TEXTO } from './comunes.js';
 
@@ -109,6 +111,24 @@ async function armarReporte(c: Contexto, desdeMs: number, hastaMs: number, moned
       const r = reporteCreditos(creditos, c.e.ahora(), monedas);
       return { reporte: { ...r }, csv: () => csvReporteCreditos(r), truncado };
     }
+  }
+}
+
+export const MAXIMO_RESPALDOS_POS_POR_HORA = 5;
+const VENTANA_RESPALDO_MS = 3_600_000;
+const limitesRespaldo = new WeakMap<object, LimiteTasa>();
+
+/** Tope de respaldos: 5 por hora por usuario de cada comercio (clave `respaldo-pos:{tenant}:{uid}`), en Firestore y global entre instancias. Misma regla que la descarga total de Inventarios. */
+async function limitarRespaldo(c: Contexto): Promise<void> {
+  let limite = limitesRespaldo.get(c.e.firestore);
+  if (limite === undefined) {
+    limite = crearLimiteTasa(c.e.firestore, { maximo: MAXIMO_RESPALDOS_POS_POR_HORA, ventanaMs: VENTANA_RESPALDO_MS, sal: 'respaldo-pos-v1' });
+    limitesRespaldo.set(c.e.firestore, limite);
+  }
+  const r = await limite.intentar(`respaldo-pos:${c.tenantId}:${c.sesion.uid}`, c.e.ahora());
+  if (!r.permitido) {
+    logger.warn('respaldo de ventas limitado', { alerta: 'respaldo-pos', tenantId: c.tenantId });
+    throw new HttpsError('resource-exhausted', 'Ya descargó el respaldo de ventas y caja varias veces en esta hora. Intente de nuevo en unos minutos.', { codigo: 'limite-respaldo-pos', reintentarEnSeg: r.reintentarEnSeg });
   }
 }
 
@@ -554,6 +574,31 @@ export const accionesPos: TablaImplementaciones = {
       } else monedas = (await c.e.comercialDelTenant(c.tenantId)).monedas;
       const { csv, truncado } = await armarReporte(c, desdeMs, hastaMs, monedas, d.reporte, d.agrupacion);
       return { csv: csv(), truncado };
+    },
+  }),
+  /**
+   * Respaldo de ventas y caja en hojas, solo `adm` (el panel escribe el .xlsx): ventas, líneas, pagos, anulaciones, turnos, movimientos de caja,
+   * créditos (con el deudor) y cobros, los `MAX_DOCS_RESPALDO` más recientes de cada colección (`recortado` avisa si había más). Sin
+   * datos en la auditoría. Mismo tope que la descarga total de Inventarios: 5 por hora por usuario.
+   */
+  exportarRespaldo: accion({
+    esquema: VACIO,
+    ejecutar: async (c) => {
+      if (c.rol !== 'adm') throw new HttpsError('permission-denied', 'Solo el administrador descarga el respaldo de ventas y caja.');
+      await limitarRespaldo(c);
+      const comercial = await c.e.comercialDelTenant(c.tenantId);
+      const leer = async (col: string, campo: string): Promise<Record<string, unknown>[]> =>
+        (await c.e.firestore.collection(ruta(c.tenantId, col)).orderBy(campo, 'desc').limit(MAX_DOCS_RESPALDO + 1).get()).docs.map(datosDe);
+      const [ventas, turnos, anulaciones, movimientos, creditos, cobros] = await Promise.all([
+        leer('ventas', 'creadoEnMs'), leer('turnos', 'abiertoEnMs'), leer('anulaciones', 'creadoEnMs'),
+        leer('movimientos_caja', 'creadoEnMs'), leer('creditos', 'creadoEnMs'), leer('cobros_credito', 'creadoEnMs'),
+      ]);
+      const resultado = armarRespaldoPos({ comercial, ventas, turnos, anulaciones, movimientos, creditos, cobros });
+      await c.e.db.runTransaction((tx) => {
+        registrarAuditoria(tx, { tenantId: c.tenantId, uid: c.sesion.uid, rol: 'adm', accion: 'pos.respaldo-descargado', ruta: ruta(c.tenantId, 'ventas') });
+        return Promise.resolve();
+      });
+      return resultado;
     },
   }),
 };

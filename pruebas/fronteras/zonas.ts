@@ -71,6 +71,7 @@ export const ZONA_POR_ARCHIVO: readonly ReglaZona[] = [
   { patron: /^plataforma\/funciones\/servidor\/llamadas\/usuarios\.ts$/, zona: 'central', nota: 'acciones de usuarios (T1)' },
   { patron: /^plataforma\/funciones\/servidor\/llamadas\/redondeo\.ts$/, zona: 'central', nota: 'callables del editor de redondeo (la política del tenant); el cálculo vive en ../redondeo.ts, núcleo' },
   { patron: /^plataforma\/funciones\/servidor\/llamadas\/tipo-cambio\.ts$/, zona: 'central', nota: 'callables del tipo de cambio manual (TC-2)' },
+  { patron: /^plataforma\/funciones\/servidor\/llamadas\/sistema\.ts$/, zona: 'central', nota: 'Tablero de inicio y registro del sistema (29/11/2026)' },
   { patron: /^plataforma\/funciones\/servidor\/trigger-medios\.ts$/, zona: 'modulo:consola' },
   { patron: /^plataforma\/funciones\/servidor\/disparador-sitio\.ts$/, zona: 'modulo:consola' },
   { patron: /^plataforma\/funciones\/servidor\/enlace-pdf\.ts$/, zona: 'modulo:recibos' },
