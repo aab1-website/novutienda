@@ -4,9 +4,14 @@ import { cleanup, render, screen, waitFor } from '@testing-library/preact';
 import { userEvent } from '@testing-library/user-event';
 import { afterEach, describe, expect, it } from 'vitest';
 import { TEXTOS_AYUDA, type TextoAyuda } from '../ayuda/textos.js';
+import { crearEntorno } from '../ayuda-pruebas.js';
+import { CAPITULOS } from '../pantallas/manual/capitulos.js';
 import { BotonAyuda, textoAyudaDe } from './ayuda.js';
 
-afterEach(() => cleanup());
+afterEach(() => {
+  cleanup();
+  window.location.hash = '';
+});
 
 const TEXTOS: Record<string, TextoAyuda> = {
   venta: { titulo: 'Venta', parrafos: ['Aquí se cobra.'], ejemplo: 'Un cliente paga 50 Bs en efectivo.' },
@@ -33,12 +38,12 @@ describe('textoAyudaDe', () => {
 
 describe('BotonAyuda', () => {
   it('sin texto para la pantalla no muestra el botón', () => {
-    render(h(BotonAyuda, { pantalla: 'mermas', textos: TEXTOS }));
+    render(crearEntorno('adm').envolver(h(BotonAyuda, { pantalla: 'mermas', textos: TEXTOS })));
     expect(screen.queryByRole('button')).toBeNull();
   });
   it('abre un panel lateral con el texto, los pasos y el ejemplo, y lo cierra', async () => {
     const u = userEvent.setup();
-    render(h(BotonAyuda, { pantalla: 'venta', sub: 'cierre', textos: { ...TEXTOS, 'venta/cierre': { ...TEXTOS['venta/cierre']!, ejemplo: 'Cierra con 320 Bs.' } } }));
+    render(crearEntorno('adm').envolver(h(BotonAyuda, { pantalla: 'venta', sub: 'cierre', textos: { ...TEXTOS, 'venta/cierre': { ...TEXTOS['venta/cierre']!, ejemplo: 'Cierra con 320 Bs.' } } })));
     await u.click(screen.getByRole('button', { name: 'Ayuda: Cierre de turno' }));
     const dialogo = screen.getByRole('dialog', { name: 'Ayuda: Cierre de turno' });
     expect(dialogo.textContent).toContain('Cuente el dinero.');
@@ -49,5 +54,19 @@ describe('BotonAyuda', () => {
     await u.keyboard('{Escape}');
     expect(screen.queryByRole('dialog')).toBeNull();
     await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Ayuda: Cierre de turno' })));
+  });
+  it('lleva al capítulo de la pantalla en el Manual (ancla sin pestaña) y se cierra al elegirlo', async () => {
+    const u = userEvent.setup();
+    render(crearEntorno('caj').envolver(h(BotonAyuda, { pantalla: 'venta', sub: 'cierre', textos: TEXTOS })));
+    await u.click(screen.getByRole('button', { name: 'Ayuda: Cierre de turno' }));
+    const enlace = screen.getByRole('link', { name: 'Abrir el manual de esta pantalla' });
+    expect(enlace.getAttribute('href')).toBe('#/manual/venta');
+    await u.click(enlace);
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  });
+  it('cada pantalla con texto de ayuda tiene su capítulo en el Manual (el enlace no cae en la introducción)', () => {
+    const capitulos = new Set(CAPITULOS.map((c) => c.id));
+    const pantallas = [...new Set(Object.keys(TEXTOS_AYUDA).map((k) => k.split('/')[0] ?? k))];
+    expect(pantallas.filter((p) => !capitulos.has(p))).toEqual([]);
   });
 });
