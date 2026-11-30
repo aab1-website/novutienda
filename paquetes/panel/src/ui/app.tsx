@@ -8,13 +8,17 @@ import { BotonAyuda } from './ayuda.js';
 import { ProveedorAvisos } from './avisos.js';
 import { Cargando, Vacio } from './comun.js';
 import { CtxApp, useApp } from './contexto.js';
-import { ProveedorGuardia, useGuardia } from './guardia.js';
+import { ProveedorGuardia } from './guardia.js';
+import { CabeceraLateral } from './menu-lateral.js';
 import { Login } from './login.js';
 import { PantallaAprobaciones } from '../pantallas/pos/aprobaciones.js';
 import { PantallaCatalogo } from '../pantallas/consola/catalogo.js';
 import { PantallaConfiguracion } from '../pantallas/configuracion.js';
 import { PantallaInicio, type BloqueInicio } from '../pantallas/inicio.js';
 import { InicioPos } from '../pantallas/pos/inicio-pos.js';
+import { PantallaRegistroSistema } from '../pantallas/registro-sistema.js';
+import { PantallaReportes } from '../pantallas/reportes.js';
+import { REPORTES_INVENTARIO } from '../pantallas/inventarios/reportes-inventario.js';
 import { PantallaInventario } from '../pantallas/inventarios/inventario.js';
 import { PantallaManual } from '../pantallas/manual/manual.js';
 import { PantallaMermas } from '../pantallas/inventarios/mermas.js';
@@ -68,6 +72,33 @@ function useModulosActivos(api: ClienteApi, uid: string | undefined): CargaModul
   return carga;
 }
 
+/**
+ * Nombre del comercio para la barra superior: el de los datos de la caja (el que sale en los recibos) si el módulo pos
+ * está encendido; si no se conoce, `undefined` (la barra muestra el nombre del panel). Nunca el identificador del tenant.
+ */
+function useNombreComercio(api: ClienteApi, usuario: UsuarioSesion | null, conPos: boolean): string | undefined {
+  const [nombre, setNombre] = useState<string | undefined>(undefined);
+  const uid = usuario?.uid;
+  const tenantId = usuario?.tenantId;
+  useEffect(() => {
+    setNombre(undefined);
+    if (uid === undefined || !conPos) return undefined;
+    let vigente = true;
+    api.llamar('leerConfigPos', {}).then(
+      (c) => {
+        const n = c.negocio.nombre.trim();
+        // «Mi negocio» es el valor de fábrica de una caja sin configurar: no es el nombre del comercio.
+        if (vigente && n !== '' && n !== 'Mi negocio') setNombre(n.slice(0, 60));
+      },
+      () => undefined,
+    );
+    return () => {
+      vigente = false;
+    };
+  }, [api, uid, tenantId, conPos]);
+  return nombre;
+}
+
 type Tema = 'auto' | 'claro' | 'oscuro';
 
 function useTema(): [Tema, () => void] {
@@ -102,6 +133,8 @@ export const BLOQUES_INICIO: readonly BloqueInicio[] = [
 /** Mapa id de pantalla del registro → componente (L2-4); una prueba exige que sus claves sean las del registro. */
 export const COMPONENTES_PANTALLA: Readonly<Record<string, (p: { sub: string }) => JSX.Element>> = {
   inicio: ({ sub }) => <PantallaInicio sub={sub} bloques={BLOQUES_INICIO} />,
+  registro: ({ sub }) => <PantallaRegistroSistema sub={sub} />,
+  reportes: ({ sub }) => <PantallaReportes sub={sub} reportes={[...REPORTES_INVENTARIO]} />,
   venta: ({ sub }) => <PantallaVenta sub={sub} />,
   recibos: () => <PantallaRecibos />,
   inventario: ({ sub }) => <PantallaInventario sub={sub} />,
@@ -164,6 +197,7 @@ function AppInterna({ sesion, api, almacen, usuario }: { sesion: Sesion; api: Cl
   }, [sinSesion]);
 
   const carga = useModulosActivos(api, usuario?.uid);
+  const nombreComercio = useNombreComercio(api, usuario, carga.estado === 'lista' && carga.modulos.includes('pos'));
   const modulos: ModulosActivos = carga.estado === 'lista' ? carga.modulos : null;
   const rol = usuario?.rol;
   const contexto = useMemo(
@@ -203,7 +237,8 @@ function AppInterna({ sesion, api, almacen, usuario }: { sesion: Sesion; api: Cl
     titulo.focus({ preventScroll: false });
   }, [principalListo, ruta.seccion]);
 
-  if (usuario === null || contexto === null) return <Login sesion={sesion} nombre={NOMBRE_APP} motivo={vencida ? 'vencida' : undefined} />;
+  // D9: un ingreso con contraseña deja una entrada en la auditoría (sin IP). Si falla, el ingreso sigue igual.
+  if (usuario === null || contexto === null) return <Login sesion={sesion} nombre={NOMBRE_APP} motivo={vencida ? 'vencida' : undefined} alIngresar={() => void api.llamar('registrarInicioSesion', {}).catch(() => undefined)} />;
 
   const menu = menuPara(usuario.rol, modulos);
   const existe = ruta.seccion === '' || ITEMS_MENU.some((i) => i.id === ruta.seccion);
@@ -218,8 +253,10 @@ function AppInterna({ sesion, api, almacen, usuario }: { sesion: Sesion; api: Cl
       <a class="salto" href="#contenido" onClick={(e) => { e.preventDefault(); document.getElementById('contenido')?.focus(); }}>
         Saltar al contenido
       </a>
-      <Cabecera
+      <CabeceraLateral
         usuario={usuario}
+        cargo={ROL_TEXTO[usuario.rol]}
+        nombre={nombreComercio ?? NOMBRE_APP}
         cargando={carga.estado === 'cargando'}
         menu={menu}
         seccion={ruta.seccion}
@@ -247,113 +284,5 @@ function AppInterna({ sesion, api, almacen, usuario }: { sesion: Sesion; api: Cl
       </main>
       </ProveedorGuardia>
     </CtxApp.Provider>
-  );
-}
-
-interface PropsCabecera {
-  readonly usuario: UsuarioSesion;
-  readonly cargando: boolean;
-  readonly menu: readonly { id: string; titulo: string }[];
-  readonly seccion: string;
-  readonly hash: string;
-  /** Ruta a la que llevó la redirección inicial: llegar a ella no es navegar, no cierra el menú. */
-  readonly redirigidoA: { current: string };
-  readonly textoTema: string;
-  readonly alternarTema: () => void;
-  readonly cerrarSesion: () => void;
-}
-
-/**
- * Cabecera. Desde 1024 px se ve completa; por debajo queda una sola fila (botón de hamburguesa «Menú» a la izquierda y la marca)
- * y el resto (navegación, tema, usuario, salir) se pliega en un panel vertical pegado al borde izquierdo. El botón lleva
- * `aria-expanded` y `aria-controls`; Esc, tocar fuera y el mismo botón cierran y devuelven el foco al botón; al abrir, el
- * foco pasa al primer enlace; navegar cierra el panel. El panel queda bajo los diálogos y los avisos (capas.css).
- */
-function Cabecera(p: PropsCabecera): JSX.Element {
-  const [abierto, setAbierto] = useState(false);
-  const boton = useRef<HTMLButtonElement>(null);
-  const panel = useRef<HTMLDivElement>(null);
-  const { confirmarSalida } = useGuardia();
-
-  // Navegar (cualquier cambio de ruta) cierra el menú.
-  useEffect(() => {
-    if (p.redirigidoA.current !== '' && p.hash === p.redirigidoA.current) {
-      p.redirigidoA.current = '';
-      return;
-    }
-    setAbierto(false);
-  }, [p.hash]);
-  useEffect(() => {
-    if (!abierto) return undefined;
-    panel.current?.querySelector<HTMLElement>('a[href]')?.focus();
-    const alTeclear = (e: KeyboardEvent): void => {
-      if (e.key !== 'Escape') return;
-      e.stopPropagation();
-      setAbierto(false);
-      boton.current?.focus();
-    };
-    const alClicFuera = (e: MouseEvent): void => {
-      if (e.target instanceof Node && !panel.current?.contains(e.target) && !boton.current?.contains(e.target)) setAbierto(false);
-    };
-    // Al pasar a pantalla ancha el menú ya es la barra de siempre: se cierra y se sueltan los oyentes.
-    const ancho = typeof window.matchMedia === 'function' ? window.matchMedia('(min-width: 1024px)') : null;
-    const alCambiarAncho = (): void => {
-      if (ancho?.matches === true) setAbierto(false);
-    };
-    ancho?.addEventListener('change', alCambiarAncho);
-    document.addEventListener('keydown', alTeclear);
-    document.addEventListener('click', alClicFuera);
-    return () => {
-      ancho?.removeEventListener('change', alCambiarAncho);
-      document.removeEventListener('keydown', alTeclear);
-      document.removeEventListener('click', alClicFuera);
-    };
-  }, [abierto]);
-
-  return (
-    <header class="cabecera">
-      <div class="cabecera-interior">
-        <button
-          ref={boton}
-          type="button"
-          class="boton boton-secundario boton-chico boton-menu"
-          aria-label="Menú"
-          aria-expanded={abierto}
-          aria-controls="cabecera-panel"
-          onClick={() => setAbierto((a) => !a)}
-        >
-          <span class="hamburguesa" aria-hidden="true">
-            <span />
-            <span />
-            <span />
-          </span>
-        </button>
-        <span class="marca-nombre">{NOMBRE_APP}</span>
-        <div id="cabecera-panel" ref={panel} class={abierto ? 'cabecera-panel abierto' : 'cabecera-panel'}>
-          {p.cargando ? (
-            <span class="menu" />
-          ) : (
-            <nav aria-label="Menú principal" class="menu">
-              {p.menu.map((i) => (
-                <a key={i.id} href={`#/${i.id}`} aria-current={p.seccion === i.id ? 'page' : undefined}>
-                  {i.titulo}
-                </a>
-              ))}
-            </nav>
-          )}
-          <div class="controles">
-            <button type="button" class="boton boton-secundario boton-chico" onClick={p.alternarTema}>
-              {p.textoTema}
-            </button>
-            <span class="texto-suave usuario-actual">
-              {p.usuario.correo} · {ROL_TEXTO[p.usuario.rol]}
-            </span>
-            <button type="button" class="boton boton-secundario boton-chico" onClick={() => confirmarSalida(p.cerrarSesion)}>
-              Salir
-            </button>
-          </div>
-        </div>
-      </div>
-    </header>
   );
 }

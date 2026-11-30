@@ -10,6 +10,7 @@ import { filasPendientes, PantallaInicio, textoAlerta, tipoDeRuta, type BloqueIn
 afterEach(() => {
   cleanup();
   window.location.hash = '';
+  localStorage.clear();
 });
 const ver = (e: Entorno, sub = '', bloques?: readonly BloqueInicio[]): void => void render(e.envolver(h(PantallaInicio, { sub, ahora: () => AHORA, ...(bloques === undefined ? {} : { bloques }) })));
 const tarjeta = async (titulo: RegExp): Promise<HTMLElement> => (await screen.findByRole('heading', { name: titulo })).closest('section') as HTMLElement;
@@ -24,7 +25,7 @@ describe('lógica del Tablero', () => {
     const p = { aprobaciones: 2, mermas: 0, conteos: null, recibosFallidos: 1, pedidosRechazados: 3 };
     const filas = filasPendientes(p, (s) => s !== 'recibos');
     expect(filas.map((f) => [f.clave, f.cantidad, f.destino])).toEqual([
-      ['aprobaciones', 2, '#/aprobaciones'], ['mermas', 0, '#/mermas'], ['pedidosRechazados', 3, '#/inventario/registro'],
+      ['aprobaciones', 2, '#/aprobaciones'], ['mermas', 0, '#/mermas'], ['pedidosRechazados', 3, '#/registro/acciones'],
     ]);
   });
   it('las alertas se dicen en palabras de usuaria, sin el detalle técnico', () => {
@@ -65,6 +66,25 @@ describe('pantalla Inicio', () => {
     ver(e, 'semana');
     await waitFor(() => expect(screen.getByText('Del 02/11/2026 al 04/11/2026')).toBeTruthy());
     expect(screen.getByRole('link', { name: 'Esta semana' }).getAttribute('aria-current')).toBe('page');
+  });
+
+  it('sin período en la ruta vuelve al último que eligió la persona (D10)', async () => {
+    const e = crearEntorno('adm');
+    ver(e, 'semana');
+    await screen.findByText('Del 02/11/2026 al 04/11/2026');
+    cleanup();
+    ver(e, '');
+    expect(await screen.findByText('Del 02/11/2026 al 04/11/2026')).toBeTruthy();
+  });
+
+  it('las tarjetas se reordenan con su asa (D12)', async () => {
+    ver(crearEntorno('adm'));
+    const asa = await screen.findByRole('button', { name: /Mover «Pendientes»/ });
+    asa.focus();
+    const { userEvent } = await import('@testing-library/user-event');
+    await userEvent.setup().keyboard('{ArrowRight}');
+    const titulos = screen.getAllByRole('heading', { level: 2 }).map((x) => x.textContent?.trim().split(' ')[0]);
+    expect(titulos.slice(0, 2)).toEqual(['Tipo', 'Pendientes']);
   });
 
   it('monta solo los bloques de módulo cuya pantalla el rol puede ver, con el mismo período', async () => {

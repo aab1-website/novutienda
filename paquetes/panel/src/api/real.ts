@@ -696,6 +696,53 @@ export const TRADUCCION: { readonly [N in NombreCallable]: Traduccion<N> } = {
       return { ok: true };
     },
   },
+  registroAuditoria: {
+    usa: ['consola.auditoria'],
+    ejecutar: async (c, e) => {
+      // El servidor toma `hasta` inclusive; el período es semiabierto: se pide hasta el milisegundo anterior.
+      const r = (await c.llamar('consola', 'auditoria', sinVacios({ desde: e.desdeMs, hasta: e.hastaMs - 1, accion: e.accion, uid: e.uid, limite: e.limite }))) as Obj;
+      return { entradas: lista(r, 'entradas') as never, truncado: r['truncado'] === true };
+    },
+  },
+  alertasSistema: {
+    usa: ['consola.alertas'],
+    ejecutar: async (c, e) =>
+      lista(await c.llamar('consola', 'alertas', sinVacios({ limite: e.limite })), 'alertas').map((a) => ({ id: texto(a['id']), tipo: texto(a['tipo']), mercado: texto(a['mercado']), fecha: texto(a['fecha']) })),
+  },
+  exportarRespaldoAuditoria: {
+    usa: ['consola.exportarRespaldo'],
+    ejecutar: async (c) => {
+      const r = (await c.llamar('consola', 'exportarRespaldo', {})) as Obj;
+      const hojas = lista(r, 'hojas').map((h) => ({
+        nombre: texto(h['nombre']),
+        filas: (Array.isArray(h['filas']) ? h['filas'] : []).map((f) => (Array.isArray(f) ? f.map((x) => (typeof x === 'string' || typeof x === 'number' ? String(x) : '')) : [])),
+      }));
+      return { hojas, recortado: r['recortado'] === true };
+    },
+  },
+  conciliar: {
+    usa: ['consola.conciliar'],
+    ejecutar: async (c) => {
+      const r = (await c.llamar('consola', 'conciliar', {})) as Obj;
+      const rev = (r['revisados'] ?? {}) as Obj;
+      const n = (x: unknown): number => (typeof x === 'number' && Number.isFinite(x) ? x : 0);
+      return {
+        completo: r['completo'] === true,
+        total: n(r['total']),
+        diferencias: lista(r, 'diferencias')
+          .filter((d) => d['invariante'] === 'I1' || d['invariante'] === 'I2' || d['invariante'] === 'I3' || d['invariante'] === 'I4')
+          .map((d) => ({ invariante: d['invariante'] as 'I1', objeto: texto(d['objeto']), detalle: texto(d['detalle']) })),
+        revisados: { ventas: n(rev['ventas']), turnos: n(rev['turnos']), movimientos: n(rev['movimientos']), productos: n(rev['productos']) },
+      };
+    },
+  },
+  registrarInicioSesion: {
+    usa: ['consola.registrarInicioSesion'],
+    ejecutar: async (c) => {
+      await c.llamar('consola', 'registrarInicioSesion', {});
+      return { ok: true };
+    },
+  },
   resumenInicio: {
     usa: ['consola.resumenInicio'],
     ejecutar: async (c, e) => resumenInicioDe(await c.llamar('consola', 'resumenInicio', { periodo: { desde: e.periodo.desde, hasta: e.periodo.hasta, zona: e.periodo.zona } })),

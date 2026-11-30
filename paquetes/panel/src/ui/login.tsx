@@ -9,7 +9,7 @@ export const MENSAJE_RECUPERACION = 'Si el correo tiene una cuenta, le llegará 
 /** Segundos que el cliente espera antes de dejar pedir otro enlace de restablecimiento. */
 export const ESPERA_RECUPERACION_S = 60;
 
-export function Login({ sesion, nombre, motivo }: { sesion: Sesion; nombre: string; motivo?: 'vencida' | undefined }): JSX.Element {
+export function Login({ sesion, nombre, motivo, alIngresar }: { sesion: Sesion; nombre: string; motivo?: 'vencida' | undefined; /** Tras un ingreso con contraseña correcto (D9: se registra en la auditoría). */ alIngresar?: (() => void) | undefined }): JSX.Element {
   const [correo, setCorreo] = useState('');
   const [clave, setClave] = useState('');
   const [verClave, setVerClave] = useState(false);
@@ -35,7 +35,10 @@ export function Login({ sesion, nombre, motivo }: { sesion: Sesion; nombre: stri
     setVerClave(false);
     sesion
       .iniciar(correo, clave)
-      .then((r) => setResultado(r))
+      .then((r) => {
+        setResultado(r);
+        if (r.tipo === 'ok') alIngresar?.();
+      })
       .catch(() => setResultado({ tipo: 'error', mensaje: 'No se pudo iniciar sesión. Intente de nuevo.' }))
       .then(() => setVerClave(false))
       .finally(() => setOcupado(false));

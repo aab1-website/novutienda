@@ -256,11 +256,30 @@ const ACCIONES: Readonly<Record<string, WireHandler>> = {
   'consola.invitarUsuario': async (c, d) => legado(c, 'invitarUsuario', d),
   'consola.anularInvitacion': ok('anularInvitacion'),
   'consola.reenviarInvitacion': async (c, d) => legado(c, 'reenviarInvitacion', { ...d, correo: '' }),
-  'consola.auditoria': async (c, d) => ({
-    entradas: await legado(c, 'listarAuditoria', {
-      ...sin(d, 'desde', 'hasta'), ...(d['desde'] !== undefined ? { desde: msAFecha(d['desde']) } : {}), ...(d['hasta'] !== undefined ? { hasta: msAFecha(d['hasta']) } : {}),
-    }),
-  }),
+  // Como `llamadas/sistema.ts`: rango por instante (hasta inclusive), acción o usuario EXACTOS (o ambos), límite y `truncado`.
+  'consola.auditoria': (c, d) => {
+    const limite = typeof d['limite'] === 'number' ? d['limite'] : 100;
+    const todas = [...c.e.auditoria]
+      .filter((a) => (d['desde'] === undefined ? true : Date.parse(a.fecha) >= Number(d['desde'])))
+      .filter((a) => (d['hasta'] === undefined ? true : Date.parse(a.fecha) <= Number(d['hasta'])))
+      .filter((a) => (d['accion'] === undefined ? true : a.accion === d['accion']))
+      .filter((a) => (d['uid'] === undefined ? true : a.uid === d['uid']))
+      .reverse();
+    return { entradas: todas.slice(0, limite), truncado: todas.length > limite };
+  },
+  'consola.alertas': () => ({ alertas: [] }),
+  'consola.exportarRespaldo': (c) => {
+    if (c.rol !== 'adm') throw fallo('sin-permiso', 'Solo el administrador descarga la copia de seguridad.');
+    auditar(c, 'sistema.respaldo-auditoria', 'auditoria');
+    const filas = [...c.e.auditoria].reverse().map((a) => [a.fecha, a.uid, a.rol, a.accion, a.ruta, a.motivo ?? '']);
+    return { hojas: [{ nombre: 'Auditoría', filas: [['Fecha', 'Persona (id)', 'Rol', 'Acción', 'Ruta', 'Motivo'], ...filas] }], recortado: false };
+  },
+  // El doble no guarda operaciones ni movimientos por id como el servidor: el diagnóstico responde que todo cuadra.
+  'consola.conciliar': (c) => ({ completo: true, total: 0, diferencias: [], revisados: { ventas: c.e.ventas.size, turnos: c.e.turnos.size, movimientos: c.e.movimientos.length, productos: c.e.productos.size } }),
+  'consola.registrarInicioSesion': (c) => {
+    auditar(c, 'panel.inicio-sesion', 'panel');
+    return { ok: true };
+  },
   'consola.buscarUsuarioPorCorreo': async (c, d) => legado(c, 'buscarUsuarioPorCorreo', d),
   'pos.exportarVentasCsv': async (c, d) =>
     legado(c, 'exportarVentasCsv', {

@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 import { h } from 'preact';
-import { act, cleanup, render, screen, waitFor, within } from '@testing-library/preact';
+import { cleanup, fireEvent as fireEventPreact, render, screen, waitFor, within } from '@testing-library/preact';
 import { userEvent } from '@testing-library/user-event';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { crearEntorno } from '../ayuda-pruebas.js';
 import { CUENTAS_DOBLE, SesionDoble } from '../sesion/doble.js';
 import { ErrorApi } from '../api/errores.js';
@@ -16,6 +16,21 @@ afterEach(() => {
 beforeEach(() => {
   window.location.hash = '';
 });
+
+/** La sesión ya entró y el marco está listo: la barra superior muestra el botón «Menú». */
+const listo = async (): Promise<void> => {
+  await screen.findByRole('button', { name: 'Menú' });
+};
+
+/** Abre el menú lateral, lee sus opciones en orden y lo cierra. */
+async function opcionesDelMenu(): Promise<string[]> {
+  const boton = screen.getByRole('button', { name: 'Menú' });
+  if (boton.getAttribute('aria-expanded') !== 'true') fireEventPreact.click(boton);
+  const nav = await screen.findByRole('navigation', { name: 'Menú principal' });
+  const textos = within(nav).getAllByRole('link').map((a) => a.textContent ?? '');
+  fireEventPreact.keyDown(document, { key: 'Escape' });
+  return textos;
+}
 
 function montar(apagar: readonly string[] = []): { sesion: SesionDoble } {
   const sesion = new SesionDoble();
@@ -99,7 +114,7 @@ describe('avisos y cambio de usuario', () => {
     } as unknown as typeof entorno.api;
     render(h(App, { sesion, api, almacen: entorno.almacen }));
     await entrar('adm@ejemplo.test', 'clave-adm-1');
-    await screen.findByRole('navigation', { name: 'Menú principal' });
+    await listo();
     window.location.hash = '#/configuracion';
     const u = userEvent.setup();
     await screen.findByRole('heading', { name: 'Datos del negocio' });
@@ -111,36 +126,35 @@ describe('avisos y cambio de usuario', () => {
     await screen.findByRole('button', { name: 'Entrar' });
     await waitFor(() => expect(document.querySelectorAll('.aviso-error').length).toBe(0));
     await entrar('sup@ejemplo.test', 'clave-sup-1');
-    await screen.findByRole('navigation', { name: 'Menú principal' });
+    await listo();
     expect(document.querySelectorAll('.aviso-error').length).toBe(0);
   });
 });
 
 describe('menú por rol', () => {
-  const items = (): string[] => within(screen.getByRole('navigation', { name: 'Menú principal' })).getAllByRole('link').map((a) => a.textContent ?? '');
   it('vendedor: Venta y Mis recibos', async () => {
     montar();
     await entrar('caj@ejemplo.test', 'clave-caj-1');
-    await screen.findByRole('navigation', { name: 'Menú principal' });
-    expect(items()).toEqual(['Venta', 'Mis recibos', 'Manual']);
+    await listo();
+    expect(await opcionesDelMenu()).toEqual(['Venta', 'Mis recibos', 'Manual']);
     await waitFor(() => expect(window.location.hash).toBe('#/venta/terminal'));
   });
   it('supervisor agrega Inventario, Mermas, Aprobaciones y Supervisión', async () => {
     montar();
     await entrar('sup@ejemplo.test', 'clave-sup-1');
-    await screen.findByRole('navigation', { name: 'Menú principal' });
-    expect(items()).toEqual(['Inicio', 'Venta', 'Recibos', 'Inventario', 'Mermas', 'Aprobaciones', 'Supervisión', 'Catálogo y sitio', 'Manual']);
+    await listo();
+    expect(await opcionesDelMenu()).toEqual(['Inicio', 'Reportes', 'Venta', 'Recibos', 'Aprobaciones', 'Supervisión', 'Inventario', 'Mermas', 'Catálogo y sitio', 'Registro del sistema', 'Manual']);
   });
   it('administrador ve todo, incluidos Usuarios y Configuración', async () => {
     montar();
     await entrar('adm@ejemplo.test', 'clave-adm-1');
-    await screen.findByRole('navigation', { name: 'Menú principal' });
-    expect(items()).toEqual(['Inicio', 'Venta', 'Recibos', 'Inventario', 'Mermas', 'Aprobaciones', 'Supervisión', 'Catálogo y sitio', 'Usuarios', 'Tipo de cambio', 'Configuración', 'Manual']);
+    await listo();
+    expect(await opcionesDelMenu()).toEqual(['Inicio', 'Reportes', 'Venta', 'Recibos', 'Aprobaciones', 'Supervisión', 'Inventario', 'Mermas', 'Catálogo y sitio', 'Usuarios', 'Tipo de cambio', 'Configuración', 'Registro del sistema', 'Manual']);
   });
   it('una ruta fuera del rol muestra «no tiene acceso» y salir vuelve al ingreso', async () => {
     montar();
     await entrar('caj@ejemplo.test', 'clave-caj-1');
-    await screen.findByRole('navigation', { name: 'Menú principal' });
+    await listo();
     window.location.hash = '#/usuarios';
     expect(await screen.findByText('No tiene acceso a esta página')).toBeTruthy();
     window.location.hash = '#/nada';
@@ -151,8 +165,8 @@ describe('menú por rol', () => {
   it('pos apagado: el menú no muestra «Venta» y #/venta dice que no tiene acceso', async () => {
     montar(['pos']);
     await entrar('adm@ejemplo.test', 'clave-adm-1');
-    await screen.findByRole('navigation', { name: 'Menú principal' });
-    expect(items()).toEqual(['Inicio', 'Recibos', 'Inventario', 'Mermas', 'Catálogo y sitio', 'Usuarios', 'Tipo de cambio', 'Configuración', 'Manual']);
+    await listo();
+    expect(await opcionesDelMenu()).toEqual(['Inicio', 'Reportes', 'Recibos', 'Inventario', 'Mermas', 'Catálogo y sitio', 'Usuarios', 'Tipo de cambio', 'Configuración', 'Registro del sistema', 'Manual']);
     await waitFor(() => expect(window.location.hash).toBe('#/inicio'));
     window.location.hash = '#/venta';
     expect(await screen.findByText('No tiene acceso a esta página')).toBeTruthy();
@@ -163,13 +177,14 @@ describe('menú por rol', () => {
     const api = { llamar: () => Promise.reject(new Error('sin conexión')) } as unknown as typeof entorno.api;
     render(h(App, { sesion, api, almacen: entorno.almacen }));
     await entrar('adm@ejemplo.test', 'clave-adm-1');
-    await screen.findByRole('navigation', { name: 'Menú principal' });
-    expect(items()).toEqual(['Inicio', 'Usuarios', 'Tipo de cambio', 'Configuración', 'Manual']);
+    await listo();
+    expect(await opcionesDelMenu()).toEqual(['Inicio', 'Reportes', 'Usuarios', 'Tipo de cambio', 'Configuración', 'Registro del sistema', 'Manual']);
   });
   it('el tema se puede alternar y se recuerda', async () => {
     montar();
     await entrar('caj@ejemplo.test', 'clave-caj-1');
     const u = userEvent.setup();
+    await u.click(await screen.findByRole('button', { name: 'Menú' }));
     await u.click(await screen.findByRole('button', { name: 'Tema: automático' }));
     expect(document.documentElement.getAttribute('data-tema')).toBe('oscuro');
     await u.click(screen.getByRole('button', { name: 'Tema: oscuro' }));
@@ -191,7 +206,7 @@ describe('sesión vencida (G-15)', () => {
     } as unknown as typeof entorno.api;
     render(h(App, { sesion, api, almacen: entorno.almacen }));
     await entrar('adm@ejemplo.test', 'clave-adm-1');
-    await screen.findByRole('navigation', { name: 'Menú principal' });
+    await listo();
     window.location.hash = '#/usuarios';
     await screen.findByText(/Personas con acceso/);
     vencer = true;
@@ -202,7 +217,7 @@ describe('sesión vencida (G-15)', () => {
     vencer = false;
     sesion.renovable = true;
     await entrar('adm@ejemplo.test', 'clave-adm-1');
-    await screen.findByRole('navigation', { name: 'Menú principal' });
+    await listo();
     expect(window.location.hash).toBe('#/configuracion');
     expect(screen.queryByText(/Su sesión venció/)).toBeNull();
   });
@@ -223,105 +238,116 @@ describe('Tablero de inicio con los bloques de los módulos (PR-5)', () => {
   });
 });
 
-describe('cabecera plegable, título y foco', () => {
-  it('el botón Menú declara aria-expanded y aria-controls; abre, Esc cierra y devuelve el foco', async () => {
+describe('barra superior y menú lateral izquierdo', () => {
+  const abrir = async (): Promise<{ u: ReturnType<typeof userEvent.setup>; boton: HTMLElement; panel: HTMLElement }> => {
     montar();
     await entrar('adm@ejemplo.test', 'clave-adm-1');
-    await screen.findByRole('navigation', { name: 'Menú principal' });
+    await listo();
     await waitFor(() => expect(document.activeElement?.textContent).toBe('Inicio'));
     const u = userEvent.setup();
     const boton = screen.getByRole('button', { name: 'Menú' });
-    expect(boton.getAttribute('aria-expanded')).toBe('false');
-    const panel = document.getElementById(boton.getAttribute('aria-controls') ?? '');
-    expect(panel).not.toBeNull();
-    expect(panel?.classList.contains('abierto')).toBe(false);
+    const panel = document.getElementById(boton.getAttribute('aria-controls') ?? '') as HTMLElement;
     await u.click(boton);
     expect(boton.getAttribute('aria-expanded')).toBe('true');
-    expect(panel?.classList.contains('abierto')).toBe(true);
-    expect(document.activeElement).toBe(within(panel as HTMLElement).getAllByRole('link')[0]);
+    return { u, boton, panel };
+  };
+  it('barra delgada: el botón «Menú» es el primero, con tres barras; no hay enlaces del menú en la barra', async () => {
+    montar();
+    await entrar('adm@ejemplo.test', 'clave-adm-1');
+    const boton = await screen.findByRole('button', { name: 'Menú' });
+    expect(document.querySelector('.cabecera-interior')?.firstElementChild).toBe(boton);
+    expect(boton.querySelectorAll('.hamburguesa > span')).toHaveLength(3);
+    expect(boton.textContent).toBe('');
+    expect(boton.getAttribute('aria-expanded')).toBe('false');
+    expect(boton.getAttribute('aria-controls')).toBe('menu-lateral');
+    expect(document.querySelector('.cabecera-interior a')).toBeNull();
+    expect(screen.queryByRole('navigation', { name: 'Menú principal' })).toBeNull();
+    expect(screen.getByText(/Administrador/)).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Salir' })).toBeTruthy();
+  });
+  it('la barra muestra el nombre del comercio de la caja; sin pos, el del panel; nunca el identificador', async () => {
+    montar();
+    await entrar('adm@ejemplo.test', 'clave-adm-1');
+    await waitFor(() => expect(document.querySelector('.marca-nombre')?.textContent).toBe('Negocio de ejemplo'));
+    expect(document.querySelector('.cabecera')?.textContent).not.toContain('demo');
+    cleanup();
+    montar(['pos']);
+    await entrar('adm@ejemplo.test', 'clave-adm-1');
+    await listo();
+    expect(document.querySelector('.marca-nombre')?.textContent).toBe('Panel de gestión');
+  });
+  it('con el menú abierto, el resto de la página queda inerte y vuelve al cerrarlo', async () => {
+    const { u } = await abrir();
+    expect(document.getElementById('contenido')?.closest('[inert]')).not.toBeNull();
+    await u.keyboard('{Escape}');
+    expect(document.getElementById('contenido')?.closest('[inert]')).toBeNull();
+  });
+  it('abre un panel modal con secciones, íconos y la pantalla actual marcada; el foco va a la actual', async () => {
+    const { panel } = await abrir();
+    expect(panel.getAttribute('role')).toBe('dialog');
+    expect(panel.getAttribute('aria-modal')).toBe('true');
+    expect(within(panel).getAllByRole('heading', { level: 2 }).map((x) => x.textContent)).toEqual(['General', 'Ventas', 'Inventario', 'Sitio web', 'Administración', 'Ayuda']);
+    const actual = within(panel).getByRole('link', { name: 'Inicio' });
+    expect(actual.getAttribute('aria-current')).toBe('page');
+    expect(actual.querySelector('svg')).not.toBeNull();
+    expect(document.activeElement).toBe(actual);
+    expect(within(panel).getByRole('link', { name: 'Manual' })).toBeTruthy();
+  });
+  it('el mismo botón lo cierra y el foco vuelve al botón', async () => {
+    const { u, boton, panel } = await abrir();
+    fireEventPreact.click(boton);
+    expect(boton.getAttribute('aria-expanded')).toBe('false');
+    expect(panel.hidden).toBe(true);
+    await u.click(boton);
+    await u.click(within(panel).getByRole('button', { name: 'Cerrar el menú' }));
+    await waitFor(() => expect(document.activeElement).toBe(boton));
+  });
+  it('Escape lo cierra y el foco vuelve al botón', async () => {
+    const { u, boton } = await abrir();
     await u.keyboard('{Escape}');
     expect(boton.getAttribute('aria-expanded')).toBe('false');
-    expect(document.activeElement).toBe(boton);
+    await waitFor(() => expect(document.activeElement).toBe(boton));
   });
-  describe('menú de hamburguesa', () => {
-    const abrir = async (): Promise<{ u: ReturnType<typeof userEvent.setup>; boton: HTMLElement; panel: HTMLElement }> => {
-      montar();
-      await entrar('adm@ejemplo.test', 'clave-adm-1');
-      await screen.findByRole('navigation', { name: 'Menú principal' });
-      await waitFor(() => expect(document.activeElement?.textContent).toBe('Inicio'));
-      const u = userEvent.setup();
-      const boton = screen.getByRole('button', { name: 'Menú' });
-      const panel = document.getElementById(boton.getAttribute('aria-controls') ?? '') as HTMLElement;
-      await u.click(boton);
-      expect(boton.getAttribute('aria-expanded')).toBe('true');
-      return { u, boton, panel };
-    };
-    it('el botón es el primero de la cabecera, dibuja tres barras y su nombre accesible es «Menú»', async () => {
-      montar();
-      await entrar('adm@ejemplo.test', 'clave-adm-1');
-      const boton = await screen.findByRole('button', { name: 'Menú' });
-      expect(document.querySelector('.cabecera-interior')?.firstElementChild).toBe(boton);
-      expect(boton.querySelectorAll('.hamburguesa > span')).toHaveLength(3);
-      expect(boton.textContent).toBe('');
-      expect(document.querySelectorAll('nav[aria-label="Menú principal"]')).toHaveLength(1);
-    });
-    it('el mismo botón lo cierra y el foco vuelve al botón', async () => {
-      const { u, boton, panel } = await abrir();
-      expect(panel.classList.contains('abierto')).toBe(true);
-      expect(document.activeElement).toBe(within(panel).getAllByRole('link')[0]);
-      await u.click(boton);
-      expect(boton.getAttribute('aria-expanded')).toBe('false');
-      expect(panel.classList.contains('abierto')).toBe(false);
-      expect(document.activeElement).toBe(boton);
-    });
-    it('Escape lo cierra y el foco vuelve al botón', async () => {
-      const { u, boton } = await abrir();
-      await u.keyboard('{Escape}');
-      expect(boton.getAttribute('aria-expanded')).toBe('false');
-      expect(document.activeElement).toBe(boton);
-    });
-    it('tocar fuera lo cierra; tocar dentro del panel no', async () => {
-      const { u, boton, panel } = await abrir();
-      await u.click(panel);
-      expect(boton.getAttribute('aria-expanded')).toBe('true');
-      await u.click(document.getElementById('contenido') as HTMLElement);
-      expect(boton.getAttribute('aria-expanded')).toBe('false');
-    });
-    it('elegir un enlace navega y lo cierra', async () => {
-      const { u, boton } = await abrir();
-      await u.click(screen.getByRole('link', { name: 'Mermas' }));
-      await waitFor(() => expect(window.location.hash).toBe('#/mermas'));
-      await waitFor(() => expect(boton.getAttribute('aria-expanded')).toBe('false'));
-    });
-    it('al pasar a pantalla ancha con el menú abierto se cierra y se sueltan los oyentes', async () => {
-      const oyentes = new Set<() => void>();
-      const mq = { matches: false, addEventListener: (_: string, f: () => void) => oyentes.add(f), removeEventListener: (_: string, f: () => void) => oyentes.delete(f) };
-      window.matchMedia = vi.fn(() => mq) as never;
-      const { boton } = await abrir();
-      expect(oyentes.size).toBe(1);
-      mq.matches = true;
-      act(() => oyentes.forEach((f) => f()));
-      await waitFor(() => expect(boton.getAttribute('aria-expanded')).toBe('false'));
-      expect(oyentes.size).toBe(0);
-      delete (window as { matchMedia?: unknown }).matchMedia;
-    });
-    it('al abrirlo no cambia la ruta ni duplica el menú', async () => {
-      const { panel } = await abrir();
-      const antes = window.location.hash;
-      expect(panel.querySelectorAll('nav')).toHaveLength(1);
-      expect(window.location.hash).toBe(antes);
-    });
+  it('tocar fuera (el velo) lo cierra; tocar dentro del panel no', async () => {
+    const { u, boton, panel } = await abrir();
+    await u.click(panel);
+    expect(boton.getAttribute('aria-expanded')).toBe('true');
+    await u.click(document.querySelector('.menu-velo') as HTMLElement);
+    expect(boton.getAttribute('aria-expanded')).toBe('false');
+  });
+  it('el foco queda dentro: Tab desde la última opción vuelve a la primera', async () => {
+    const { u, panel } = await abrir();
+    const enfocables = Array.from(panel.querySelectorAll<HTMLElement>('a[href], button'));
+    (enfocables[enfocables.length - 1] as HTMLElement).focus();
+    await u.tab();
+    expect(document.activeElement).toBe(enfocables[0]);
+    await u.tab({ shift: true });
+    expect(document.activeElement).toBe(enfocables[enfocables.length - 1]);
+  });
+  it('elegir una opción navega y lo cierra', async () => {
+    const { u, boton } = await abrir();
+    await u.click(screen.getByRole('link', { name: 'Mermas' }));
+    await waitFor(() => expect(window.location.hash).toBe('#/mermas'));
+    await waitFor(() => expect(boton.getAttribute('aria-expanded')).toBe('false'));
+  });
+  it('dentro de una sección, las opciones se reordenan con Alt+Mayús+flechas y el orden se recuerda (D12)', async () => {
+    localStorage.clear();
+    const { u, panel } = await abrir();
+    fireEventPreact.keyDown(within(panel).getByRole('link', { name: 'Reportes' }), { key: 'ArrowUp', altKey: true, shiftKey: true });
+    const general = (): string[] => within(within(panel).getByRole('heading', { name: 'General' }).closest('section') as HTMLElement).getAllByRole('link').map((a) => a.textContent ?? '');
+    expect(general()).toEqual(['Reportes', 'Inicio']);
+    await u.click(within(panel).getByRole('button', { name: 'Restablecer el orden de General' }));
+    expect(general()).toEqual(['Inicio', 'Reportes']);
+    localStorage.clear();
   });
   it('la redirección inicial no pisa una navegación del usuario ni cierra el menú abierto', async () => {
     montar();
     await entrar('adm@ejemplo.test', 'clave-adm-1');
-    // Sin esperar a que se resuelva la redirección a la pantalla por omisión: el usuario ya navega.
     const boton = await screen.findByRole('button', { name: 'Menú' });
     window.location.hash = '#/mermas';
     await new Promise((r) => setTimeout(r, 150));
     expect(window.location.hash).toBe('#/mermas');
-    const u = userEvent.setup();
-    await u.click(boton);
+    await userEvent.setup().click(boton);
     await new Promise((r) => setTimeout(r, 150));
     expect(boton.getAttribute('aria-expanded')).toBe('true');
   });
@@ -329,27 +355,15 @@ describe('cabecera plegable, título y foco', () => {
     montar();
     await entrar('adm@ejemplo.test', 'clave-adm-1');
     const boton = await screen.findByRole('button', { name: 'Menú' });
-    const u = userEvent.setup();
-    await u.click(boton);
+    await userEvent.setup().click(boton);
     await waitFor(() => expect(window.location.hash).toBe('#/inicio'));
     await new Promise((r) => setTimeout(r, 100));
     expect(boton.getAttribute('aria-expanded')).toBe('true');
   });
-  it('navegar cierra el menú', async () => {
-    montar();
-    await entrar('adm@ejemplo.test', 'clave-adm-1');
-    await screen.findByRole('navigation', { name: 'Menú principal' });
-    await waitFor(() => expect(document.activeElement?.textContent).toBe('Inicio'));
-    const u = userEvent.setup();
-    const boton = screen.getByRole('button', { name: 'Menú' });
-    await u.click(boton);
-    await u.click(screen.getByRole('link', { name: 'Mermas' }));
-    await waitFor(() => expect(boton.getAttribute('aria-expanded')).toBe('false'));
-  });
   it('el título del documento sigue a la pantalla y el foco pasa a su encabezado principal', async () => {
     montar();
     await entrar('adm@ejemplo.test', 'clave-adm-1');
-    await screen.findByRole('navigation', { name: 'Menú principal' });
+    await listo();
     await waitFor(() => expect(document.activeElement?.textContent).toBe('Inicio'));
     window.location.hash = '#/mermas';
     await waitFor(() => expect(document.title).toBe('Mermas · Panel de gestión'));

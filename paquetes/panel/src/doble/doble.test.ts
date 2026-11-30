@@ -474,7 +474,7 @@ describe('doble: crédito, caja y anulaciones', () => {
     await e.api.llamar('confirmarVenta', { requestId: uuid(), carrito: { mercado: 'BO', moneda: 'BOB', lineas: [{ productoId: 'cable-hdmi', cantidad: 1 }] }, pagos: efectivo(5568) });
     expect(await e.api.llamar('listarVentas', {})).toHaveLength(1);
     e.como('sup');
-    expect((await e.api.llamar('listarAuditoria', { accion: 'pos.venta' })).length).toBeGreaterThan(0);
+    expect((await e.api.llamar('listarAuditoria', { accion: 'pos.venta.confirmar' })).length).toBeGreaterThan(0);
     expect(await e.api.llamar('listarAuditoria', { accion: 'no-existe' })).toHaveLength(0);
     e.como('adm');
     const cfg = await e.api.llamar('leerConfigPos', {});

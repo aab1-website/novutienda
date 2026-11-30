@@ -31,30 +31,35 @@ main:focus { outline: none; }
 .num { text-align: right; font-variant-numeric: tabular-nums; }
 
 .cabecera { position: sticky; top: 0; z-index: 40; background: var(--superficie); border-bottom: 1px solid var(--borde); }
-.cabecera-interior { display: flex; align-items: center; justify-content: space-between; gap: 12px 24px; flex-wrap: wrap; padding: 10px 24px; max-width: 1360px; margin: 0 auto; }
-.marca-nombre { font-size: 18px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; }
-.menu { display: flex; flex-wrap: wrap; gap: 4px; }
-.menu a { display: block; padding: 10px 12px; border-radius: 8px; font-size: 15px; font-weight: 500; text-decoration: none; color: var(--texto); }
-.menu a:hover { color: var(--acento); }
-.menu a[aria-current='page'] { color: var(--acento); text-decoration: underline; text-underline-offset: 6px; }
-.controles { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-.usuario-actual { font-size: 14px; }
-.cabecera-panel { display: contents; }
-.boton.boton-menu { display: none; }
-.principal { min-width: 0; }
-/* Bajo 1024 px (celular y tablet) la cabecera es una sola fila y el resto se pliega tras el botón «Menú». */
-@media (max-width: 1023.98px) {
-  .cabecera-interior { flex-wrap: nowrap; padding: 8px 16px; gap: 12px; }
-  .marca-nombre { font-size: 15px; flex: none; }
-  .boton.boton-menu { display: inline-flex; flex: none; width: 44px; min-height: 44px; padding: 0; }
-  .hamburguesa { display: flex; flex-direction: column; gap: 4px; }
-  .hamburguesa span { display: block; width: 20px; height: 2px; border-radius: 1px; background: currentColor; }
-  .cabecera-panel { display: none; }
-  .cabecera-panel.abierto { display: flex; flex-direction: column; align-items: stretch; gap: 12px; position: absolute; left: 0; top: 100%; width: min(320px, 85vw); padding: 12px 16px; background: var(--superficie); border-right: 1px solid var(--borde); border-bottom: 1px solid var(--borde); box-shadow: var(--sombra); max-height: calc(100vh - 60px); max-height: calc(100dvh - 60px); overflow-y: auto; }
-  .cabecera-panel .menu { flex-direction: column; flex-wrap: nowrap; }
-  .cabecera-panel .menu a { padding: 12px; min-height: 44px; }
-  .cabecera-panel .controles { flex-direction: column; align-items: stretch; }
-  .cabecera-panel .controles .boton { width: 100%; }
+/* Barra superior delgada (ui/menu-lateral.tsx): hamburguesa, nombre del comercio, persona y cargo, y Salir. */
+.cabecera-interior { display: flex; align-items: center; gap: 12px; padding: 6px 16px; max-width: 1360px; margin: 0 auto; min-height: 52px; }
+.marca-nombre { font-size: 16px; font-weight: 700; letter-spacing: .02em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.cabecera-espacio { flex: 1; }
+.usuario-actual { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; font-size: 14px; }
+.boton.boton-menu { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 44px; min-height: 44px; padding: 0; }
+.hamburguesa { display: flex; flex-direction: column; gap: 4px; }
+.hamburguesa span { display: block; width: 20px; height: 2px; border-radius: 1px; background: currentColor; }
+/* Panel lateral izquierdo: modal, sobre un velo; en todas las pantallas y anchos. Vive dentro de .cabecera (sticky, z 40):
+   queda sobre el contenido y bajo los diálogos (200) y los avisos (300) de capas.css. */
+.menu-velo { position: fixed; inset: 0; z-index: 45; background: var(--velo); }
+.menu-lateral { position: fixed; top: 0; left: 0; bottom: 0; z-index: 46; width: min(320px, 86vw); display: flex; flex-direction: column; gap: 8px; padding: 12px 12px 16px; background: var(--superficie); border-right: 1px solid var(--borde); box-shadow: var(--sombra); overflow-y: auto; overscroll-behavior: contain; }
+.menu-lateral[hidden] { display: none; }
+.menu-lateral-cabecera { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 0 4px 8px; border-bottom: 1px solid var(--borde); }
+.menu-lateral-titulo { font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.menu-seccion { margin: 4px 0; }
+.menu-seccion-titulo { margin: 8px 8px 4px; font-size: 12px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--texto-suave); }
+.menu-lista { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
+.menu-lista a { display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 8px 10px; border-radius: 10px; color: var(--texto); text-decoration: none; font-weight: 500; }
+.menu-lista a:hover { background: var(--superficie-2); color: var(--acento); }
+.menu-lista a[aria-current='page'] { background: var(--cta); color: var(--cta-texto); }
+.menu-lista li.arrastrando { opacity: .5; }
+.menu-icono { flex: none; }
+.menu-restablecer { margin: 4px 10px; font-size: 13px; }
+.boton-enlace { background: none; border: 0; padding: 0; color: var(--acento); text-decoration: underline; cursor: pointer; font: inherit; }
+.menu-lateral-pie { margin-top: auto; padding-top: 8px; border-top: 1px solid var(--borde); }
+@media (max-width: 600px) {
+  .usuario-correo { display: none; }
+  .cabecera-interior { padding: 6px 10px; gap: 8px; }
 }
 
 .boton { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; padding: 0 20px; border-radius: 12px; border: 1px solid transparent; font-size: 14px; font-weight: 700; text-decoration: none; cursor: pointer; transition: background .2s, border-color .2s; }
@@ -169,6 +174,8 @@ legend { padding: 0 6px; font-weight: 700; }
 /* Tablero de inicio (pantallas/inicio.tsx): rejilla de tarjetas; una tarjeta-enlace es toda ella un botón a su detalle. */
 .inicio-periodo { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px; margin-bottom: 8px; }
 .inicio-periodo .pestanas { margin-bottom: 0; }
+.pestanas .boton-pestana { flex: none; white-space: nowrap; padding: 10px 14px; border-radius: 10px; border: 1px solid var(--borde); background: var(--superficie); color: var(--texto); font: inherit; font-weight: 500; cursor: pointer; }
+.pestanas .boton-pestana[aria-pressed='true'] { background: var(--cta); color: var(--cta-texto); border-color: var(--cta); }
 .inicio-fechas { display: flex; gap: 12px; flex-wrap: wrap; }
 .inicio-fechas .campo { margin: 0; }
 .inicio-rejilla { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 16px; align-items: start; margin-bottom: 20px; }
@@ -182,6 +189,17 @@ a.inicio-fila:hover, a.inicio-fila:focus-visible { outline: 2px solid var(--acen
 .inicio-fila.con-pendiente strong { color: var(--peligro); }
 .insignia-alerta { display: inline-grid; place-items: center; min-width: 24px; height: 24px; padding: 0 6px; border-radius: 12px; background: var(--peligro); color: #fff; font-size: 13px; }
 .inicio-tc-valor { text-align: right; }
+
+/* Reordenar arrastrando (ui/reordenar.tsx) y comparativo (ui/comparativo.tsx). */
+.reordenable { position: relative; min-width: 0; }
+.reordenable > .tarjeta, .reordenable > section { height: 100%; }
+.reordenable.arrastrando { opacity: .5; }
+.asa-mover { position: absolute; top: 10px; right: 10px; z-index: 1; width: 32px; height: 32px; border-radius: 8px; border: 1px solid var(--borde); background: var(--superficie); color: var(--texto-suave); cursor: grab; font-size: 16px; line-height: 1; }
+.asa-mover:focus-visible, .asa-mover:hover { color: var(--acento); border-color: var(--acento); }
+.inicio-bloques { display: grid; gap: 4px; }
+.comparativo { display: block; font-size: 13px; color: var(--texto-suave); }
+.comparativo.sube { color: var(--acento); }
+.comparativo.baja { color: var(--peligro); }
 
 /* Ayuda por pantalla (ui/ayuda.tsx): el botón «?» arriba a la derecha de cada pantalla y su panel lateral. */
 .barra-ayuda { display: flex; justify-content: flex-end; margin-bottom: 4px; }

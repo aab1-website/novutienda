@@ -108,8 +108,6 @@ export const ROLES_ACCION: Readonly<Record<string, readonly Rol[]>> = {
   'consola.quitarLogo': ['adm'],
   'consola.publicarSitio': ['adm'],
   'consola.tablero': ['sup', 'adm'],
-  'consola.alertas': ['sup', 'adm'],
-  'consola.auditoria': ['sup', 'adm'],
   'medios.reservarSubida': ['sup', 'adm'],
   'medios.finalizarSubida': ['sup', 'adm'],
   'medios.estadoSubida': ['sup', 'adm'],
@@ -130,4 +128,9 @@ export const ROLES_ACCION: Readonly<Record<string, readonly Rol[]>> = {
   'consola.verRedondeo': ['adm'],
   'consola.cambiarRedondeo': [],
   'consola.resumenInicio': ['sup', 'adm'],
+  'consola.alertas': ['sup', 'adm'],
+  'consola.auditoria': ['sup', 'adm'],
+  'consola.registrarInicioSesion': ['caj', 'sup', 'adm'],
+  'consola.exportarRespaldo': ['adm'],
+  'consola.conciliar': ['adm'],
 };

@@ -4,33 +4,28 @@
 // cargado, enlace al sitio y alertas) y los bloques de cada módulo encendido, que monta el compositor (`ui/app.tsx`) y
 // reciben el mismo `{ periodo }`. Cada tarjeta lleva a su detalle. El panel no suma cifras: las calcula el servidor.
 import type { JSX } from 'preact';
-import { useState } from 'preact/hooks';
-import { resolverPeriodo, sumarDias, type Periodo, type TipoPeriodo } from '@novutienda/nucleo';
+import { useEffect, useMemo } from 'preact/hooks';
+import type { Periodo, TipoPeriodo } from '@novutienda/nucleo';
 import type { AlertaSistema, CotizacionInicio, PendientesInicio, ResumenInicio } from '../api/tipos.js';
-import { Alerta, Campo, Cargando, ConCarga, ErrorCarga, fechaHora } from '../ui/comun.js';
-import { useConfiguracionComercial, zonaDeComercial } from '../ui/comercial.js';
+import { Alerta, Cargando, ConCarga, fechaHora } from '../ui/comun.js';
 import { useApp } from '../ui/contexto.js';
 import { useCarga } from '../ui/hooks.js';
-import { fechaLocal } from '../util/rango.js';
+import { esTipoPeriodo, SelectorPeriodo, textoPeriodo, tipoDePeriodo, usePeriodo } from '../ui/periodo.js';
+import { Reordenable, useOrden, type ElementoReordenable } from '../ui/reordenar.js';
+import { guardarPreferencia, leerPreferencia } from '../util/preferencias.js';
 
 /** Bloque de tarjetas que aporta un módulo encendido (lo arma el compositor). */
 export interface BloqueInicio {
   readonly id: string;
   /** Pantalla del módulo dueño (`venta`, `inventario`…): si el rol no la ve o el módulo está apagado, el bloque no se monta. */
   readonly pantalla: string;
+  /** Nombre del bloque para quien lo reordena con el teclado («Ventas»). */
+  readonly titulo?: string;
   readonly Componente: (p: { periodo: Periodo }) => JSX.Element | null;
 }
 
-export const OPCIONES_PERIODO: readonly { id: TipoPeriodo; titulo: string }[] = [
-  { id: 'hoy', titulo: 'Hoy' },
-  { id: 'ayer', titulo: 'Ayer' },
-  { id: 'semana', titulo: 'Esta semana' },
-  { id: 'mes', titulo: 'Este mes' },
-  { id: 'entre', titulo: 'Entre fechas' },
-];
-
 /** Tipo de período de la ruta (`#/inicio/semana`); por omisión, hoy. */
-export const tipoDeRuta = (sub: string): TipoPeriodo => OPCIONES_PERIODO.find((o) => o.id === sub)?.id ?? 'hoy';
+export const tipoDeRuta = (sub: string): TipoPeriodo => tipoDePeriodo(sub);
 
 const NOMBRE_MERCADO: Readonly<Record<string, string>> = { BO: 'Bolivia', AR: 'Argentina' };
 const nombreMercado = (id: string): string => NOMBRE_MERCADO[id] ?? id;
@@ -53,31 +48,11 @@ export function filasPendientes(p: PendientesInicio, puedeVer: (s: string) => bo
     { clave: 'mermas', texto: 'Mermas por resolver', cantidad: p.mermas, destino: '#/mermas', pantalla: 'mermas' },
     { clave: 'conteos', texto: 'Conteos abiertos', cantidad: p.conteos, destino: '#/inventario/conteo', pantalla: 'inventario' },
     { clave: 'recibosFallidos', texto: 'Recibos que no llegaron por WhatsApp', cantidad: p.recibosFallidos, destino: '#/recibos', pantalla: 'recibos' },
-    { clave: 'pedidosRechazados', texto: 'Pedidos de WhatsApp rechazados por falta de stock (en el período)', cantidad: p.pedidosRechazados, destino: '#/inventario/registro', pantalla: 'inventario' },
+    { clave: 'pedidosRechazados', texto: 'Pedidos de WhatsApp rechazados por falta de stock (en el período)', cantidad: p.pedidosRechazados, destino: '#/registro/acciones', pantalla: 'registro' },
   ];
   return filas
     .filter((f): f is typeof f & { cantidad: number } => f.cantidad !== null && puedeVer(f.pantalla))
     .map(({ clave, texto, cantidad, destino }) => ({ clave, texto, cantidad, destino }));
-}
-
-function SelectorPeriodo({ actual, desde, hasta, onDesde, onHasta }: { actual: TipoPeriodo; desde: string; hasta: string; onDesde: (v: string) => void; onHasta: (v: string) => void }): JSX.Element {
-  return (
-    <div class="inicio-periodo">
-      <nav class="pestanas" aria-label="Período">
-        {OPCIONES_PERIODO.map((o) => (
-          <a key={o.id} href={`#/inicio/${o.id}`} aria-current={actual === o.id ? 'page' : undefined}>
-            {o.titulo}
-          </a>
-        ))}
-      </nav>
-      {actual === 'entre' && (
-        <div class="inicio-fechas">
-          <Campo etiqueta="Desde" tipo="date" valor={desde} onInput={onDesde} />
-          <Campo etiqueta="Hasta" tipo="date" valor={hasta} onInput={onHasta} />
-        </div>
-      )}
-    </div>
-  );
 }
 
 function TarjetaPendientes({ pendientes }: { pendientes: PendientesInicio }): JSX.Element {
@@ -194,24 +169,27 @@ function TarjetaAlertas({ alertas }: { alertas: readonly AlertaSistema[] }): JSX
           ))}
         </ul>
       )}
-      {alertas.length > 0 && puedeVer('tipoCambio') && (
+      {puedeVer('registro') && (
         <p>
-          <a href="#/tipoCambio">Revisar el tipo de cambio</a>
+          <a href="#/registro/alertas">Ver todas las alertas</a>
         </p>
       )}
     </section>
   );
 }
 
+/** Tarjetas de Central en el orden de fábrica; la persona puede reordenarlas arrastrando (D12). */
+export const TARJETAS_CENTRALES = ['pendientes', 'tipoCambio', 'sitio', 'alertas'] as const;
+
 function Tarjetas({ datos }: { datos: ResumenInicio }): JSX.Element {
-  return (
-    <div class="inicio-rejilla">
-      <TarjetaPendientes pendientes={datos.pendientes} />
-      <TarjetaTipoCambio cotizaciones={datos.cotizaciones} />
-      <TarjetaSitio hosts={datos.sitio.hosts} />
-      <TarjetaAlertas alertas={datos.alertas} />
-    </div>
-  );
+  const control = useOrden('inicio.tarjetas', TARJETAS_CENTRALES);
+  const elementos: ElementoReordenable[] = [
+    { id: 'pendientes', etiqueta: 'Pendientes', contenido: <TarjetaPendientes pendientes={datos.pendientes} /> },
+    ...(datos.cotizaciones.length > 0 ? [{ id: 'tipoCambio', etiqueta: 'Tipo de cambio', contenido: <TarjetaTipoCambio cotizaciones={datos.cotizaciones} /> }] : []),
+    { id: 'sitio', etiqueta: 'Sitio web', contenido: <TarjetaSitio hosts={datos.sitio.hosts} /> },
+    { id: 'alertas', etiqueta: 'Alertas del sistema', contenido: <TarjetaAlertas alertas={datos.alertas} /> },
+  ];
+  return <Reordenable elementos={elementos} control={control} clase="inicio-rejilla" nombre="Tarjetas del Tablero (se pueden reordenar)" />;
 }
 
 function ResumenCentral({ periodo }: { periodo: Periodo }): JSX.Element {
@@ -220,40 +198,47 @@ function ResumenCentral({ periodo }: { periodo: Periodo }): JSX.Element {
   return <ConCarga carga={carga}>{(datos) => <Tarjetas datos={datos} />}</ConCarga>;
 }
 
-export function PantallaInicio({ sub, bloques = [], ahora = Date.now }: { sub: string; bloques?: readonly BloqueInicio[]; /** Reloj (las pruebas fijan uno). */ ahora?: () => number }): JSX.Element {
-  const { puedeVer } = useApp();
-  const comercial = useConfiguracionComercial();
-  const tipo = tipoDeRuta(sub);
-  const hoy = fechaLocal(ahora());
-  const [desde, setDesde] = useState(() => sumarDias(hoy, -6));
-  const [hasta, setHasta] = useState(hoy);
+/** Bloques de los módulos (ventas, inventario), cada uno con sus tarjetas; también se reordenan arrastrando. */
+function Bloques({ bloques, periodo }: { bloques: readonly BloqueInicio[]; periodo: Periodo }): JSX.Element {
+  const control = useOrden('inicio.bloques', bloques.map((b) => b.id));
+  return (
+    <Reordenable
+      elementos={bloques.map((b) => ({ id: b.id, etiqueta: b.titulo ?? b.id, contenido: <b.Componente periodo={periodo} /> }))}
+      control={control}
+      clase="inicio-bloques"
+      nombre="Bloques del Tablero (se pueden reordenar)"
+    />
+  );
+}
 
+export function PantallaInicio({ sub, bloques = [], ahora = Date.now }: { sub: string; bloques?: readonly BloqueInicio[]; /** Reloj (las pruebas fijan uno). */ ahora?: () => number }): JSX.Element {
+  const { puedeVer, usuario } = useApp();
+  // D10: sin período en la ruta, el último que eligió la persona en este navegador; al elegir uno, se recuerda.
+  const guardado = useMemo(() => leerPreferencia(usuario.tenantId, usuario.uid, 'periodo.inicio', esTipoPeriodo), [usuario.tenantId, usuario.uid, sub]);
+  const tipo = sub === '' && guardado !== undefined ? guardado : tipoDeRuta(sub);
+  useEffect(() => {
+    if (sub !== '') guardarPreferencia(usuario.tenantId, usuario.uid, 'periodo.inicio', tipoDeRuta(sub));
+  }, [sub, usuario.tenantId, usuario.uid]);
+  const control = usePeriodo(tipo, ahora);
+  const r = control.resultado;
   let cuerpo: JSX.Element;
-  if (comercial.estado === 'cargando') cuerpo = <Cargando />;
-  else if (comercial.estado === 'error') cuerpo = <ErrorCarga error={comercial.mensaje} />;
+  if (r.estado === 'cargando') cuerpo = <Cargando />;
+  else if (r.estado === 'error') cuerpo = <Alerta>{r.mensaje}</Alerta>;
   else {
-    const zona = zonaDeComercial(comercial.comercial);
-    const r = zona === undefined ? null : resolverPeriodo({ tipo, ahoraMs: ahora(), zona, desde, hasta });
-    if (r === null) cuerpo = <ErrorCarga error="No se conoce la zona horaria del negocio. Recargue la página." />;
-    else if (!r.ok) cuerpo = <Alerta>{r.error}</Alerta>;
-    else {
-      const p = r.valor;
-      const visibles = bloques.filter((b) => puedeVer(b.pantalla));
-      cuerpo = (
-        <>
-          <p class="texto-suave" data-prueba="periodo">
-            {p.fechaDesde === p.fechaHasta ? `Día ${fechaCorta(p.fechaDesde)}` : `Del ${fechaCorta(p.fechaDesde)} al ${fechaCorta(p.fechaHasta)}`}
-          </p>
-          {visibles.map((b) => <b.Componente key={b.id} periodo={p} />)}
-          <ResumenCentral periodo={p} />
-        </>
-      );
-    }
+    const p = r.periodo;
+    const visibles = bloques.filter((b) => puedeVer(b.pantalla));
+    cuerpo = (
+      <>
+        <p class="texto-suave" data-prueba="periodo">{textoPeriodo(p)}</p>
+        {visibles.length > 0 && <Bloques bloques={visibles} periodo={p} />}
+        <ResumenCentral periodo={p} />
+      </>
+    );
   }
   return (
     <>
       <h1>Inicio</h1>
-      <SelectorPeriodo actual={tipo} desde={desde} hasta={hasta} onDesde={setDesde} onHasta={setHasta} />
+      <SelectorPeriodo control={control} base="inicio" />
       {cuerpo}
     </>
   );

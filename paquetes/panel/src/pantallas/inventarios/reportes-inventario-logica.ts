@@ -22,7 +22,7 @@ const fecha = (ms: number | null): string => (ms === null ? '' : fechaHoraLocal(
 export const NOMBRE_SUBTIPO: Readonly<Record<SubtipoOperacionVista, string>> = {
   ingreso: 'Ingresos de mercadería', traspaso: 'Traspasos', ajuste: 'Ajustes', merma: 'Mermas', conteo: 'Diferencias de conteo',
 };
-export const NOMBRE_ESTADO_PEDIDO: Readonly<Record<EstadoPedidoVista, string>> = { confirmado: 'Confirmado', anulado: 'Anulado', rechazado: 'Rechazado por falta de stock' };
+export const NOMBRE_ESTADO_PEDIDO: Readonly<Record<EstadoPedidoVista, string>> = { confirmado: 'Confirmado', anulado: 'Anulado', rechazado: 'Rechazado por falta de existencia' };
 export const NOMBRE_ESTADO_GARANTIA: Readonly<Record<EstadoGarantiaVista, string>> = { vigente: 'Vigente', 'por vencer': 'Por vencer', vencida: 'Vencida' };
 
 /** «tipo:id» de una referencia a «Venta v-12»; sin referencia, vacío. */
@@ -72,7 +72,7 @@ export function tablaReporteInventario(v: ReporteInventarioVista): TablaReporte 
     }
     case 'rotacion':
       return {
-        encabezados: ['Producto', 'Código', 'Unidades vendidas', `Monto a precio de lista de hoy (${v.monedaLista})`, 'Existencia', 'Venta diaria promedio', 'Días que alcanza el stock'],
+        encabezados: ['Producto', 'Código', 'Unidades vendidas', `Monto a precio de lista de hoy (${v.monedaLista})`, 'Existencia', 'Venta diaria promedio', 'Días que alcanza la existencia'],
         filas: v.filas.map((f) => [
           f.nombre, f.sku ?? '', f.unidades, monto(f.montoCentavos, v.monedaLista), oculto(f.stock), Math.round(f.ventaDiaria * 100) / 100,
           f.coberturaDias === null ? '' : Math.round(f.coberturaDias * 10) / 10,
