@@ -229,6 +229,6 @@ export function InicioPos({ periodo }: { periodo: Periodo }): JSX.Element | null
   const nombreDe = (uid: string): string => usuarios.datos?.find((u) => u.uid === uid)?.correo || 'usuario no identificado';
   if (carga.error) return <ErrorCarga error={carga.error} reintentar={carga.recargar} />;
   if (carga.cargando || carga.datos === undefined || carga.datos === null) return <Cargando />;
-  const anterior = previo.datos !== undefined && previo.datos !== null && !previo.datos.resumen.truncado && !carga.datos.resumen.truncado ? previo.datos : null;
+  const anterior = !previo.cargando && previo.datos !== undefined && previo.datos !== null && !previo.datos.resumen.truncado && !carga.datos.resumen.truncado ? previo.datos : null;
   return <Contenido datos={carga.datos} anterior={anterior} periodo={periodo} nombreDe={nombreDe} />;
 }

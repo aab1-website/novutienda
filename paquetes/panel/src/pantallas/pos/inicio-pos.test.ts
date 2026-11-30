@@ -2,7 +2,7 @@
 import { h } from 'preact';
 import { cleanup, render, screen, waitFor, within } from '@testing-library/preact';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { resolverPeriodo, type Periodo } from '@novutienda/nucleo';
+import { periodoAnterior, rangoDe, resolverPeriodo, type Periodo } from '@novutienda/nucleo';
 import { AHORA, crearEntorno, uuid, type Entorno } from '../../ayuda-pruebas.js';
 import type { ResumenPeriodoVista } from '../../api/tipos.js';
 import { formatearMonto } from '../../util/dinero.js';
@@ -160,20 +160,43 @@ describe('InicioPos', () => {
     await waitFor(() => expect(within(t).getByText('↑ 100 % frente a ayer')).toBeTruthy());
   });
 
+  /** Sustituye la respuesta del resumen del período anterior (se reconoce por su `desde`); el actual no se toca. */
+  const conAnterior = (e: Entorno, p: Periodo, respuesta: (r: ResumenPeriodoVista) => ResumenPeriodoVista | Promise<never>): void => {
+    const original = e.api.llamar.bind(e.api);
+    const desdeAnterior = rangoDe(periodoAnterior(p)).desde;
+    vi.spyOn(e.api, 'llamar').mockImplementation(((accion: string, datos: { desde?: string }) => {
+      if (accion === 'resumenPeriodo' && datos.desde === desdeAnterior) return (original as (...a: unknown[]) => Promise<ResumenPeriodoVista>)(accion, datos).then(respuesta);
+      return (original as (...a: unknown[]) => unknown)(accion, datos);
+    }) as never);
+  };
+
   it('si el período anterior falla, la tarjeta se ve igual y sin comparación', async () => {
-    const { e } = entorno('caj');
+    const { e, reloj } = entorno('caj');
+    reloj.ahora = AHORA - DIA;
     await abrir(e);
     await vender(e);
+    reloj.ahora = AHORA;
+    await vender(e);
     e.como('sup');
-    const original = e.api.llamar.bind(e.api);
-    let n = 0;
-    vi.spyOn(e.api, 'llamar').mockImplementation(((accion: string, ...resto: unknown[]) => {
-      if (accion === 'resumenPeriodo' && (n += 1) === 2) return Promise.reject(new Error('falla'));
-      return (original as (...a: unknown[]) => unknown)(accion, ...resto);
-    }) as never);
+    conAnterior(e, periodoDe('hoy', AHORA), () => Promise.reject(new Error('falla')));
     ver(e, periodoDe('hoy', AHORA));
     const t = await tarjeta('Vendido en caja');
     expect(within(t).getByText('Neto')).toBeTruthy();
+    expect(t.textContent).not.toMatch(/frente a|Igual que/);
+  });
+
+  it('si el período anterior viene truncado, no compara contra cifras parciales', async () => {
+    const { e, reloj } = entorno('caj');
+    reloj.ahora = AHORA - DIA;
+    await abrir(e);
+    await vender(e);
+    reloj.ahora = AHORA;
+    await vender(e);
+    e.como('sup');
+    conAnterior(e, periodoDe('hoy', AHORA), (r) => ({ ...r, resumen: { ...r.resumen, truncado: true } }));
+    ver(e, periodoDe('hoy', AHORA));
+    const t = await tarjeta('Vendido en caja');
+    await waitFor(() => expect(within(t).getByText('Neto')).toBeTruthy());
     expect(t.textContent).not.toMatch(/frente a|Igual que/);
   });
 });
