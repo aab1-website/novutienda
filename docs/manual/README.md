@@ -15,7 +15,7 @@ Los nombres de botones, pestañas y mensajes están escritos entre comillas «as
 
 ## Las pantallas
 
-Elija una pantalla en el «Índice». Allí aparecen solo las pantallas que usted usa: quien vende ve «Venta» y «Mis recibos»; quien supervisa y el administrador ven además las suyas. Si su comercio no tiene contratada una pantalla, tampoco aparece.
+Elija una pantalla en el «Índice». Allí aparecen solo las pantallas que usted usa: quien vende ve «Venta» y «Mis recibos»; quien supervisa y el administrador ven además las suyas, empezando por «Inicio». Si su comercio no tiene contratada una pantalla, tampoco aparece.
 
 ## Cómo entrar al panel
 
@@ -23,7 +23,7 @@ Elija una pantalla en el «Índice». Allí aparecen solo las pantallas que uste
 2. Escriba su correo en «Correo» y su contraseña en «Contraseña».
 3. Si quiere ver lo que escribió en la contraseña, pulse «Mostrar contraseña». El mismo botón pasa a decir «Ocultar contraseña».
 4. Pulse «Entrar». El botón no se activa hasta que haya escrito las dos cosas.
-5. Entrará a la primera pantalla que le corresponde. Quien vende empieza en «Venta».
+5. Entrará a la primera pantalla que le corresponde. Quien vende empieza en «Venta»; el supervisor y el administrador empiezan en «Inicio».
 
 ### Si olvidó su contraseña
 
@@ -41,14 +41,20 @@ Elija una pantalla en el «Índice». Allí aparecen solo las pantallas que uste
 - «No se pudo iniciar sesión. Intente de nuevo.» → Pulse «Reintentar». Si sigue igual, revise su conexión a internet.
 - «Su sesión venció. Ingrese de nuevo para seguir donde estaba.» → Vuelva a escribir su correo y contraseña. El panel lo lleva de nuevo a la pantalla donde estaba.
 
-## La barra de arriba
+## La barra de arriba y el menú
 
-En todas las pantallas, arriba, verá una barra con:
+En todas las pantallas, arriba, verá una barra delgada con:
 
-- **El menú**: los nombres de las pantallas que usted puede ver. Pulse uno para ir a esa pantalla. En el celular o en una pantalla angosta, el menú se esconde detrás del botón «Menú»: púlselo para abrirlo y vuelva a pulsarlo (o pulse fuera) para cerrarlo.
-- **El botón «Tema»**: cambia los colores del panel. Dice «Tema: automático» (usa los colores que tiene su aparato), «Tema: claro» o «Tema: oscuro». Cada vez que lo pulsa pasa al siguiente.
+- **El botón del menú** (tres rayitas, a la izquierda): lo abre como un panel por el lado izquierdo, con las pantallas que usted puede ver, agrupadas por tema: «General», «Ventas», «Inventario», «Sitio web», «Administración» y «Ayuda». Pulse una pantalla para ir a ella: el menú se cierra solo. Para cerrarlo sin elegir, pulse la «✕», pulse fuera del panel o use la tecla Escape.
+- **El nombre de su comercio.**
 - **Su correo y su cargo**, por ejemplo «ana@ejemplo.com · Vendedor». Le sirve para comprobar con qué cuenta entró.
 - **El botón «Salir»**: cierra su ingreso. Si tenía algo escrito sin guardar, el panel pregunta «¿Salir sin guardar?». Pulse «Seguir editando» para volver, o «Salir sin guardar» para salir y perder lo escrito.
+
+Dentro del menú, abajo, está el botón «Tema»: cambia los colores del panel. Dice «Tema: automático» (usa los colores que tiene su aparato), «Tema: claro» o «Tema: oscuro». Cada vez que lo pulsa pasa al siguiente.
+
+**Cambiar el orden del menú.** Dentro de cada grupo puede arrastrar una pantalla para ponerla más arriba o más abajo. Con teclado, use Alt, Mayús y las flechas sobre la opción. El orden queda guardado en ese navegador, solo para usted. Si lo cambió, debajo del grupo aparece «Restablecer el orden de …» para dejarlo como estaba.
+
+**El botón «Ayuda».** En la mayoría de las pantallas, arriba, verá «? Ayuda». Abre un panel lateral con un resumen de la pantalla: para qué sirve, cómo se hace, qué hace cada botón y qué hacer si algo falla. Al final tiene el enlace «Abrir el manual de esta pantalla».
 
 Si el panel dice «No tiene acceso a esta página», pulse una opción de su menú. Si dice «Esta página no existe», también: elija una opción del menú.
 
@@ -58,6 +64,8 @@ Hay tres cargos en pantalla: «Vendedor», «Supervisor» y «Administrador». C
 
 | Pantalla | Vendedor | Supervisor | Administrador |
 |---|---|---|---|
+| Inicio | No | Sí | Sí |
+| Reportes | No | Sí | Sí |
 | Venta | Sí | Sí | Sí |
 | Recibos (al Vendedor le aparece como «Mis recibos») | Sí | Sí | Sí |
 | Inventario | No | Sí | Sí |
@@ -68,13 +76,15 @@ Hay tres cargos en pantalla: «Vendedor», «Supervisor» y «Administrador». C
 | Usuarios | No | No | Sí |
 | Tipo de cambio | No | No | Sí |
 | Configuración | No | No | Sí |
+| Registro del sistema | No | Sí (sin la pestaña «¿Todo cuadra?») | Sí |
+| Copia de seguridad | No | No | Sí |
 | Manual (este manual) | Sí | Sí | Sí |
 
 Dentro de cada pantalla hay cosas que solo hace el Administrador (por ejemplo, ajustar existencias, cancelar un conteo o publicar el sitio). En cada sección se dice cuáles.
 
 ### Algunas pantallas aparecen solo si su comercio las tiene contratadas
 
-No todos los comercios tienen todo. «Venta», «Aprobaciones» y «Supervisión» van juntas (el punto de venta). «Recibos», «Inventario» con «Mermas», y «Catálogo y sitio» también se contratan por separado. «Usuarios», «Tipo de cambio» y «Configuración» las tiene todo comercio.
+No todos los comercios tienen todo. «Venta», «Aprobaciones» y «Supervisión» van juntas (el punto de venta). «Recibos», «Inventario» con «Mermas», y «Catálogo y sitio» también se contratan por separado. «Inicio», «Reportes», «Usuarios», «Tipo de cambio», «Configuración», «Registro del sistema» y «Copia de seguridad» las tiene todo comercio, aunque algunas tarjetas de «Inicio» y algunos reportes y partes de la copia aparecen solo si usted tiene lo que muestran.
 
 Si una pantalla de este manual no aparece en su menú, puede ser por su cargo (vea la tabla) o porque su comercio no la tiene contratada. Consulte con el administrador.
 

@@ -14,7 +14,9 @@ function cadenas(t: TextoAyuda): string[] {
 }
 
 describe('textos de ayuda', () => {
-  const REQUERIDAS = ['venta', 'recibos', 'inventario', 'mermas', 'aprobaciones', 'supervision', 'catalogo', 'usuarios', 'tipoCambio', 'configuracion'];
+  const REQUERIDAS = ['venta', 'recibos', 'inventario', 'mermas', 'aprobaciones', 'supervision', 'catalogo', 'usuarios', 'tipoCambio', 'configuracion', 'inicio', 'reportes', 'registro', 'respaldo'];
+
+  const MIN_BOTONES: Record<string, number> = { respaldo: 1 };
 
   it('las pantallas actuales tienen su texto', () => {
     for (const id of REQUERIDAS) expect(TEXTOS_AYUDA[id], id).toBeDefined();
@@ -36,7 +38,7 @@ describe('textos de ayuda', () => {
     expect(t.parrafos.length).toBeLessThanOrEqual(2);
     expect(t.ejemplo).toBeTruthy();
     expect(t.pasos?.length ?? 0).toBeGreaterThanOrEqual(3);
-    expect(t.botones?.length ?? 0).toBeGreaterThanOrEqual(3);
+    expect(t.botones?.length ?? 0).toBeGreaterThanOrEqual(MIN_BOTONES[id] ?? 3);
     expect(t.siFalla?.length ?? 0).toBeGreaterThanOrEqual(2);
     for (const c of cadenas(t)) expect(c.trim()).not.toBe('');
   });
