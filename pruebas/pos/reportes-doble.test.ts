@@ -32,6 +32,19 @@ const detalle = (v: VentaPos, extra: Partial<AnulacionDetalle> = {}): AnulacionD
 const cobro = (p: Partial<CobroCredito>): CobroCredito => ({ requestId: 'r', ventaId: 'v', turnoId: 't1', moneda: 'BOB', medio: 'efectivo', monto: 100, registradoPor: 'u1', creadoEnMs: 1500, ...p });
 const mov = (p: Partial<MovimientoCaja>): MovimientoCaja => ({ requestId: 'r', tipo: 'ingreso', moneda: 'BOB', monto: 100, motivo: 'm', turnoId: 't1', registradoPor: 'u1', creadoEnMs: 1500, ...p });
 
+// Un juego con tipos: sin tipo (documento anterior), con tipo (renombrado entre dos movimientos), depósito vigente y depósito anulado con su contramovimiento.
+const anulacionDep = { requestId: 'c1', por: 'sup1', rol: 'sup', motivo: 'Boleta mal', enMs: 2600, efectoCaja: 'contramovimiento', contramovimientoId: 'c1' } as const;
+const juegoTipos = (): MovimientoCaja[] => [
+  mov({ requestId: 'm0', tipo: 'egreso', monto: 100, creadoEnMs: 1100 }),
+  mov({ requestId: 'm1', tipo: 'egreso', monto: 200, categoriaId: 'taxi', categoriaNombre: 'Taxi', creadoEnMs: 1200 }),
+  mov({ requestId: 'm2', tipo: 'egreso', monto: 300, categoriaId: 'taxi', categoriaNombre: 'Transporte', creadoEnMs: 2400 }),
+  mov({ requestId: 'd1', tipo: 'egreso', monto: 1000, categoriaId: 'deposito-banco', categoriaNombre: 'Depósito en banco', banco: 'Banco Unión', comprobante: 'B-1', creadoEnMs: 1300 }),
+  mov({ requestId: 'd2', tipo: 'egreso', monto: 500, categoriaId: 'deposito-banco', categoriaNombre: 'Depósito en banco', banco: 'Banco Mercantil', comprobante: 'B-2', creadoEnMs: 1400, anulacion: anulacionDep }),
+  mov({ requestId: 'c1', tipo: 'ingreso', monto: 500, categoriaId: 'anulacion-deposito', categoriaNombre: 'Anulación de depósito', anulaA: 'd2', creadoEnMs: 2600, motivo: 'Boleta mal' }),
+  mov({ requestId: 'i0', tipo: 'ingreso', monto: 70, creadoEnMs: 1150 }),
+  mov({ requestId: 'i1', tipo: 'ingreso', monto: 80, categoriaId: 'otro-ingreso', categoriaNombre: 'Otro ingreso', creadoEnMs: 1250 }),
+];
+
 function periodo(): EntradaResumenPeriodo {
   const a = venta({ cajeroUid: 'u1', turnoId: 't1', cajaId: 'c1', lineas: [linea('p1', 2, 3000), linea('p2', 1, 4000)], subtotal: 10000, total: 9500, descuento: { monto: 500, motivo: 'cliente frecuente', aprobadoPor: 'sup1' } });
   const b = venta({ cajeroUid: 'u2', turnoId: 't2', cajaId: 'c2', lineas: [linea('p1', 1, 3000)], subtotal: 3000, total: 3000, descuento: { monto: 100, motivo: 'dentro del tope' } });
@@ -99,6 +112,40 @@ describe('reportes del doble = reportes del módulo', () => {
     const modulo = reporteCaja(e);
     expect(doble).toEqual(modulo);
     expect(csvReporteCajaDoble(doble)).toBe(csvReporteCaja(modulo));
+  });
+
+  it('caja con tipos: porTipo, depósitos, estado, referencia y CSV iguales; el nombre del tipo es el del movimiento más reciente', () => {
+    for (const movimientos of [juegoTipos(), [...juegoTipos()].reverse()]) {
+      const e = { movimientos, cobros: [], declaradas: DECLARADAS };
+      const doble = reporteCajaDoble(e as never);
+      const modulo = reporteCaja(e);
+      expect(doble).toEqual(modulo);
+      expect(csvReporteCajaDoble(doble)).toBe(csvReporteCaja(modulo));
+      const t = modulo.totales['BOB']!;
+      expect(doble.totales['BOB']!.egresos.porTipo).toEqual(t.egresos.porTipo);
+      expect(t.egresos.porTipo).toEqual({
+        'sin-tipo': { nombre: 'Sin tipo', cantidad: 1, monto: 100 },
+        taxi: { nombre: 'Transporte', cantidad: 2, monto: 500 },
+        'deposito-banco': { nombre: 'Depósito en banco', cantidad: 2, monto: 1500 },
+      });
+      expect(t.ingresos.porTipo).toEqual({
+        'sin-tipo': { nombre: 'Sin tipo', cantidad: 1, monto: 70 },
+        'anulacion-deposito': { nombre: 'Anulación de depósito', cantidad: 1, monto: 500 },
+        'otro-ingreso': { nombre: 'Otro ingreso', cantidad: 1, monto: 80 },
+      });
+      expect(doble.totales['BOB']!.depositos).toEqual(t.depositos);
+      expect(t.depositos).toEqual({ cantidad: 2, monto: 1500, luegoAnulados: { cantidad: 1, monto: 500 }, neto: 1000 });
+      const fila = (id: string) => modulo.filas.find((f) => f.movimientoId === id)!;
+      expect(doble.filas.find((f) => f.movimientoId === 'd2')).toEqual(fila('d2'));
+      expect(fila('d2')).toMatchObject({ estado: 'anulado', referencia: 'c1', banco: 'Banco Mercantil', categoriaId: 'deposito-banco' });
+      expect(fila('d1')).toMatchObject({ estado: 'vigente', referencia: null, banco: 'Banco Unión' });
+      expect(fila('c1')).toMatchObject({ estado: 'vigente', referencia: 'd2', categoriaId: 'anulacion-deposito' });
+      expect(fila('m0')).toMatchObject({ categoriaId: 'sin-tipo', categoria: 'Sin tipo', estado: 'vigente', banco: null });
+      const csv = csvReporteCaja(modulo);
+      expect(csv).toContain('Anulado');
+      expect(csv).toContain('Banco Mercantil');
+      expect(csv).toContain('Sin tipo');
+    }
   });
 
   it('créditos pendientes: filas, totales por tramo y CSV', () => {

@@ -63,7 +63,10 @@ const { data } = await llamar({ accion: 'abrirTurno', tenantId: '<tenant>', dato
 | `resolverAprobacion` | SUP | `{ aprobacionId, decision: 'aprobar'\|'rechazar' }` | aprobación |
 | `solicitarAnulacion` | TODOS (el vendedor, solo sus ventas) | `{ ventaId, motivo }` | venta |
 | `aprobarAnulacion` | SUP | `{ ventaId, motivo }` (motivo del aprobador; `autoaprobacion` si vendió o solicitó) | `{ ventaId, reembolsos[], turnoIdReembolso }` |
-| `registrarMovimientoCaja` | TODOS | `{ requestId, movimiento: { tipo: 'ingreso'\|'egreso', moneda, monto, motivo, comprobante? } }` | `{ movimiento, repetido }` |
+| `registrarMovimientoCaja` | TODOS | `{ requestId, movimiento: { tipo: 'ingreso'\|'egreso', moneda, monto, motivo, comprobante?, categoriaId } }` (`categoriaId` obligatorio: un tipo activo de la lista correcta, nunca uno del sistema; si el tipo exige comprobante, `comprobante` es obligatorio) | `{ movimiento, repetido }` |
+| `registrarDeposito` | TODOS (quien opera el turno) | `{ requestId, deposito: { moneda, monto, banco, comprobante, nota? } }`: egreso del turno abierto con tipo `deposito-banco`; no supera el efectivo de esa moneda; idempotente por `requestId`. Auditoría `pos.caja.deposito` | `{ movimiento, repetido }` |
+| `anularDeposito` | SUP | `{ requestId, depositoId, motivo }`: nunca quien registró el depósito (`autoaprobacion`). Turno del depósito abierto: ingreso `anulacion-deposito` en ese turno (`efectoCaja: 'contramovimiento'`); turno cerrado: solo marca el depósito (`'ninguno'`, no toca ninguna caja). `movimiento-ya-anulado` si ya se anuló con otro `requestId`; `movimiento-inexistente` si el id no es un depósito. Auditoría `pos.caja.deposito_anular` | `{ deposito, contramovimiento?, repetido }` |
+| `leerTiposCaja` / `guardarTiposCaja` | TODOS / ADM | `{}` / `{ egreso: [{ id?, nombre, activo, exigeComprobante }], ingreso: [...] }` (`pos_config/tipos_caja`; hasta 30 por lista; nombre 2-60 sin repetir; el servidor genera el `id` de los nuevos; un tipo existente no se quita, se desactiva). Sin documento: «Otro egreso» y «Otro ingreso». Auditoría `pos.tipos_caja.guardar` | `{ egreso[], ingreso[] }` con los tipos del sistema (`sistema: true`) al final de cada lista |
 | `cobrarCredito` | TODOS | `{ requestId, ventaId, cobro: { medio, monto, referencia? } }` | `{ cobro, repetido }` |
 | `leerConfig` / `guardarConfig` | TODOS / ADM | `{}` / `{ config }` | `{ config }` |
 | `miTurno` | TODOS | `{}` | `{ turno \| null, cajaOcupada, proyeccion? }` (el vendedor ve solo el suyo) |
@@ -89,6 +92,7 @@ const { data } = await llamar({ accion: 'abrirTurno', tenantId: '<tenant>', dato
 | `reporteCreditos` | SUP | `{}` (sin período) | `{ filas, totales, truncado }`; créditos pendientes con saldo > 0 (`estado == pendiente` ordenado por `creadoEnMs`, índice existente, hasta 5000; con más de 5000 pendientes se pierden los más ANTIGUOS, así que la lista muestra los más recientes y los totales por antigüedad son parciales), con días de antigüedad y totales por moneda por tramo (0-30, 31-60, 61-90, >90). No lleva el nombre del deudor. |
 | `exportarReporteCsv` | SUP | `{ reporte, agrupacion?, desde?, hasta?, zona? }`, `reporte` ∈ ventas, anulaciones, descuentos, cierres, caja, creditos (`agrupacion` obligatoria en ventas; período obligatorio salvo en creditos) | `{ csv, truncado }`; el CSV sale de las mismas filas del reporte (celdas neutralizadas contra fórmulas). |
 | `exportarVentasCsv` / `exportarMovimientosCajaCsv` | SUP | `{ desde, hasta }` / `{ turnoId }` | `{ csv, truncado }` (celdas con `= + - @` neutralizadas; máximo 5000 filas: si hay más, `truncado: true` y el panel avisa) |
+| `exportarRespaldo` (pos) | ADM | `{}` | `{ hojas: [{ nombre, filas }], recortado }`: ocho hojas (Ventas, Líneas de venta, Pagos, Anulaciones, Turnos, Movimientos de caja, Créditos, Cobros de crédito); fila 0 = encabezados; montos en unidades; fechas `AAAA-MM-DD HH:MM` en la zona del mercado principal (UTC si no hay); incluye cliente, teléfono y deudor (copia de seguridad del propio comercio); las más recientes, hasta 5000 documentos por colección (`recortado: true` si había más); texto sin neutralizar (lo hace el escritor del .xlsx). Tope: 5 por hora por usuario (`resource-exhausted`). Auditoría `pos.respaldo-descargado` sin datos |
 
 Reglas del POS (descuento de 5 % sin permiso, aprobaciones de un solo uso, anulación con reembolso por los medios originales, arqueo sin tope en cero)
 las aplica el módulo; el redondeo del precio sale de `tenants/{t}/config/redondeo` (§8).
@@ -158,6 +162,7 @@ temporales y las versiones publicadas que el ganador no usa, y devuelve el medio
 | `leerRecibo`, `htmlRecibo`, `pdfRecibo` | TODOS (el vendedor, solo los suyos) | `{ reciboId }` (el id del comprobante de una venta es `recibo-<ventaId>`) | `{ recibo }` / `{ html }` / `{ pdfBase64 }` |
 | `referenciarFacturaSuma` | SUP | `{ reciboId, facturaSuma }` | `{ ok }` |
 | `enviarRecibo` | TODOS (el vendedor, solo los suyos) | `{ reciboId, codigoPais? }` (por defecto `591`) | `{ estado, enlace? }`: `enlace` es el `wa.me` que la persona abre y envía |
+| `exportarRespaldo` (recibos) | ADM | `{}` | `{ hojas: [{ nombre: 'Recibos', filas }], recortado }`: número, fecha (zona del mercado principal), cliente, moneda, total en unidades, estado, factura SUMA y WhatsApp; los 5000 más recientes (`recortado: true` si había más). Tope: 5 por hora por usuario. Auditoría `recibos.respaldo-descargado` sin datos |
 
 ## 4. API HTTP (`/api/**`, función `api`)
 

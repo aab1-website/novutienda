@@ -4,6 +4,7 @@ import {
 } from './contexto.js';
 import { ErrorPos } from './errores.js';
 import { textoDe } from './lectura.js';
+import { exigirTipoElegible, leerCatalogoTx } from './tipos-caja.js';
 import { type ActorPos, type TurnoPos } from './tipos.js';
 import { leerTurnoAbierto } from './turno.js';
 
@@ -13,6 +14,20 @@ export interface MovimientoCajaEntrada {
   readonly monto: number;
   readonly motivo: string;
   readonly comprobante?: string;
+  /** Tipo del catálogo (`pos_config/tipos_caja`). Opcional en el módulo: sin tipo, el movimiento se lee como «Sin tipo». El borde lo exige. */
+  readonly categoriaId?: string;
+}
+
+/** Anulación de un depósito, guardada en el propio depósito. */
+export interface AnulacionDeposito {
+  readonly requestId: string;
+  readonly por: string;
+  readonly rol: ActorPos['rol'];
+  readonly motivo: string;
+  readonly enMs: number;
+  /** `contramovimiento`: el turno seguía abierto y se registró un ingreso; `ninguno`: el turno ya estaba cerrado y solo se marcó. */
+  readonly efectoCaja: 'contramovimiento' | 'ninguno';
+  readonly contramovimientoId?: string;
 }
 
 export interface MovimientoCaja {
@@ -22,6 +37,15 @@ export interface MovimientoCaja {
   readonly monto: number;
   readonly motivo: string;
   readonly comprobante?: string;
+  readonly categoriaId?: string;
+  /** Copia del nombre del tipo al registrar. */
+  readonly categoriaNombre?: string;
+  /** Solo en un depósito en banco. */
+  readonly banco?: string;
+  /** Solo en la anulación de un depósito: el depósito que anula. */
+  readonly anulaA?: string;
+  /** Solo en un depósito anulado. */
+  readonly anulacion?: AnulacionDeposito;
   readonly turnoId: string;
   readonly registradoPor: string;
   readonly creadoEnMs: number;
@@ -53,6 +77,7 @@ export async function registrarMovimientoCaja(
   const monto = exigirCentavos(m.monto, 'monto', 1);
   const motivo = exigirTexto(m.motivo, 'El motivo');
   const comprobante = m.comprobante === undefined ? undefined : exigirTexto(m.comprobante, 'comprobante', 100);
+  if (m.categoriaId !== undefined && typeof m.categoriaId !== 'string') throw new ErrorPos('entrada-invalida', 'categoriaId debe ser texto');
   const ahora = ahoraDe(deps);
   return deps.db.runTransaction(async (tx) => {
     const previo = await leerObligatorio(tx, rutaMovimiento(tenantId, requestId));
@@ -60,6 +85,7 @@ export async function registrarMovimientoCaja(
       if (textoDe(previo, 'registradoPor') !== actor.uid) throw new ErrorPos('request-en-uso', 'Ese identificador ya se usó');
       return { movimiento: previo as unknown as MovimientoCaja, repetido: true };
     }
+    const tipoElegido = m.categoriaId === undefined ? undefined : exigirTipoElegible(await leerCatalogoTx(tx, tenantId), m.tipo, m.categoriaId, comprobante);
     const abierto = await leerTurnoAbierto(tx, tenantId, deps.comercial.monedas);
     if (abierto === undefined) throw new ErrorPos('sin-turno', 'No hay un turno abierto');
     exigirOperarTurno(abierto.turno, actor);
@@ -73,6 +99,7 @@ export async function registrarMovimientoCaja(
       monto,
       motivo,
       ...(comprobante !== undefined ? { comprobante } : {}),
+      ...(tipoElegido !== undefined ? { categoriaId: tipoElegido.id, categoriaNombre: tipoElegido.nombre } : {}),
       turnoId: abierto.turno.turnoId,
       registradoPor: actor.uid,
       creadoEnMs: ahora,
@@ -83,7 +110,7 @@ export async function registrarMovimientoCaja(
     auditar(tx, tenantId, actor, {
       accion: m.tipo === 'ingreso' ? 'pos.caja.ingreso' : 'pos.caja.egreso',
       ruta: rutaMovimiento(tenantId, requestId),
-      despues: { turnoId: abierto.turno.turnoId, moneda: m.moneda, monto },
+      despues: { turnoId: abierto.turno.turnoId, moneda: m.moneda, monto, ...(tipoElegido !== undefined ? { categoriaId: tipoElegido.id } : {}) },
       motivo,
     });
     return { movimiento, repetido: false };

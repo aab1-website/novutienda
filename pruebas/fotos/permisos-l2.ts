@@ -48,6 +48,11 @@ export const FOTO_PERMISOS_L2: readonly AccionFoto[] = [
   f('pos', 'turnos', ['sup', 'adm']),
   f('pos', 'exportarVentasCsv', ['sup', 'adm']),
   f('pos', 'exportarMovimientosCajaCsv', ['sup', 'adm']),
+  f('pos', 'exportarRespaldo', ['adm']),
+  f('pos', 'leerTiposCaja', ['caj', 'sup', 'adm']),
+  f('pos', 'guardarTiposCaja', ['adm']),
+  f('pos', 'registrarDeposito', ['caj', 'sup', 'adm']),
+  f('pos', 'anularDeposito', ['sup', 'adm']),
   f('inventarios', 'ingresar', ['sup', 'adm']),
   f('inventarios', 'traspasar', ['sup', 'adm']),
   f('inventarios', 'ajustar', ['adm']),
@@ -73,6 +78,8 @@ export const FOTO_PERMISOS_L2: readonly AccionFoto[] = [
   f('inventarios', 'conteos', ['caj', 'sup', 'adm']),
   f('inventarios', 'exportarCsv', ['sup', 'adm']),
   f('inventarios', 'exportarTotal', ['adm']),
+  f('inventarios', 'resumenPeriodo', ['sup', 'adm']), // resumen del período para el Tablero (29/11/2026)
+  f('inventarios', 'reporte', ['sup', 'adm']), // reportes de inventario: kardex, valorización, rotación, quiebres, operaciones, pedidos, garantías (29/11/2026)
   f('recibos', 'leerPlantilla', ['caj', 'sup', 'adm']),
   f('recibos', 'guardarPlantilla', ['sup', 'adm']),
   f('recibos', 'buscarComprobantes', ['caj', 'sup', 'adm']),
@@ -81,6 +88,7 @@ export const FOTO_PERMISOS_L2: readonly AccionFoto[] = [
   f('recibos', 'htmlRecibo', ['caj', 'sup', 'adm']),
   f('recibos', 'pdfRecibo', ['caj', 'sup', 'adm']),
   f('recibos', 'enviarRecibo', ['caj', 'sup', 'adm']),
+  f('recibos', 'exportarRespaldo', ['adm']),
   f('medios', 'reservarSubida', ['sup', 'adm']),
   f('medios', 'finalizarSubida', ['sup', 'adm']),
   f('medios', 'estadoSubida', ['sup', 'adm']),
