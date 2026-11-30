@@ -5,7 +5,7 @@ import { cleanup, render, screen, waitFor, within } from '@testing-library/preac
 import { userEvent } from '@testing-library/user-event';
 import { afterEach, describe, expect, it } from 'vitest';
 import { crearEntorno, type Entorno } from '../ayuda-pruebas.js';
-import { nombreAccion } from '../util/acciones-auditoria.js';
+import { ACCIONES_REGISTRO, nombreAccion } from '../util/acciones-auditoria.js';
 import { PantallaRegistroSistema } from './registro-sistema.js';
 
 afterEach(cleanup);
@@ -23,6 +23,11 @@ describe('nombres de acciones', () => {
     expect(nombreAccion('inventarios.pedido-rechazado')).toMatch(/rechazado por falta de existencia/);
     expect(nombreAccion('pos.algo-nuevo')).toBe('Venta y caja: otra acción');
     expect(nombreAccion('raro')).toBe('Otra acción');
+    // Registros viejos de la consola (antes del 12/11/2026): con nombre, y sin repetir opciones en el filtro.
+    expect(nombreAccion('producto.crear')).toBe('Producto creado');
+    expect(nombreAccion('producto.editar')).toBe('Producto modificado');
+    const nombres = ACCIONES_REGISTRO.map((a) => a.nombre);
+    expect(new Set(nombres).size).toBe(nombres.length);
   });
 });
 
@@ -42,6 +47,16 @@ describe('pantalla Registro del sistema', () => {
     await userEvent.setup().selectOptions(screen.getByLabelText('Acción'), 'inventarios.ajuste');
     await waitFor(() => expect(within(tabla).queryByText('Venta cobrada')).toBeNull());
     expect(within(tabla).getByText('Ajuste de existencia')).toBeTruthy();
+  });
+
+  it('los pedidos de NovuChat salen a nombre de «NovuChat (WhatsApp)», no de una persona no identificada', async () => {
+    const e = crearEntorno('adm');
+    sembrar(e, [{ uid: 'sistema-pedidos', rol: 'sup', accion: 'inventarios.salida-pedido' }]);
+    ver(e);
+    const tabla = await screen.findByRole('table', { name: 'Registro de acciones' });
+    await waitFor(() => expect(within(tabla).getByText('Salida de inventario por un pedido de WhatsApp')).toBeTruthy());
+    expect(within(tabla).getByText('NovuChat (WhatsApp)')).toBeTruthy();
+    expect(within(tabla).queryByText(/usuario no identificado/)).toBeNull();
   });
 
   it('inicios de sesión: solo esa acción (D9)', async () => {

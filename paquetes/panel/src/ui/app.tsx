@@ -242,6 +242,9 @@ function AppInterna({ sesion, api, almacen, usuario }: { sesion: Sesion; api: Cl
   useEffect(() => {
     if (!principalListo) return;
     const main = document.getElementById('contenido');
+    // Si la pantalla ya puso el foco en su contenido (el Manual abierto en la sección de una pestaña), se respeta.
+    const activo = document.activeElement;
+    if (main !== null && activo !== null && activo !== main && main.contains(activo)) return;
     const titulo = main?.querySelector<HTMLElement>('h1') ?? main;
     if (titulo === null || titulo === undefined) return;
     if (titulo !== main) titulo.tabIndex = -1;
