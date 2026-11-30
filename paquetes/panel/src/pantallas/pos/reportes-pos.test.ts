@@ -32,7 +32,7 @@ async function jornada(): Promise<Entorno> {
   await e.api.llamar('confirmarVenta', { requestId: uuid(), carrito: { ...HDMI, descuento: { monto: 500, motivo: 'cliente frecuente' } }, pagos: [{ medio: 'efectivo', moneda: 'BOB', monto: 5068 }] });
   await e.api.llamar('confirmarVenta', { requestId: uuid(), carrito: { mercado: 'AR', moneda: 'ARS', lineas: [{ productoId: 'cable-hdmi', cantidad: 1 }] }, pagos: [{ medio: 'efectivo', moneda: 'ARS', monto: 900000 }] });
   await e.api.llamar('confirmarVenta', { requestId: uuid(), carrito: { ...HDMI, cliente: { nombre: 'Luis Rojas' } }, pagos: [{ medio: 'credito', moneda: 'BOB', monto: 5568 }] });
-  await e.api.llamar('registrarMovimientoCaja', { requestId: uuid(), movimiento: { tipo: 'ingreso', moneda: 'BOB', monto: 1000, motivo: 'cambio' } });
+  await e.api.llamar('registrarMovimientoCaja', { requestId: uuid(), movimiento: { tipo: 'ingreso', moneda: 'BOB', monto: 1000, motivo: 'cambio', categoriaId: 'otro-ingreso' } });
   await e.api.llamar('solicitarAnulacion', { ventaId: v1.venta.ventaId, motivo: 'error de cobro' });
   e.como('adm');
   await e.api.llamar('aprobarAnulacion', { ventaId: v1.venta.ventaId, motivo: 'verificado' });

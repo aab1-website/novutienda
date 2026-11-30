@@ -205,6 +205,14 @@ export interface Contrato {
     entrada: { reporte: 'ventas' | 'anulaciones' | 'descuentos' | 'cierres' | 'caja' | 'creditos'; agrupacion?: import('./tipos.js').AgrupacionReporteVista; desde?: string; hasta?: string; zona?: string };
     salida: { csv: string; truncado: boolean };
   };
+  /** Tipos de ingreso y de egreso de la caja, con los del sistema marcados (`sistema: true`). */
+  leerTiposCaja: { entrada: Vacio; salida: import('./tipos.js').CatalogoTiposCajaVista };
+  /** adm: guarda los dos catálogos; un tipo nuevo no lleva `id` (lo genera el servidor) y uno existente no se quita, se desactiva. */
+  guardarTiposCaja: { entrada: { egreso: readonly import('./tipos.js').TipoCajaEntrada[]; ingreso: readonly import('./tipos.js').TipoCajaEntrada[] }; salida: import('./tipos.js').CatalogoTiposCajaVista };
+  /** Depósito en banco del turno abierto (banco y comprobante obligatorios). */
+  registrarDeposito: { entrada: { requestId: string; deposito: import('./tipos.js').DepositoEntrada }; salida: { movimiento: MovimientoCaja; repetido: boolean } };
+  /** sup/adm, nunca quien lo registró: con el turno abierto repone el efectivo con un ingreso; con el turno cerrado solo lo marca. */
+  anularDeposito: { entrada: { requestId: string; depositoId: string; motivo: string }; salida: { deposito: MovimientoCaja; contramovimiento?: MovimientoCaja; repetido: boolean } };
   /** Recibo emitido para una venta (el módulo lo emite al consumir el evento: puede tardar), o `null`. */
   obtenerRecibo: { entrada: { ventaId: string }; salida: Recibo | null };
   listarFichas: { entrada: Vacio; salida: readonly { productoId: string; ficha: FichaWeb }[] };

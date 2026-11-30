@@ -61,9 +61,26 @@ describe('respaldo del POS', () => {
       cobros: [{ ventaId: 'v1', turnoId: 't1', moneda: 'BOB', medio: 'transferencia', monto: 2_000, referencia: 'T-1', registradoPor: 'u1', creadoEnMs: MS }],
     });
     expect(hoja(r, 'Anulaciones')[1]).toEqual(['2026-11-09 23:30', 'A-000123', 'v1', 'BOB', 'Error', 'Ok', 'u1', 'u2', 't1', 't1', 't2', 't2', 30, 10, 0, 5, 40]);
-    expect(hoja(r, 'Movimientos de caja')[1]).toEqual(['2026-11-09 23:30', 't1', 't1', 'Egreso', 'BOB', 25, 'Taxi', 'F-1', 'u1']);
+    expect(hoja(r, 'Movimientos de caja')[1]).toEqual(['2026-11-09 23:30', 't1', 't1', 'Egreso', 'BOB', 25, 'Taxi', 'F-1', 'u1', 'Sin tipo', '', 'Vigente', '', '', '']);
     expect(hoja(r, 'Créditos')[1]).toEqual(['2026-11-09 23:30', 'A-000123', 'v1', 'Ana Pérez', 'BOB', 50, 20, 30, 'Pendiente', 'u2', 'uid-caj', 't1', 't1']);
     expect(hoja(r, 'Cobros de crédito')[1]).toEqual(['2026-11-09 23:30', 'A-000123', 'v1', 't1', 't1', 'Transferencia', 'BOB', 20, 'T-1', 'u1']);
+  });
+
+  it('Movimientos: tipo, banco, estado y la anulación de un depósito con su contramovimiento', () => {
+    const base = { moneda: 'BOB', turnoId: 't1', registradoPor: 'u1', creadoEnMs: MS };
+    const r = armarRespaldoPos({
+      comercial: comercial(LA_PAZ), ...vacio,
+      movimientos: [
+        { ...base, tipo: 'egreso', monto: 3_000, motivo: 'Depósito', comprobante: 'B-1', categoriaId: 'deposito-banco', categoriaNombre: 'Depósito en banco', banco: 'Banco Unión', anulacion: { requestId: 'r', por: 'u2', rol: 'adm', motivo: 'Error de monto', enMs: MS, efectoCaja: 'contramovimiento', contramovimientoId: 'c1' } },
+        { ...base, tipo: 'ingreso', monto: 3_000, motivo: 'Error de monto', categoriaId: 'anulacion-deposito', categoriaNombre: 'Anulación de depósito', anulaA: 'd1', registradoPor: 'u2' },
+        { ...base, tipo: 'egreso', monto: 500, motivo: 'Taxi', categoriaId: 'otro-egreso', categoriaNombre: 'Otro egreso' },
+      ],
+    });
+    const f = hoja(r, 'Movimientos de caja');
+    expect(f[0]!.slice(9)).toEqual(['Tipo de movimiento', 'Banco', 'Estado', 'Anulado por (usuario)', 'Motivo de la anulación', 'Anula a (movimiento)']);
+    expect(f[1]!.slice(9)).toEqual(['Depósito en banco', 'Banco Unión', 'Anulado', 'u2', 'Error de monto', '']);
+    expect(f[2]!.slice(9)).toEqual(['Anulación de depósito', '', 'Vigente', '', '', 'd1']);
+    expect(f[3]!.slice(9)).toEqual(['Otro egreso', '', 'Vigente', '', '', '']);
   });
 
   it('Turnos: una fila por moneda con apertura, totales, contado, esperado y diferencia', () => {

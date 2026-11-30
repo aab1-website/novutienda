@@ -5,7 +5,7 @@ import { HttpsError } from 'firebase-functions/v2/https';
 import { AggregateField, FieldPath } from 'firebase-admin/firestore';
 import { z } from 'zod';
 import {
-  abrirTurno, armarRespaldoPos, MAX_DOCS_RESPALDO, aprobarAnulacion, cancelarCarrito, crearCarrito, guardarCarrito, FILAS_POR_PAGINA, filaTurno, leerAnulacion, leerCarrito, leerCarritosAbiertos, MAX_DOCS_RESUMEN, misCarritos, paginar, resumirTurnoAgregado, resumirCarrito, cerrarTurno, cerrarTurnoForzado, cobrarCredito, confirmarVenta, csvMovimientosCaja, csvVentas, MAX_FILAS_CSV, recortarExportacion,
+  abrirTurno, anularDeposito, armarRespaldoPos, guardarTiposCaja, leerTiposCaja, registrarDeposito, MAX_DOCS_RESPALDO, aprobarAnulacion, cancelarCarrito, crearCarrito, guardarCarrito, FILAS_POR_PAGINA, filaTurno, leerAnulacion, leerCarrito, leerCarritosAbiertos, MAX_DOCS_RESUMEN, misCarritos, paginar, resumirTurnoAgregado, resumirCarrito, cerrarTurno, cerrarTurnoForzado, cobrarCredito, confirmarVenta, csvMovimientosCaja, csvVentas, MAX_FILAS_CSV, recortarExportacion,
   guardarConfigPos, leerAnulacionPeriodo, leerCobroCredito, leerConfigPos, leerMovimientoCaja, leerTurno, leerVenta, MAX_DOCS_PERIODO, resumirPeriodo, proyectarTurno, registrarMovimientoCaja, resolverAprobacion, solicitarAnulacion, solicitarAprobacion,
   AGRUPACIONES_REPORTE, csvReporteAgrupado, csvReporteAnulaciones, csvReporteCaja, csvReporteCierres, csvReporteCreditos, csvReporteDescuentos, leerAnulacionDetalle, leerCreditoReporte, leerTurnoCerrado,
   reporteAgrupado, reporteAnulaciones, reporteCaja, reporteCierres, reporteCreditos, reporteDescuentos,
@@ -207,10 +207,24 @@ export const accionesPos: TablaImplementaciones = {
   }),
 
   // ---- Caja y créditos --------------------------------------------------------------------------------------
+  // El tipo es obligatorio en el borde (el módulo lo deja opcional para leer documentos anteriores).
   registrarMovimientoCaja: accion({
-    esquema: objeto({ requestId: UUID, movimiento: OBJETO }),
+    esquema: objeto({
+      requestId: UUID,
+      movimiento: objeto({ tipo: z.enum(['ingreso', 'egreso']), moneda: z.string().max(10), monto: z.number(), motivo: z.string().max(400), comprobante: z.string().max(200).optional(), categoriaId: z.string().min(1).max(40) }),
+    }),
     ejecutar: async (c, d) =>
       registrarMovimientoCaja(await c.e.depsPos(c.tenantId), c.tenantId, actorPos(c), d.requestId, d.movimiento as unknown as MovimientoCajaEntrada),
+  }),
+  /** Depósito en banco del turno abierto: banco y comprobante obligatorios. Idempotente por `requestId`. */
+  registrarDeposito: accion({
+    esquema: objeto({ requestId: UUID, deposito: objeto({ moneda: z.string().max(10), monto: z.number(), banco: z.string().max(100), comprobante: z.string().max(200), nota: z.string().max(400).optional() }) }),
+    ejecutar: async (c, d) => registrarDeposito(await c.e.depsPos(c.tenantId), c.tenantId, actorPos(c), d.requestId, d.deposito),
+  }),
+  /** Anula un depósito (`sup`/`adm`, nunca quien lo registró): contramovimiento si su turno sigue abierto; si ya cerró, solo lo marca. */
+  anularDeposito: accion({
+    esquema: objeto({ requestId: UUID, depositoId: UUID, motivo: TEXTO(200) }),
+    ejecutar: async (c, d) => anularDeposito(await c.e.depsPos(c.tenantId), c.tenantId, actorPos(c), d.requestId, d.depositoId, d.motivo),
   }),
   cobrarCredito: accion({
     esquema: objeto({ requestId: UUID, ventaId: UUID, cobro: OBJETO }),
@@ -228,6 +242,16 @@ export const accionesPos: TablaImplementaciones = {
   guardarConfig: accion({
     esquema: objeto({ config: OBJETO }),
     ejecutar: async (c, d) => ({ config: await guardarConfigPos(await c.e.depsPos(c.tenantId), c.tenantId, actorPos(c), d.config) }),
+  }),
+
+  /** Tipos de ingreso y de egreso (`pos_config/tipos_caja`), con los del sistema marcados `sistema: true`. */
+  leerTiposCaja: accion({
+    esquema: VACIO,
+    ejecutar: async (c) => leerTiposCaja(await c.e.depsPos(c.tenantId), c.tenantId, actorPos(c)),
+  }),
+  guardarTiposCaja: accion({
+    esquema: objeto({ egreso: z.array(OBJETO).max(60), ingreso: z.array(OBJETO).max(60) }),
+    ejecutar: async (c, d) => guardarTiposCaja(await c.e.depsPos(c.tenantId), c.tenantId, actorPos(c), d),
   }),
 
   // ---- Lecturas «solo lo mío» -------------------------------------------------------------------------------

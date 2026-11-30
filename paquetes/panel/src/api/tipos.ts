@@ -207,9 +207,18 @@ export interface MovimientoCajaEntrada {
   readonly monto: number;
   readonly motivo: string;
   readonly comprobante?: string;
+  /** Tipo del catálogo de caja. El servidor lo exige; aquí es opcional para leer movimientos anteriores («Sin tipo»). */
+  readonly categoriaId?: string;
 }
 
 export interface MovimientoCaja extends MovimientoCajaEntrada {
+  readonly categoriaNombre?: string;
+  /** Solo en un depósito en banco. */
+  readonly banco?: string;
+  /** Solo en la anulación de un depósito: el depósito que anula. */
+  readonly anulaA?: string;
+  /** Solo en un depósito anulado. */
+  readonly anulacion?: AnulacionDepositoVista;
   readonly requestId: string;
   readonly turnoId: string;
   readonly registradoPor: string;
@@ -1210,8 +1219,10 @@ export interface ResumenPeriodoMonedaVista {
   readonly luegoAnuladas: CantidadMontoVista;
   readonly cobradoPorMedio: MontosPorMedioVista;
   readonly cobrosCredito: CantidadMontoVista;
-  readonly ingresos: CantidadMontoVista;
-  readonly egresos: CantidadMontoVista;
+  readonly ingresos: CantidadMontoPorTipoVista;
+  readonly egresos: CantidadMontoPorTipoVista;
+  /** Depósitos en banco del período (son egresos). */
+  readonly depositos: ResumenDepositosVista;
 }
 
 export interface VentasYNetoVista {
@@ -1405,12 +1416,23 @@ export interface FilaCajaVista {
   readonly motivo: string;
   readonly comprobante: string | null;
   readonly registradoPor: string;
+  /** Id del movimiento (para anular un depósito); `null` en los cobros de crédito. */
+  readonly movimientoId: string | null;
+  readonly categoriaId: string | null;
+  /** Tipo del movimiento; «Sin tipo» en los anteriores al catálogo. `null` en los cobros de crédito. */
+  readonly categoria: string | null;
+  readonly banco: string | null;
+  readonly estado: 'vigente' | 'anulado';
+  readonly anulacion: { readonly por: string; readonly motivo: string; readonly enMs: number; readonly efectoCaja: 'contramovimiento' | 'ninguno' } | null;
+  /** Depósito que anula (en su contramovimiento) o contramovimiento que lo anuló (en el depósito). */
+  readonly referencia: string | null;
 }
 
 export interface TotalCajaVista {
-  readonly ingresos: CantidadMontoVista;
-  readonly egresos: CantidadMontoVista;
+  readonly ingresos: CantidadMontoPorTipoVista;
+  readonly egresos: CantidadMontoPorTipoVista;
   readonly cobrosCredito: CantidadMontoVista;
+  readonly depositos: ResumenDepositosVista;
 }
 
 export interface ReporteCajaVista extends BaseReportePeriodoVista {
@@ -1444,4 +1466,67 @@ export interface ReporteCreditosVista {
   readonly filas: readonly FilaCreditoVista[];
   readonly totales: Readonly<Record<string, TotalCreditoVista>>;
   readonly truncado: boolean;
+}
+
+// Tipos de ingreso y de egreso de la caja y depósitos en banco (D12a): forma de `pos.leerTiposCaja`, `guardarTiposCaja`,
+// `registrarDeposito` y `anularDeposito` (paquetes/pos/src/tipos-caja.ts y depositos.ts).
+
+export interface TipoCajaVista {
+  readonly id: string;
+  readonly nombre: string;
+  readonly activo: boolean;
+  readonly exigeComprobante: boolean;
+  /** `true`: lo pone el sistema (depósito en banco, anulación de depósito); no se edita ni se elige a mano. */
+  readonly sistema?: boolean;
+}
+
+export interface CatalogoTiposCajaVista {
+  readonly egreso: readonly TipoCajaVista[];
+  readonly ingreso: readonly TipoCajaVista[];
+}
+
+/** Un tipo al guardar el catálogo: sin `id` es nuevo (el servidor lo genera). */
+export interface TipoCajaEntrada {
+  readonly id?: string;
+  readonly nombre: string;
+  readonly activo: boolean;
+  readonly exigeComprobante: boolean;
+}
+
+export interface MontoPorTipoVista {
+  readonly nombre: string;
+  readonly cantidad: number;
+  readonly monto: number;
+}
+
+export interface CantidadMontoPorTipoVista extends CantidadMontoVista {
+  /** Clave: id del tipo; los movimientos anteriores al catálogo van a `sin-tipo`. */
+  readonly porTipo: Readonly<Record<string, MontoPorTipoVista>>;
+}
+
+export interface ResumenDepositosVista {
+  readonly cantidad: number;
+  readonly monto: number;
+  /** De lo depositado en el período, lo que hoy está anulado. */
+  readonly luegoAnulados: CantidadMontoVista;
+  /** `monto` menos lo anulado. */
+  readonly neto: number;
+}
+
+export interface AnulacionDepositoVista {
+  readonly requestId: string;
+  readonly por: string;
+  readonly rol: Rol;
+  readonly motivo: string;
+  readonly enMs: number;
+  readonly efectoCaja: 'contramovimiento' | 'ninguno';
+  readonly contramovimientoId?: string;
+}
+
+export interface DepositoEntrada {
+  readonly moneda: string;
+  readonly monto: number;
+  readonly banco: string;
+  readonly comprobante: string;
+  readonly nota?: string;
 }

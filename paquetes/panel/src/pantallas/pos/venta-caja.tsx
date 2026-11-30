@@ -19,31 +19,54 @@ export function VentaCaja({ turno, alCambiar }: { turno: TurnoPos; alCambiar: ()
   return <VentaCajaLista turno={turno} alCambiar={alCambiar} monedas={monedas} />;
 }
 
+/** Id del tipo del sistema que abre el formulario de depósito (lo pone el servidor; no es un tipo del catálogo editable). */
+const TIPO_DEPOSITO = 'deposito-banco';
+
 function VentaCajaLista({ turno, alCambiar, monedas }: { turno: TurnoPos; alCambiar: () => void; monedas: readonly string[] }): JSX.Element {
   const { api } = useApp();
   const accion = useAccion();
   const [tipo, setTipo] = useState<'ingreso' | 'egreso'>('egreso');
+  const [tipoId, setTipoId] = useState('');
   const [moneda, setMoneda] = useState<string>(monedas[0] ?? '');
   const [monto, setMonto] = useState('');
   const [motivo, setMotivo] = useState('');
   const [comprobante, setComprobante] = useState('');
+  const [banco, setBanco] = useState('');
   const [ok, setOk] = useState<string | null>(null);
   const [requestId, setRequestId] = useState(nuevoId);
   const movs = useCarga(() => api.llamar('listarMovimientosCaja', { turnoId: turno.turnoId }), [turno.turnoId]);
+  const tipos = useCarga(() => api.llamar('leerTiposCaja', {}), []);
+  // Lo que se puede elegir: los tipos activos de la lista y, en los egresos, el depósito en banco (el único del sistema que se elige).
+  const elegibles = (tipos.datos?.[tipo] ?? []).filter((t) => t.activo && (t.sistema !== true || t.id === TIPO_DEPOSITO));
+  const elegido = elegibles.find((t) => t.id === tipoId) ?? elegibles[0];
+  const esDeposito = elegido?.id === TIPO_DEPOSITO;
+  const exigeComprobante = elegido?.exigeComprobante === true;
   const c = textoACentavos(monto);
   const errorMonto = monto.trim() === '' ? undefined : c === null ? `El monto «${monto.trim()}» no es válido: escriba solo el número, por ejemplo 20 o 20,50.` : c <= 0 ? 'El monto debe ser mayor a cero.' : undefined;
-  const motivoNoRegistrar = monto.trim() === '' ? 'Escriba el monto.' : errorMonto ?? (motivo.trim() === '' ? 'Escriba el motivo.' : undefined);
+  const motivoNoRegistrar =
+    monto.trim() === '' ? 'Escriba el monto.'
+    : errorMonto ?? (elegido === undefined ? 'Elija el tipo de movimiento.' : undefined) ?? (esDeposito ? (banco.trim() === '' ? 'Escriba el banco.' : comprobante.trim() === '' ? 'Escriba el número de la boleta.' : undefined)
+    : motivo.trim() === '' ? 'Escriba el motivo.' : exigeComprobante && comprobante.trim() === '' ? 'Este tipo pide el número de comprobante.' : undefined);
   const disponible = efectivoEsperado(turno.apertura[moneda] ?? 0, turno.totales[moneda] ?? TOTALES_VACIOS);
 
   const enviar = (e: Event): void => {
     e.preventDefault();
-    if (c === null || c <= 0 || motivoNoRegistrar !== undefined) return;
+    if (c === null || c <= 0 || motivoNoRegistrar !== undefined || elegido === undefined) return;
     void accion.ejecutar(async () => {
-      await api.llamar('registrarMovimientoCaja', { requestId, movimiento: { tipo, moneda, monto: c, motivo: motivo.trim(), ...(comprobante.trim() !== '' ? { comprobante: comprobante.trim() } : {}) } });
-      setOk(`${tipo === 'ingreso' ? 'Ingreso' : 'Egreso'} registrado.`);
+      if (esDeposito) {
+        await api.llamar('registrarDeposito', { requestId, deposito: { moneda, monto: c, banco: banco.trim(), comprobante: comprobante.trim(), ...(motivo.trim() !== '' ? { nota: motivo.trim() } : {}) } });
+        setOk('Depósito registrado.');
+      } else {
+        await api.llamar('registrarMovimientoCaja', {
+          requestId,
+          movimiento: { tipo, moneda, monto: c, motivo: motivo.trim(), categoriaId: elegido.id, ...(comprobante.trim() !== '' ? { comprobante: comprobante.trim() } : {}) },
+        });
+        setOk(`${tipo === 'ingreso' ? 'Ingreso' : 'Egreso'} registrado.`);
+      }
       setMonto('');
       setMotivo('');
       setComprobante('');
+      setBanco('');
       setRequestId(nuevoId());
       movs.recargar();
       alCambiar();
@@ -53,17 +76,21 @@ function VentaCajaLista({ turno, alCambiar, monedas }: { turno: TurnoPos; alCamb
   return (
     <div>
       <Seccion titulo="Ingresos y egresos excepcionales">
-        <p class="texto-suave">Dinero que entra o sale de la caja sin ser una venta (por ejemplo, cambio que se trae o un gasto menor). Las ventas se ven en «Ventas y anulaciones» y en «Cierre de turno».</p>
+        <p class="texto-suave">Dinero que entra o sale de la caja sin ser una venta (por ejemplo, cambio que se trae, un gasto menor o un depósito en el banco). Las ventas se ven en «Ventas y anulaciones» y en «Cierre de turno».</p>
+        {tipos.error && <ErrorCarga error={tipos.error} reintentar={tipos.recargar} />}
         <form class="formulario" onSubmit={enviar} noValidate>
           <div class="cuadricula">
-            <Selector etiqueta="Tipo" valor={tipo} onCambio={(v) => setTipo(v as 'ingreso' | 'egreso')} opciones={[{ valor: 'egreso', texto: 'Egreso (sale dinero)' }, { valor: 'ingreso', texto: 'Ingreso (entra dinero)' }]} />
+            <Selector etiqueta="Movimiento" valor={tipo} onCambio={(v) => { setTipo(v as 'ingreso' | 'egreso'); setTipoId(''); }} opciones={[{ valor: 'egreso', texto: 'Egreso (sale dinero)' }, { valor: 'ingreso', texto: 'Ingreso (entra dinero)' }]} />
+            <Selector etiqueta="Tipo" valor={elegido?.id ?? ''} onCambio={setTipoId} opciones={elegibles.length === 0 ? [{ valor: '', texto: 'Sin tipos disponibles' }] : elegibles.map((t) => ({ valor: t.id, texto: t.nombre }))} deshabilitado={elegibles.length === 0} />
             <Selector etiqueta="Moneda" valor={moneda} onCambio={(v) => setMoneda(v)} opciones={monedas.map((m) => ({ valor: m, texto: m }))} />
             <Campo etiqueta="Monto" valor={monto} onInput={setMonto} inputMode="decimal" requerido error={errorMonto} />
-            <Campo etiqueta="Motivo" valor={motivo} onInput={setMotivo} requerido />
-            <Campo etiqueta="Comprobante (opcional)" valor={comprobante} onInput={setComprobante} />
+            {esDeposito && <Campo etiqueta="Banco" valor={banco} onInput={setBanco} requerido tope={60} />}
+            {esDeposito && <Campo etiqueta="N.º de comprobante" valor={comprobante} onInput={setComprobante} requerido tope={100} />}
+            <Campo etiqueta={esDeposito ? 'Nota (opcional)' : 'Motivo'} valor={motivo} onInput={setMotivo} requerido={!esDeposito} />
+            {!esDeposito && <Campo etiqueta={exigeComprobante ? 'Comprobante' : 'Comprobante (opcional)'} valor={comprobante} onInput={setComprobante} requerido={exigeComprobante} />}
           </div>
           <p class="texto-suave">Efectivo disponible en {moneda}: {formatearMonto(disponible, moneda)}</p>
-          {tipo === 'egreso' && c !== null && c > disponible && <Alerta>El egreso es mayor que el efectivo disponible en esa moneda.</Alerta>}
+          {tipo === 'egreso' && c !== null && c > disponible && <Alerta>{esDeposito ? 'El depósito es mayor que el efectivo disponible en esa moneda.' : 'El egreso es mayor que el efectivo disponible en esa moneda.'}</Alerta>}
           {accion.error && <Alerta>{accion.error}</Alerta>}
           {ok && <Alerta tipo="ok">{ok}</Alerta>}
           <Boton tipo="submit" ocupado={accion.ocupado} motivo={motivoNoRegistrar}>
@@ -83,8 +110,10 @@ function VentaCajaLista({ turno, alCambiar, monedas }: { turno: TurnoPos; alCamb
             clave={(m) => m.requestId}
             columnas={[
               { id: 'hora', titulo: 'Hora', valor: (m) => m.creadoEnMs, celda: (m) => fechaHora(m.creadoEnMs) },
-              { id: 'tipo', titulo: 'Tipo', valor: (m) => (m.tipo === 'ingreso' ? 'Ingreso' : 'Egreso') },
+              { id: 'movimiento', titulo: 'Movimiento', valor: (m) => (m.tipo === 'ingreso' ? 'Ingreso' : 'Egreso') },
+              { id: 'tipo', titulo: 'Tipo', valor: (m) => m.categoriaNombre ?? 'Sin tipo' },
               { id: 'motivo', titulo: 'Motivo', valor: (m) => m.motivo },
+              { id: 'estado', titulo: 'Estado', valor: (m) => (m.anulacion === undefined ? 'Vigente' : 'Anulado') },
               { id: 'monto', titulo: 'Monto', valor: (m) => m.monto, celda: (m) => formatearMonto(m.monto, m.moneda), numerica: true },
             ]}
           />
