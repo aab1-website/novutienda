@@ -27,6 +27,7 @@ import { accionesMedios } from './llamadas/medios.js';
 import { accionesPos } from './llamadas/pos.js';
 import { accionesRecibos } from './llamadas/recibos.js';
 import { accionesRedondeo } from './llamadas/redondeo.js';
+import { accionesSistema } from './llamadas/sistema.js';
 import { accionesTipoCambio } from './llamadas/tipo-cambio.js';
 import { accionesUsuarios, manejadorActivarInvitaciones } from './llamadas/usuarios.js';
 import { ejecutarLimpiezaSubidas, ejecutarTemporizadorSitio } from './programadas/consola.js';
@@ -50,8 +51,8 @@ const callable = (modulo: string, implementaciones: TablaImplementaciones) =>
 // tenant se verifican dentro del manejador. Sin esto, Cloud Run responde 401 en un despliegue nuevo (visto en `medios`, 09/11/2026).
 export const pos = onCall({ invoker: 'public', memory: '512MiB' }, callable('pos', accionesPos));
 export const inventarios = onCall({ invoker: 'public', memory: '512MiB', timeoutSeconds: 120 }, callable('inventarios', accionesInventarios));
-// Las acciones de usuarios (Central, `llamadas/usuarios.ts`) viajan en el callable `consola` para no cambiar el contrato del panel.
-export const consola = onCall({ invoker: 'public', memory: '512MiB' }, callable('consola', { ...accionesConsola, ...accionesUsuarios, ...accionesTipoCambio, ...accionesRedondeo }));
+// Las acciones de usuarios y de sistema (Central, `llamadas/usuarios.ts` y `llamadas/sistema.ts`) viajan en el callable `consola` para no cambiar el contrato del panel.
+export const consola = onCall({ invoker: 'public', memory: '512MiB' }, callable('consola', { ...accionesConsola, ...accionesUsuarios, ...accionesTipoCambio, ...accionesRedondeo, ...accionesSistema }));
 // Activación de invitaciones al iniciar sesión: callable propio (sin tenant ni rol); el manejador exige App Check, token vigente y correo verificado.
 export const activarInvitaciones = onCall({ invoker: 'public', memory: '512MiB' }, manejadorActivarInvitaciones({ entorno, appCheckExigido }));
 export const recibos = onCall({ invoker: 'public', memory: '512MiB' }, callable('recibos', accionesRecibos));

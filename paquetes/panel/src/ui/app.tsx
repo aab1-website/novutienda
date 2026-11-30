@@ -13,6 +13,7 @@ import { Login } from './login.js';
 import { PantallaAprobaciones } from '../pantallas/pos/aprobaciones.js';
 import { PantallaCatalogo } from '../pantallas/consola/catalogo.js';
 import { PantallaConfiguracion } from '../pantallas/configuracion.js';
+import { PantallaInicio } from '../pantallas/inicio.js';
 import { PantallaInventario } from '../pantallas/inventarios/inventario.js';
 import { PantallaManual } from '../pantallas/manual/manual.js';
 import { PantallaMermas } from '../pantallas/inventarios/mermas.js';
@@ -91,6 +92,7 @@ function ConfiguracionConRecibos({ sub }: { sub: string }): JSX.Element {
 
 /** Mapa id de pantalla del registro → componente (L2-4); una prueba exige que sus claves sean las del registro. */
 export const COMPONENTES_PANTALLA: Readonly<Record<string, (p: { sub: string }) => JSX.Element>> = {
+  inicio: ({ sub }) => <PantallaInicio sub={sub} />,
   venta: ({ sub }) => <PantallaVenta sub={sub} />,
   recibos: () => <PantallaRecibos />,
   inventario: ({ sub }) => <PantallaInventario sub={sub} />,

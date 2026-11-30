@@ -89,6 +89,7 @@ const { data } = await llamar({ accion: 'abrirTurno', tenantId: '<tenant>', dato
 | `reporteCreditos` | SUP | `{}` (sin período) | `{ filas, totales, truncado }`; créditos pendientes con saldo > 0 (`estado == pendiente` ordenado por `creadoEnMs`, índice existente, hasta 5000; con más de 5000 pendientes se pierden los más ANTIGUOS, así que la lista muestra los más recientes y los totales por antigüedad son parciales), con días de antigüedad y totales por moneda por tramo (0-30, 31-60, 61-90, >90). No lleva el nombre del deudor. |
 | `exportarReporteCsv` | SUP | `{ reporte, agrupacion?, desde?, hasta?, zona? }`, `reporte` ∈ ventas, anulaciones, descuentos, cierres, caja, creditos (`agrupacion` obligatoria en ventas; período obligatorio salvo en creditos) | `{ csv, truncado }`; el CSV sale de las mismas filas del reporte (celdas neutralizadas contra fórmulas). |
 | `exportarVentasCsv` / `exportarMovimientosCajaCsv` | SUP | `{ desde, hasta }` / `{ turnoId }` | `{ csv, truncado }` (celdas con `= + - @` neutralizadas; máximo 5000 filas: si hay más, `truncado: true` y el panel avisa) |
+| `exportarRespaldo` (pos) | ADM | `{}` | `{ hojas: [{ nombre, filas }], recortado }`: ocho hojas (Ventas, Líneas de venta, Pagos, Anulaciones, Turnos, Movimientos de caja, Créditos, Cobros de crédito); fila 0 = encabezados; montos en unidades; fechas `AAAA-MM-DD HH:MM` en la zona del mercado principal (UTC si no hay); incluye cliente, teléfono y deudor (copia de seguridad del propio comercio); las más recientes, hasta 5000 documentos por colección (`recortado: true` si había más); texto sin neutralizar (lo hace el escritor del .xlsx). Tope: 5 por hora por usuario (`resource-exhausted`). Auditoría `pos.respaldo-descargado` sin datos |
 
 Reglas del POS (descuento de 5 % sin permiso, aprobaciones de un solo uso, anulación con reembolso por los medios originales, arqueo sin tope en cero)
 las aplica el módulo; el redondeo del precio sale de `tenants/{t}/config/redondeo` (§8).
@@ -158,6 +159,7 @@ temporales y las versiones publicadas que el ganador no usa, y devuelve el medio
 | `leerRecibo`, `htmlRecibo`, `pdfRecibo` | TODOS (el vendedor, solo los suyos) | `{ reciboId }` (el id del comprobante de una venta es `recibo-<ventaId>`) | `{ recibo }` / `{ html }` / `{ pdfBase64 }` |
 | `referenciarFacturaSuma` | SUP | `{ reciboId, facturaSuma }` | `{ ok }` |
 | `enviarRecibo` | TODOS (el vendedor, solo los suyos) | `{ reciboId, codigoPais? }` (por defecto `591`) | `{ estado, enlace? }`: `enlace` es el `wa.me` que la persona abre y envía |
+| `exportarRespaldo` (recibos) | ADM | `{}` | `{ hojas: [{ nombre: 'Recibos', filas }], recortado }`: número, fecha (zona del mercado principal), cliente, moneda, total en unidades, estado, factura SUMA y WhatsApp; los 5000 más recientes (`recortado: true` si había más). Tope: 5 por hora por usuario. Auditoría `recibos.respaldo-descargado` sin datos |
 
 ## 4. API HTTP (`/api/**`, función `api`)
 

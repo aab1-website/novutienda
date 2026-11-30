@@ -11,6 +11,7 @@ const ACCIONES_RECIBOS: readonly (readonly [string, readonly Rol[]])[] = [
   ['htmlRecibo', ['caj', 'sup', 'adm']],
   ['pdfRecibo', ['caj', 'sup', 'adm']],
   ['enviarRecibo', ['caj', 'sup', 'adm']],
+  ['exportarRespaldo', ['adm']],
 ];
 
 /**
