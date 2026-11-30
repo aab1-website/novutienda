@@ -30,8 +30,6 @@ export const REPORTES_EXISTENTES: readonly ReporteDef[] = [
   { id: 'ventas-csv', grupo: 'Ventas y caja', titulo: 'Exportar ventas y auditoría del punto de venta', descripcion: 'Todas las ventas de un rango de fechas en CSV.', pantalla: 'supervision', destino: '#/supervision/auditoria' },
   { id: 'existencias', grupo: 'Inventario', titulo: 'Existencias por almacén', descripcion: 'Cuánto hay de cada producto en cada almacén.', pantalla: 'inventario', destino: '#/inventario/existencias' },
   { id: 'movimientos', grupo: 'Inventario', titulo: 'Registro de acciones del inventario', descripcion: 'Ingresos, traspasos, ajustes, ventas y pedidos, con el saldo que quedó.', pantalla: 'inventario', destino: '#/inventario/registro' },
-  { id: 'traspasos', grupo: 'Inventario', titulo: 'Traspasos', descripcion: 'Mercadería que pasó de un almacén a otro.', pantalla: 'inventario', destino: '#/inventario/traspasos' },
-  { id: 'mermas', grupo: 'Inventario', titulo: 'Mermas', descripcion: 'Productos dañados o perdidos, con su estado.', pantalla: 'mermas', destino: '#/mermas' },
   { id: 'recibos', grupo: 'Recibos', titulo: 'Recibos emitidos', descripcion: 'Recibos y su envío por WhatsApp.', pantalla: 'recibos', destino: '#/recibos' },
   { id: 'registro', grupo: 'Sistema', titulo: 'Registro del sistema', descripcion: 'Qué se hizo, quién y cuándo.', pantalla: 'registro', destino: '#/registro/acciones' },
   { id: 'sesiones', grupo: 'Sistema', titulo: 'Inicios de sesión', descripcion: 'Quién entró al panel y cuándo.', pantalla: 'registro', destino: '#/registro/sesiones' },

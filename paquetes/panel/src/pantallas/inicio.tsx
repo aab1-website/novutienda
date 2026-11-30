@@ -48,7 +48,7 @@ export function filasPendientes(p: PendientesInicio, puedeVer: (s: string) => bo
     { clave: 'mermas', texto: 'Mermas por resolver', cantidad: p.mermas, destino: '#/mermas', pantalla: 'mermas' },
     { clave: 'conteos', texto: 'Conteos abiertos', cantidad: p.conteos, destino: '#/inventario/conteo', pantalla: 'inventario' },
     { clave: 'recibosFallidos', texto: 'Recibos que no llegaron por WhatsApp', cantidad: p.recibosFallidos, destino: '#/recibos', pantalla: 'recibos' },
-    { clave: 'pedidosRechazados', texto: 'Pedidos de WhatsApp rechazados por falta de stock (en el período)', cantidad: p.pedidosRechazados, destino: '#/registro/acciones', pantalla: 'registro' },
+    { clave: 'pedidosRechazados', texto: 'Pedidos de WhatsApp rechazados por falta de existencia (en el período)', cantidad: p.pedidosRechazados, destino: '#/registro/acciones', pantalla: 'registro' },
   ];
   return filas
     .filter((f): f is typeof f & { cantidad: number } => f.cantidad !== null && puedeVer(f.pantalla))

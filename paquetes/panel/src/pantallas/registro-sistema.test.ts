@@ -20,7 +20,7 @@ function sembrar(e: Entorno, entradas: readonly { uid: string; rol: 'caj' | 'sup
 describe('nombres de acciones', () => {
   it('traduce los códigos conocidos y agrupa los demás', () => {
     expect(nombreAccion('panel.inicio-sesion')).toBe('Inicio de sesión');
-    expect(nombreAccion('inventarios.pedido-rechazado')).toMatch(/rechazado por falta de stock/);
+    expect(nombreAccion('inventarios.pedido-rechazado')).toMatch(/rechazado por falta de existencia/);
     expect(nombreAccion('pos.algo-nuevo')).toBe('Venta y caja: otra acción');
     expect(nombreAccion('raro')).toBe('Otra acción');
   });
@@ -35,13 +35,13 @@ describe('pantalla Registro del sistema', () => {
     ]);
     ver(e);
     const tabla = await screen.findByRole('table', { name: 'Registro de acciones' });
-    await waitFor(() => expect(within(tabla).getByText('Ajuste de stock')).toBeTruthy());
+    await waitFor(() => expect(within(tabla).getByText('Ajuste de existencia')).toBeTruthy());
     expect(within(tabla).getByText('Venta cobrada')).toBeTruthy();
     expect(within(tabla).getByText('Caja rota')).toBeTruthy();
     expect(within(tabla).getByText('sup@ejemplo.test (Supervisor)')).toBeTruthy();
     await userEvent.setup().selectOptions(screen.getByLabelText('Acción'), 'inventarios.ajuste');
     await waitFor(() => expect(within(tabla).queryByText('Venta cobrada')).toBeNull());
-    expect(within(tabla).getByText('Ajuste de stock')).toBeTruthy();
+    expect(within(tabla).getByText('Ajuste de existencia')).toBeTruthy();
   });
 
   it('inicios de sesión: solo esa acción (D9)', async () => {
