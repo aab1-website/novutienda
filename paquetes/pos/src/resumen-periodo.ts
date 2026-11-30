@@ -75,7 +75,7 @@ export function leerMovimientoCaja(d: Datos | undefined): MovimientoCaja {
     requestId: textoDe(d, 'requestId'), tipo, moneda, monto: enteroDe(d, 'monto'), motivo: typeof d['motivo'] === 'string' ? d['motivo'] : '',
     ...(typeof d['comprobante'] === 'string' && d['comprobante'] !== '' ? { comprobante: d['comprobante'] } : {}),
     ...conTexto('categoriaId', textoOpcional(d, 'categoriaId')), ...conTexto('categoriaNombre', textoOpcional(d, 'categoriaNombre')),
-    ...conTexto('banco', textoOpcional(d, 'banco')), ...conTexto('anulaA', textoOpcional(d, 'anulaA')),
+    ...conTexto('banco', textoOpcional(d, 'banco')), ...conTexto('multaId', textoOpcional(d, 'multaId')), ...conTexto('anulaA', textoOpcional(d, 'anulaA')),
     ...(anulacion !== undefined ? { anulacion } : {}),
     turnoId: textoDe(d, 'turnoId'), registradoPor: textoDe(d, 'registradoPor'), creadoEnMs: enteroDe(d, 'creadoEnMs'),
   };

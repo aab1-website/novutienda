@@ -51,9 +51,9 @@ const celdaTotal = (b: HTMLElement, titulo: string): string | null | undefined =
 };
 
 describe('lista REPORTES_POS', () => {
-  it('trae los 11 reportes del grupo «Ventas y caja» con la forma de ReporteDef', () => {
-    expect(REPORTES_POS).toHaveLength(11);
-    expect(new Set(REPORTES_POS.map((r) => r.id)).size).toBe(11);
+  it('trae los 12 reportes del grupo «Ventas y caja» con la forma de ReporteDef', () => {
+    expect(REPORTES_POS).toHaveLength(12);
+    expect(new Set(REPORTES_POS.map((r) => r.id)).size).toBe(12);
     for (const r of REPORTES_POS) {
       expect(r.grupo).toBe('Ventas y caja');
       expect(['venta', 'supervision']).toContain(r.pantalla);

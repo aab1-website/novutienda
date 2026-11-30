@@ -32,9 +32,11 @@ export { anularDeposito, registrarDeposito } from './depositos.js';
 export type { DepositoEntrada, ResultadoAnulacionDeposito } from './depositos.js';
 export {
   CATALOGO_INICIAL, claveNombre, conTiposDelSistema, guardarTiposCaja, ID_ANULACION_DEPOSITO, ID_DEPOSITO_BANCO, ID_PAGO_MULTA, ID_SIN_TIPO, leerTiposCaja, MAX_TIPOS_POR_LISTA,
-  NOMBRE_SIN_TIPO, TIPO_ANULACION_DEPOSITO, TIPO_DEPOSITO_BANCO, TIPOS_RESERVADOS, TIPOS_SISTEMA,
+  NOMBRE_SIN_TIPO, TIPO_ANULACION_DEPOSITO, TIPO_DEPOSITO_BANCO, TIPO_PAGO_MULTA, TIPOS_RESERVADOS, TIPOS_SISTEMA,
 } from './tipos-caja.js';
-export type { CatalogoTiposCaja, ListaTipos, MontoPorTipo, ResumenDepositos, TipoCaja, TipoCajaVista } from './tipos-caja.js';
+export type { CatalogoTiposCaja, CatalogoVista, ListaTipos, MontoPorTipo, ResumenDepositos, TipoCaja, TipoCajaVista, TopeMulta } from './tipos-caja.js';
+export { anularMulta, ESTADOS_MULTA, imponerMulta, leerMulta, pagarMulta } from './multas.js';
+export type { AnulacionMulta, EstadoMulta, Multa, MultaEntrada, PagoMulta, ResultadoPagoMulta } from './multas.js';
 export { cobrarCredito } from './creditos.js';
 export type { CobroCredito, CobroCreditoEntrada } from './creditos.js';
 export { aCsv, celdaCsv, csvMovimientosCaja, csvVentas, formatoMonto, MAX_FILAS_CSV, recortarExportacion } from './csv.js';
@@ -44,12 +46,12 @@ export type { AgregadoVentasMoneda, AnulacionReporte, FilaTurno, MontosPorMedio,
 export { leerAnulacionPeriodo, leerCobroCredito, leerMovimientoCaja, MAX_DOCS_PERIODO, resumirPeriodo } from './resumen-periodo.js';
 export type { AnulacionPeriodo, CantidadMonto, CantidadMontoPorTipo, EntradaResumenPeriodo, ResumenPeriodo, ResumenPeriodoMoneda, VentasYNeto } from './resumen-periodo.js';
 export {
-  AGRUPACIONES_REPORTE, csvReporteAgrupado, csvReporteAnulaciones, csvReporteCaja, csvReporteCierres, csvReporteCreditos, csvReporteDescuentos, csvReporteMedios, csvReporteProductos, csvReporteVentas,
+  AGRUPACIONES_REPORTE, csvReporteAgrupado, csvReporteAnulaciones, csvReporteCaja, csvReporteCierres, csvReporteCreditos, csvReporteDescuentos, csvReporteMedios, csvReporteMultas, csvReporteProductos, csvReporteVentas,
   importesDeVenta, leerAnulacionDetalle, leerCreditoReporte, leerTurnoCerrado, NOTA_CATEGORIA_VIGENTE, repartirEnCentavos, reporteAgrupado, reporteAnulaciones, reporteCaja, reporteCierres, reporteCreditos,
-  reporteDescuentos, reporteMedios, reporteProductos, reporteVentas, SIN_CATEGORIA, SIN_MARCA, TRAMOS_CREDITO, tramoDe,
+  reporteDescuentos, reporteMedios, reporteMultas, reporteProductos, reporteVentas, SIN_CATEGORIA, SIN_MARCA, TRAMOS_CREDITO, tramoDe,
 } from './reportes.js';
 export type {
-  AgrupacionProductos, AgrupacionReporte, AgrupacionVentas, AnulacionDetalle, CatalogoReporte, CreditoReporte, FilaAnulacion, FilaCaja, FilaCierre, FilaCredito, FilaDescuento, FilaMedio, FilaProducto, FilaVentas,
+  AgrupacionProductos, AgrupacionReporte, CantidadMontoMulta, FilaMulta, ReporteMultas, TotalMultasVendedor, AgrupacionVentas, AnulacionDetalle, CatalogoReporte, CreditoReporte, FilaAnulacion, FilaCaja, FilaCierre, FilaCredito, FilaDescuento, FilaMedio, FilaProducto, FilaVentas,
   ReporteAgrupado, ReporteAnulaciones, ReporteCaja, ReporteCierres, ReporteCreditos, ReporteDescuentos, ReporteMedios, ReporteProductos, ReporteVentas, TipoMovimientoReporte, TotalCaja, TotalCierre, TotalVentas, TramoCredito, TurnoCerrado,
 } from './reportes.js';
 export { armarRespaldoPos, fechaHoraDeMs, HOJAS_RESPALDO_POS, MAX_DOCS_RESPALDO, MAX_FILAS_DERIVADAS_RESPALDO, zonaDeFechas } from './respaldo.js';

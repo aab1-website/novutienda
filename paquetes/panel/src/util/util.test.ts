@@ -171,12 +171,12 @@ describe('menú por rol', () => {
   });
   it('un módulo apagado quita sus pantallas del menú y de puedeVer; Central no depende de módulos', () => {
     const sinPos = TODOS.filter((m) => m !== 'pos');
-    expect(menuPara('adm', sinPos).map((i) => i.id)).toEqual(['inicio', 'reportes', 'recibos', 'inventario', 'mermas', 'catalogo', 'usuarios', 'tipoCambio', 'registro', 'configuracion', 'manual']);
+    expect(menuPara('adm', sinPos).map((i) => i.id)).toEqual(['inicio', 'reportes', 'recibos', 'inventario', 'mermas', 'catalogo', 'usuarios', 'tipoCambio', 'registro', 'configuracion', 'respaldo', 'manual']);
     expect(puedeVer('adm', 'venta', sinPos)).toBe(false);
-    expect(menuPara('adm', []).map((i) => i.id)).toEqual(['inicio', 'reportes', 'usuarios', 'tipoCambio', 'registro', 'configuracion', 'manual']);
+    expect(menuPara('adm', []).map((i) => i.id)).toEqual(['inicio', 'reportes', 'usuarios', 'tipoCambio', 'registro', 'configuracion', 'respaldo', 'manual']);
   });
   it('falla cerrado: sin módulos conocidos solo se ven las pantallas de Central', () => {
-    expect(menuPara('adm', null).map((i) => i.id)).toEqual(['inicio', 'reportes', 'usuarios', 'tipoCambio', 'registro', 'configuracion', 'manual']);
+    expect(menuPara('adm', null).map((i) => i.id)).toEqual(['inicio', 'reportes', 'usuarios', 'tipoCambio', 'registro', 'configuracion', 'respaldo', 'manual']);
     expect(menuPara('caj', null).map((i) => i.id)).toEqual(['manual']);
     expect(puedeVer('adm', 'venta', null)).toBe(false);
     expect(puedeVer('adm', 'usuarios', null)).toBe(true);

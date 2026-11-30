@@ -22,6 +22,7 @@ import { PantallaReportes } from '../pantallas/reportes.js';
 import { REPORTES_INVENTARIO } from '../pantallas/inventarios/reportes-inventario.js';
 import { PantallaInventario } from '../pantallas/inventarios/inventario.js';
 import { PantallaManual } from '../pantallas/manual/manual.js';
+import { PantallaRespaldo } from '../pantallas/respaldo/respaldo.js';
 import { PantallaMermas } from '../pantallas/inventarios/mermas.js';
 import { PantallaRecibos } from '../pantallas/recibos/recibos.js';
 import { PestanaPlantillaRecibo } from '../pantallas/recibos/plantilla.js';
@@ -148,6 +149,7 @@ export const COMPONENTES_PANTALLA: Readonly<Record<string, (p: { sub: string }) 
   tipoCambio: () => <PantallaTipoCambio />,
   configuracion: ({ sub }) => <ConfiguracionConRecibos sub={sub} />,
   manual: ({ sub }) => <PantallaManual sub={sub} />,
+  respaldo: () => <PantallaRespaldo />,
 };
 
 function Pantalla({ seccion, sub }: { seccion: string; sub: string }): JSX.Element {

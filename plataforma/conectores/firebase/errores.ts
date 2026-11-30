@@ -62,6 +62,11 @@ const POS: Readonly<Record<CodigoErrorPos, CodigoHttps>> = {
   'limite-carritos': 'resource-exhausted',
   'carrito-inexistente': 'not-found',
   'carrito-ajeno': 'permission-denied',
+  'multa-inexistente': 'not-found',
+  'multa-no-pendiente': 'failed-precondition',
+  automulta: 'permission-denied',
+  'multa-propia': 'permission-denied',
+  'multa-supera-tope': 'failed-precondition',
 };
 
 /** Únicos códigos de `ErrorPos` cuyo `detalle` se reenvía en `details`; el resto no deja salir datos del servidor. */
