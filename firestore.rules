@@ -189,6 +189,10 @@ service cloud.firestore {
       allow read: if tieneRol(tenantId, ['sup', 'adm']);
       allow write: if false; // solo el servidor escribe
     }
+    match /tenants/{tenantId}/multas/{id} {
+      allow read: if tieneRol(tenantId, ['adm']);
+      allow write: if false; // solo el servidor escribe
+    }
 
     // Módulo website
     match /tenants/{tenantId}/contactos/{id} {

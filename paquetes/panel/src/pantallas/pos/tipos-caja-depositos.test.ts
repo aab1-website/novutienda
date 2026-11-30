@@ -44,6 +44,25 @@ describe('TiposCaja (Configuración, solo administrador)', () => {
     expect(guardado).toMatchObject({ nombre: 'Compra de insumos', activo: true, exigeComprobante: true });
   });
 
+  it('el administrador fija, cambia y quita el tope de multa por moneda; un valor inválido no deja guardar', async () => {
+    const e = crearEntorno('adm');
+    render(e.envolver(h(TiposCaja as never, null) as never));
+    const u = userEvent.setup();
+    const bob = (await screen.findByLabelText('Tope en BOB')) as HTMLInputElement;
+    expect(bob.value).toBe('');
+    await u.type(bob, 'abc');
+    expect(screen.getByRole('button', { name: 'Guardar tipos' }).getAttribute('aria-disabled') ?? (screen.getByRole('button', { name: 'Guardar tipos' }) as HTMLButtonElement).disabled).toBeTruthy();
+    await u.clear(bob);
+    await u.type(bob, '50,50');
+    await u.type(screen.getByLabelText('Tope en USD'), '10');
+    await u.click(screen.getByRole('button', { name: 'Guardar tipos' }));
+    await screen.findByText('Tipos guardados.');
+    expect((await e.api.llamar('leerTiposCaja', {})).topeMulta).toEqual({ BOB: 5050, USD: 1000 });
+    await u.clear(screen.getByLabelText('Tope en USD'));
+    await u.click(screen.getByRole('button', { name: 'Guardar tipos' }));
+    await waitFor(async () => expect((await e.api.llamar('leerTiposCaja', {})).topeMulta).toEqual({ BOB: 5050 }));
+  });
+
   it('un nombre repetido o del sistema avisa y no deja guardar; un tipo nuevo se puede quitar antes de guardar', async () => {
     const e = crearEntorno('adm');
     render(e.envolver(h(TiposCaja as never, null) as never));

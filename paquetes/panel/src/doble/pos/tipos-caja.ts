@@ -9,13 +9,15 @@ const CLAVES_TIPO = ['id', 'nombre', 'activo', 'exigeComprobante'];
 const MAX_POR_LISTA = 30;
 export const TIPO_DEPOSITO_DOBLE: TipoCajaVista = { id: 'deposito-banco', nombre: 'Depósito en banco', activo: true, exigeComprobante: true, sistema: true };
 export const TIPO_ANULACION_DOBLE: TipoCajaVista = { id: 'anulacion-deposito', nombre: 'Anulación de depósito', activo: true, exigeComprobante: false, sistema: true };
+export const TIPO_PAGO_MULTA_DOBLE: TipoCajaVista = { id: 'pago-multa', nombre: 'Pago de multa', activo: true, exigeComprobante: false, sistema: true };
 /** Nombres que ningún tipo editable puede usar (como el servidor): los del sistema, el de las multas y «Sin tipo». */
-const NOMBRES_RESERVADOS: readonly string[] = [TIPO_DEPOSITO_DOBLE.nombre, TIPO_ANULACION_DOBLE.nombre, 'Pago de multa', 'Sin tipo'];
+const NOMBRES_RESERVADOS: readonly string[] = [TIPO_DEPOSITO_DOBLE.nombre, TIPO_ANULACION_DOBLE.nombre, TIPO_PAGO_MULTA_DOBLE.nombre, 'Sin tipo'];
 
-interface Editable { egreso: TipoCajaVista[]; ingreso: TipoCajaVista[] }
+interface Editable { egreso: TipoCajaVista[]; ingreso: TipoCajaVista[]; topeMulta: Record<string, number> }
 const INICIAL = (): Editable => ({
   egreso: [{ id: 'otro-egreso', nombre: 'Otro egreso', activo: true, exigeComprobante: false }],
   ingreso: [{ id: 'otro-ingreso', nombre: 'Otro ingreso', activo: true, exigeComprobante: false }],
+  topeMulta: {},
 });
 
 const ESTADOS = new WeakMap<EstadoDoble, Editable>();
@@ -32,7 +34,7 @@ const clave = (n: string): string => n.normalize('NFD').replace(/[̀-ͯ]/g, '').
 
 export function catalogoDoble(c: Contexto): CatalogoTiposCajaVista {
   const x = editable(c);
-  return { egreso: [...x.egreso, TIPO_DEPOSITO_DOBLE], ingreso: [...x.ingreso, TIPO_ANULACION_DOBLE] };
+  return { egreso: [...x.egreso, TIPO_DEPOSITO_DOBLE], ingreso: [...x.ingreso, TIPO_ANULACION_DOBLE, TIPO_PAGO_MULTA_DOBLE], topeMulta: { ...x.topeMulta } };
 }
 
 /** El tipo elegido de una lista: existe, está activo y no es del sistema; si exige comprobante, lo pide. */
@@ -82,10 +84,26 @@ export function validarLista(entrada: readonly TipoCajaEntrada[], lista: 'ingres
   });
 }
 
-export function guardarCatalogoDoble(c: Contexto, e: { egreso: readonly TipoCajaEntrada[]; ingreso: readonly TipoCajaEntrada[] }): CatalogoTiposCajaVista {
+/** Como el servidor: monedas de la caja del comercio y centavos enteros positivos. */
+function validarTope(c: Contexto, x: unknown): Record<string, number> {
+  if (typeof x !== 'object' || x === null || Array.isArray(x)) throw fallo('entrada-invalida', 'topeMulta debe ser un objeto de moneda a monto');
+  const salida: Record<string, number> = {};
+  for (const [moneda, v] of Object.entries(x)) {
+    if (!c.e.comercial.monedasCaja.includes(moneda)) throw fallo('entrada-invalida', 'Tope de multa: la moneda no está entre las que el comercio declara para la caja');
+    if (typeof v !== 'number' || !Number.isSafeInteger(v) || v < 1) throw fallo('entrada-invalida', `El tope de multa en ${moneda} debe ser un entero de centavos positivo`);
+    salida[moneda] = v;
+  }
+  return salida;
+}
+
+export function guardarCatalogoDoble(c: Contexto, e: { egreso: readonly TipoCajaEntrada[]; ingreso: readonly TipoCajaEntrada[]; topeMulta?: Readonly<Record<string, number>> }): CatalogoTiposCajaVista {
   if (c.rol !== 'adm') throw fallo('no-autorizado', 'Solo el administrador cambia los tipos de ingreso y egreso');
   const x = editable(c);
-  const nuevo: Editable = { egreso: validarLista(e.egreso, 'egreso', x.egreso), ingreso: validarLista(e.ingreso, 'ingreso', x.ingreso) };
+  // Sin `topeMulta` se conserva el anterior; con él se reemplaza entero.
+  const nuevo: Editable = {
+    egreso: validarLista(e.egreso, 'egreso', x.egreso), ingreso: validarLista(e.ingreso, 'ingreso', x.ingreso),
+    topeMulta: e.topeMulta === undefined ? x.topeMulta : validarTope(c, e.topeMulta),
+  };
   ESTADOS.set(c.e, nuevo);
   return catalogoDoble(c);
 }

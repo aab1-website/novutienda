@@ -205,17 +205,29 @@ export interface Contrato {
   reporteCreditos: { entrada: Vacio; salida: import('./tipos.js').ReporteCreditosVista };
   /** El CSV de un reporte, armado por el servidor con las mismas filas. `creditos` no lleva período; `ventas` exige `agrupacion`. */
   exportarReporteCsv: {
-    entrada: { reporte: 'ventas' | 'anulaciones' | 'descuentos' | 'cierres' | 'caja' | 'creditos'; agrupacion?: import('./tipos.js').AgrupacionReporteVista; desde?: string; hasta?: string; zona?: string };
+    entrada: { reporte: 'ventas' | 'anulaciones' | 'descuentos' | 'cierres' | 'caja' | 'creditos' | 'multas'; agrupacion?: import('./tipos.js').AgrupacionReporteVista; desde?: string; hasta?: string; zona?: string };
     salida: { csv: string; truncado: boolean };
   };
   /** Tipos de ingreso y de egreso de la caja, con los del sistema marcados (`sistema: true`). */
   leerTiposCaja: { entrada: Vacio; salida: import('./tipos.js').CatalogoTiposCajaVista };
   /** adm: guarda los dos catálogos; un tipo nuevo no lleva `id` (lo genera el servidor) y uno existente no se quita, se desactiva. */
-  guardarTiposCaja: { entrada: { egreso: readonly import('./tipos.js').TipoCajaEntrada[]; ingreso: readonly import('./tipos.js').TipoCajaEntrada[] }; salida: import('./tipos.js').CatalogoTiposCajaVista };
+  guardarTiposCaja: { entrada: { egreso: readonly import('./tipos.js').TipoCajaEntrada[]; ingreso: readonly import('./tipos.js').TipoCajaEntrada[]; topeMulta?: Readonly<Record<string, number>> }; salida: import('./tipos.js').CatalogoTiposCajaVista };
   /** Depósito en banco del turno abierto (banco y comprobante obligatorios). */
   registrarDeposito: { entrada: { requestId: string; deposito: import('./tipos.js').DepositoEntrada }; salida: { movimiento: MovimientoCaja; repetido: boolean } };
   /** sup/adm, nunca quien lo registró: con el turno abierto repone el efectivo con un ingreso; con el turno cerrado solo lo marca. */
   anularDeposito: { entrada: { requestId: string; depositoId: string; motivo: string }; salida: { deposito: MovimientoCaja; contramovimiento?: MovimientoCaja; repetido: boolean } };
+  /** sup/adm: impone una multa (sup a vendedores; adm a vendedores y supervisores; nunca a uno mismo). Rige al imponerse y no toca ninguna caja. */
+  imponerMulta: { entrada: { requestId: string; multa: import('./tipos.js').MultaEntrada }; salida: { multa: import('./tipos.js').MultaVista; repetido: boolean } };
+  /** Cobra la multa entera en efectivo y en su moneda, como ingreso del turno abierto; el vendedor solo paga la suya. */
+  pagarMulta: { entrada: { requestId: string; multaId: string }; salida: { multa: import('./tipos.js').MultaVista; movimiento: MovimientoCaja; repetido: boolean } };
+  /** Solo una multa pendiente, y solo quien la impuso o un administrador; nunca el multado. */
+  anularMulta: { entrada: { multaId: string; motivo: string }; salida: { multa: import('./tipos.js').MultaVista; repetido: boolean } };
+  /** adm: todas las multas; sup: solo las de vendedores. Con filtro de estado. */
+  listarMultas: { entrada: { estado?: import('./tipos.js').EstadoMultaVista }; salida: readonly import('./tipos.js').MultaVista[] };
+  /** Las multas propias (cualquier rol). */
+  misMultas: { entrada: { estado?: import('./tipos.js').EstadoMultaVista }; salida: readonly import('./tipos.js').MultaVista[] };
+  /** Multas impuestas en el período (por fecha de imposición) con su estado vigente; el supervisor solo ve las de vendedores. */
+  reporteMultas: { entrada: { desde: string; hasta: string; zona: string }; salida: import('./tipos.js').ReporteMultasVista };
   /** Recibo emitido para una venta (el módulo lo emite al consumir el evento: puede tardar), o `null`. */
   obtenerRecibo: { entrada: { ventaId: string }; salida: Recibo | null };
   listarFichas: { entrada: Vacio; salida: readonly { productoId: string; ficha: FichaWeb }[] };

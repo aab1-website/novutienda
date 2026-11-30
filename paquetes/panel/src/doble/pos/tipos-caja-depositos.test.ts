@@ -30,7 +30,7 @@ describe('doble: leerTiposCaja y guardarTiposCaja', () => {
     const e = crearEntorno('caj');
     const r = await e.api.llamar('leerTiposCaja', {});
     expect(r.egreso.map((t) => t.id)).toEqual(['otro-egreso', 'deposito-banco']);
-    expect(r.ingreso.map((t) => t.id)).toEqual(['otro-ingreso', 'anulacion-deposito']);
+    expect(r.ingreso.map((t) => t.id)).toEqual(['otro-ingreso', 'anulacion-deposito', 'pago-multa']);
     expect(r.egreso.filter((t) => t.sistema === true).map((t) => t.nombre)).toEqual(['Depósito en banco']);
   });
 
@@ -43,7 +43,7 @@ describe('doble: leerTiposCaja y guardarTiposCaja', () => {
       ingreso: [OTRO_I, { nombre: 'Sobrante de caja', activo: true, exigeComprobante: false }],
     });
     expect(r.egreso.map((t) => t.id)).toEqual(['otro-egreso', 'compra-de-insumos', 'pago-multa-2', 'deposito-banco']);
-    expect(r.ingreso.map((t) => t.id)).toEqual(['otro-ingreso', 'sobrante-de-caja', 'anulacion-deposito']);
+    expect(r.ingreso.map((t) => t.id)).toEqual(['otro-ingreso', 'sobrante-de-caja', 'anulacion-deposito', 'pago-multa']);
     expect((await e.api.llamar('leerTiposCaja', {})).egreso.find((t) => t.id === 'compra-de-insumos')?.exigeComprobante).toBe(true);
     expect((await e.api.llamar('listarAuditoria', {})).some((a) => a.accion === 'pos.tipos_caja.guardar')).toBe(true);
   });

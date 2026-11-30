@@ -42,6 +42,8 @@ export interface MovimientoCaja {
   readonly categoriaNombre?: string;
   /** Solo en un depósito en banco. */
   readonly banco?: string;
+  /** Solo en el pago de una multa: la multa que salda. */
+  readonly multaId?: string;
   /** Solo en la anulación de un depósito: el depósito que anula. */
   readonly anulaA?: string;
   /** Solo en un depósito anulado. */
