@@ -31,7 +31,7 @@ import { crearDisparadorSitio } from './disparador-sitio.js';
 import { emisorEnlaceEmulador, emisorEnlaceFirmado, type EmisorEnlacePdf } from './enlace-pdf.js';
 import { MAXIMO_BUSQUEDAS_SERIE_POR_HORA, MAXIMO_BUSQUEDAS_SERIE_POR_MINUTO } from './llamadas/inventarios.js';
 import { MAXIMO_CAMBIOS_TIPO_CAMBIO_POR_HORA, VENTANA_TIPO_CAMBIO_MS } from './llamadas/tipo-cambio.js';
-import { MAXIMO_INICIOS_SESION_POR_HORA } from './llamadas/sistema.js';
+import { MAXIMO_CONCILIACIONES_POR_HORA, MAXIMO_INICIOS_SESION_POR_HORA } from './llamadas/sistema.js';
 import { MAXIMO_ACTIVACIONES_POR_HORA, MAXIMO_INVITACIONES_POR_HORA, VENTANA_INVITACIONES_MS } from './llamadas/usuarios.js';
 import { lectorRedondeoDe, type LectorRedondeo } from './redondeo.js';
 
@@ -71,6 +71,8 @@ export interface Entorno {
   readonly limiteTipoCambio: LimiteTasa;
   /** Tope de registros de inicio de sesión (D9): 6 por persona y hora, global (sal `inicio-sesion-v1`; clave `inicio-sesion:{tenant}:{uid}`). */
   readonly limiteInicioSesion: LimiteTasa;
+  /** Tope del diagnóstico de conciliación (lee el kardex completo): 10 por comercio y hora (sal `conciliar-v1`; clave `conciliar:{tenant}`). */
+  readonly limiteConciliar: LimiteTasa;
   readonly ahora: () => number;
   /** Módulos efectivos del tenant (cache de 60 s por instancia); `undefined` si el tenant no existe o es inválido. */
   readonly modulosDelTenant: LectorModulos;
@@ -149,6 +151,7 @@ export function crearEntorno(o: OpcionesEntorno): Entorno {
     limiteBusquedaSerieTenant: crearLimiteTasa(o.firestore, { maximo: MAXIMO_BUSQUEDAS_SERIE_POR_HORA, ventanaMs: 3_600_000, sal: 'busqueda-serie-tenant-v1' }),
     limiteTipoCambio: crearLimiteTasa(o.firestore, { maximo: MAXIMO_CAMBIOS_TIPO_CAMBIO_POR_HORA, ventanaMs: VENTANA_TIPO_CAMBIO_MS, sal: 'tipo-cambio-v1' }),
     limiteInicioSesion: crearLimiteTasa(o.firestore, { maximo: MAXIMO_INICIOS_SESION_POR_HORA, ventanaMs: 3_600_000, sal: 'inicio-sesion-v1' }),
+    limiteConciliar: crearLimiteTasa(o.firestore, { maximo: MAXIMO_CONCILIACIONES_POR_HORA, ventanaMs: 3_600_000, sal: 'conciliar-v1' }),
     ahora,
     modulosDelTenant: lectoresModulos.modulos,
     estadoModulosDelTenant: lectoresModulos.estado,

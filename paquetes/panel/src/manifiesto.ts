@@ -54,5 +54,7 @@ export const manifiestoPanel: ManifiestoModulo = {
     { callable: 'consola', nombre: 'alertas', roles: ['sup', 'adm'], propietario: false },
     { callable: 'consola', nombre: 'auditoria', roles: ['sup', 'adm'], propietario: false },
     { callable: 'consola', nombre: 'registrarInicioSesion', roles: ['caj', 'sup', 'adm'], propietario: false },
+    // Diagnóstico de conciliación en vivo (PR-13): ¿cuadran ventas, pedidos, inventario y caja? Solo administrador.
+    { callable: 'consola', nombre: 'conciliar', roles: ['adm'], propietario: false },
   ],
 };

@@ -264,6 +264,8 @@ const ACCIONES: Readonly<Record<string, WireHandler>> = {
     return { entradas: todas.slice(0, limite), truncado: todas.length > limite };
   },
   'consola.alertas': () => ({ alertas: [] }),
+  // El doble no guarda operaciones ni movimientos por id como el servidor: el diagnóstico responde que todo cuadra.
+  'consola.conciliar': (c) => ({ completo: true, total: 0, diferencias: [], revisados: { ventas: c.e.ventas.size, turnos: c.e.turnos.size, movimientos: c.e.movimientos.length, productos: c.e.productos.size } }),
   'consola.registrarInicioSesion': (c) => {
     auditar(c, 'panel.inicio-sesion', 'panel');
     return { ok: true };

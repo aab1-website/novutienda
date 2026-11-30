@@ -64,6 +64,16 @@ describe('pantalla Registro del sistema', () => {
     expect(screen.getByRole('button', { name: 'Esta semana' }).getAttribute('aria-pressed')).toBe('false');
   });
 
+  it('«¿Todo cuadra?» solo para el administrador; revisar muestra el resultado', async () => {
+    ver(crearEntorno('sup'), 'cuadre');
+    expect(await screen.findByRole('link', { name: 'Acciones' })).toBeTruthy();
+    expect(screen.queryByRole('link', { name: '¿Todo cuadra?' })).toBeNull();
+    cleanup();
+    ver(crearEntorno('adm'), 'cuadre');
+    await userEvent.setup().click(await screen.findByRole('button', { name: 'Revisar ahora' }));
+    expect(await screen.findByText(/Todo cuadra\. Se revisaron/)).toBeTruthy();
+  });
+
   it('alertas: sin alertas lo dice', async () => {
     ver(crearEntorno('adm'), 'alertas');
     expect(await screen.findByText(/Sin alertas/)).toBeTruthy();
