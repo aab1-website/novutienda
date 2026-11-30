@@ -10,9 +10,25 @@ import { Dialogo } from './dialogo.js';
  */
 export function textoAyudaDe(pantalla: string, sub = '', textos: Readonly<Record<string, TextoAyuda>> = TEXTOS_AYUDA): TextoAyuda | undefined {
   if (pantalla === '') return undefined;
-  const propio = sub === '' ? undefined : textos[`${pantalla}/${sub}`];
+  const pestana = sub.split('?')[0] ?? '';
+  const propio = pestana === '' ? undefined : textos[`${pantalla}/${pestana}`];
   return propio ?? textos[pantalla];
 }
+
+/** Título de la pestaña activa de la pantalla (su barra de pestañas, no la del período), o `null` si no tiene pestañas. */
+export function pestanaActiva(raiz: ParentNode = document): string | null {
+  // El selector de período (Inicio) también es una barra de enlaces: no es una pestaña de la pantalla.
+  const activa = Array.from(raiz.querySelectorAll('nav.pestanas a[aria-current="page"]')).find((a) => a.closest('.inicio-periodo') === null);
+  const t = activa?.textContent?.trim() ?? '';
+  return t === '' ? null : t;
+}
+
+/**
+ * Enlace al capítulo del Manual de la pantalla; con pestaña, a su sección («Pestaña «Traspasos»»), que la página Manual
+ * busca por el título tal como se ve en la pantalla (pedido de Andres, 30/11/2026).
+ */
+export const enlaceManual = (pantalla: string, pestana: string | null): string =>
+  pestana === null ? `#/manual/${pantalla}` : `#/manual/${pantalla}?pestana=${encodeURIComponent(pestana)}`;
 
 export interface PropsAyuda {
   /** Id de la pantalla del menú. */
@@ -30,6 +46,7 @@ export interface PropsAyuda {
  */
 export function BotonAyuda({ pantalla, sub = '', textos = TEXTOS_AYUDA }: PropsAyuda): JSX.Element | null {
   const [abierta, setAbierta] = useState(false);
+  const [pestana, setPestana] = useState<string | null>(null);
   const { puedeVer } = useApp();
   const boton = useRef<HTMLButtonElement>(null);
   const t = textoAyudaDe(pantalla, sub, textos);
@@ -43,7 +60,10 @@ export function BotonAyuda({ pantalla, sub = '', textos = TEXTOS_AYUDA }: PropsA
         aria-haspopup="dialog"
         aria-label={`Ayuda: ${t.titulo}`}
         title="Ayuda de esta pantalla"
-        onClick={() => setAbierta(true)}
+        onClick={() => {
+          setPestana(pestanaActiva());
+          setAbierta(true);
+        }}
       >
         <span aria-hidden="true">?</span> Ayuda
       </button>
@@ -91,8 +111,8 @@ export function BotonAyuda({ pantalla, sub = '', textos = TEXTOS_AYUDA }: PropsA
             )}
             {puedeVer('manual') && (
               <p class="ayuda-manual">
-                {/* El capítulo de la pantalla en la página Manual (ancla acordada con el manual: id de la pantalla, sin pestaña). */}
-                <a href={`#/manual/${pantalla}`} onClick={() => setAbierta(false)}>
+                {/* El capítulo de la pantalla en la página Manual y, si hay pestaña, su sección. */}
+                <a href={enlaceManual(pantalla, pestana)} onClick={() => setAbierta(false)}>
                   Abrir el manual de esta pantalla
                 </a>
               </p>

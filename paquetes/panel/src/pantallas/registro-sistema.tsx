@@ -10,7 +10,7 @@ import { BotonesExportar } from '../ui/exportar.js';
 import { useAccion, useCarga } from '../ui/hooks.js';
 import { SelectorPeriodo, textoPeriodo, usePeriodo, useTipoPeriodoGuardado } from '../ui/periodo.js';
 import { Tabla } from '../ui/tabla.js';
-import { ACCIONES_REGISTRO, nombreAccion } from '../util/acciones-auditoria.js';
+import { ACCIONES_REGISTRO, autorSistema, nombreAccion } from '../util/acciones-auditoria.js';
 import { textoAlerta } from './inicio.js';
 
 /** Entradas por consulta (el servidor acepta hasta 200 y avisa si hay más). */
@@ -34,6 +34,8 @@ const QUE_REVISA: Readonly<Record<string, string>> = {
 /** Usuario legible: el correo del personal (no es dato de un cliente) y su rol. */
 function quien(a: EntradaAuditoriaVista, usuarios: readonly UsuarioVista[] | undefined): string {
   if (a.rol === 'propietario') return ROL_TEXTO['propietario'] ?? '';
+  const sistema = autorSistema(a.uid);
+  if (sistema !== undefined) return sistema;
   const correo = usuarios?.find((u) => u.uid === a.uid)?.correo || 'usuario no identificado';
   return `${correo} (${ROL_TEXTO[a.rol] ?? a.rol})`;
 }
@@ -76,7 +78,7 @@ function Entradas({ soloSesiones }: { soloSesiones: boolean }): JSX.Element {
           nombre={soloSesiones ? 'Inicios de sesion' : 'Registro del sistema'}
           periodo={p}
           encabezados={['Fecha y hora', 'Persona', 'Rol', 'Acción', 'Código', 'Motivo']}
-          filas={filas.map((a) => [fechaHora(a.fecha), quien(a, usuarios.datos), ROL_TEXTO[a.rol] ?? a.rol, nombreAccion(a.accion), a.accion, a.motivo ?? ''])}
+          filas={filas.map((a) => [fechaHora(a.fecha), quien(a, usuarios.datos), autorSistema(a.uid) === undefined ? (ROL_TEXTO[a.rol] ?? a.rol) : 'Sistema', nombreAccion(a.accion), a.accion, a.motivo ?? ''])}
         />
       )}
       {(carga.cargando || control.resultado.estado === 'cargando') && <Cargando />}

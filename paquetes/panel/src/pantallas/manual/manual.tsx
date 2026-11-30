@@ -1,4 +1,4 @@
-import type { ComponentChildren, JSX } from 'preact';
+import type { ComponentChildren, JSX, RefObject } from 'preact';
 import { useEffect, useRef } from 'preact/hooks';
 import { ITEMS_MENU } from '../../util/menu.js';
 import { useApp } from '../../ui/contexto.js';
@@ -36,11 +36,29 @@ function ListaVista({ lista, visible }: { lista: Lista; visible: Visible }): JSX
   );
 }
 
-function BloqueVista({ b, visible }: { b: Bloque; visible: Visible }): JSX.Element {
+/** Texto plano de una línea del manual (para buscar la sección de una pestaña por su título). */
+export const textoPlano = (lineas: readonly Linea[]): string =>
+  lineas.map((n) => (n.t === 'texto' || n.t === 'codigo' ? n.v : textoPlano(n.hijos))).join('');
+
+/**
+ * Índice del título de la sección de una pestaña («Pestaña «Traspasos»»), buscado por el nombre que la pestaña tiene en
+ * la pantalla; -1 si el capítulo no tiene esa sección (entonces se abre el capítulo desde arriba).
+ */
+export function indiceSeccion(bloques: readonly Bloque[], pestana: string | null): number {
+  if (pestana === null || pestana === '') return -1;
+  const buscado = `Pestaña «${pestana}»`;
+  return bloques.findIndex((b) => b.t === 'titulo' && b.nivel > 1 && textoPlano(b.hijos).trim().startsWith(buscado));
+}
+
+function BloqueVista({ b, visible, destino }: { b: Bloque; visible: Visible; destino?: RefObject<HTMLHeadingElement> }): JSX.Element {
   switch (b.t) {
     case 'titulo': {
       const H = (`h${Math.max(2, b.nivel)}` as 'h2' | 'h3' | 'h4' | 'h5' | 'h6');
-      return <H><Lineas lineas={b.hijos} visible={visible} /></H>;
+      return destino === undefined ? (
+        <H><Lineas lineas={b.hijos} visible={visible} /></H>
+      ) : (
+        <H ref={destino} tabIndex={-1} class="manual-destino"><Lineas lineas={b.hijos} visible={visible} /></H>
+      );
     }
     case 'parrafo':
       return <p><Lineas lineas={b.hijos} visible={visible} /></p>;
@@ -66,8 +84,30 @@ const sinTituloPrincipal = (bloques: readonly Bloque[]): readonly Bloque[] => (b
 export function PantallaManual({ sub }: { sub: string }): JSX.Element {
   const { usuario, puedeVer } = useApp();
   const h1 = useRef<HTMLHeadingElement>(null);
-  // Al cambiar de capítulo el foco pasa al título y la página vuelve arriba.
+  const seccion = useRef<HTMLHeadingElement>(null);
+  // `#/manual/<pantalla>?pestana=<título>`: la ayuda de una pestaña abre el capítulo en su sección.
+  const [capitulo = '', consulta = ''] = sub.split('?');
+  const pestana = new URLSearchParams(consulta).get('pestana');
+  const ordenDe = (id: string): number => ITEMS_MENU.findIndex((i) => i.id === id);
+  const tituloMenu = (id: string): string => {
+    const i = ITEMS_MENU.find((x) => x.id === id);
+    return i?.tituloPorRol?.[usuario.rol] ?? i?.titulo ?? id;
+  };
+  const visibles: Capitulo[] = CAPITULOS.filter((c) => puedeVer(c.id)).sort((x, y) => ordenDe(x.id) - ordenDe(y.id));
+  const actual = visibles.find((c) => c.id === capitulo);
+  const visible: Visible = (ref) => ref === '' || visibles.some((c) => c.id === ref);
+  const tituloDe = (c: Capitulo): string => tituloMenu(c.id);
+  const titulo = actual === undefined ? 'Manual' : tituloDe(actual);
+  const bloques = sinTituloPrincipal(actual === undefined ? INTRODUCCION : actual.bloques);
+  const destino = actual === undefined ? -1 : indiceSeccion(bloques, pestana);
+  // Al cambiar de capítulo el foco pasa al título y la página vuelve arriba; con sección, el foco y la vista van a ella.
   useEffect(() => {
+    // Solo si ESTE render encontró la sección: Preact no limpia la ref de un título que sigue en pantalla sin ella.
+    if (destino >= 0 && seccion.current !== null) {
+      seccion.current.focus();
+      if (typeof seccion.current.scrollIntoView === 'function') seccion.current.scrollIntoView({ block: 'start' });
+      return;
+    }
     h1.current?.focus();
     if (typeof window.scrollTo === 'function') {
       try {
@@ -77,17 +117,6 @@ export function PantallaManual({ sub }: { sub: string }): JSX.Element {
       }
     }
   }, [sub]);
-  const ordenDe = (id: string): number => ITEMS_MENU.findIndex((i) => i.id === id);
-  const tituloMenu = (id: string): string => {
-    const i = ITEMS_MENU.find((x) => x.id === id);
-    return i?.tituloPorRol?.[usuario.rol] ?? i?.titulo ?? id;
-  };
-  const visibles: Capitulo[] = CAPITULOS.filter((c) => puedeVer(c.id)).sort((x, y) => ordenDe(x.id) - ordenDe(y.id));
-  const actual = visibles.find((c) => c.id === sub);
-  const visible: Visible = (ref) => ref === '' || visibles.some((c) => c.id === ref);
-  const tituloDe = (c: Capitulo): string => tituloMenu(c.id);
-  const titulo = actual === undefined ? 'Manual' : tituloDe(actual);
-  const bloques = sinTituloPrincipal(actual === undefined ? INTRODUCCION : actual.bloques);
   const Indice = (): ComponentChildren => (
     <nav class="manual-indice" aria-label="Índice del manual">
       <h2>Índice</h2>
@@ -104,7 +133,7 @@ export function PantallaManual({ sub }: { sub: string }): JSX.Element {
       <div class="manual">
         <Indice />
         <article class="manual-texto">
-          {bloques.map((b, i) => <BloqueVista key={i} b={b} visible={visible} />)}
+          {bloques.map((b, i) => <BloqueVista key={i} b={b} visible={visible} {...(i === destino ? { destino: seccion } : {})} />)}
         </article>
       </div>
     </div>
