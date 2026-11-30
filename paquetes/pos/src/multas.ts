@@ -141,8 +141,8 @@ export async function imponerMulta(deps: DepsPos, tenantId: string, actor: Actor
     auditar(tx, tenantId, actor, {
       accion: 'pos.multa.imponer',
       ruta: rutaMulta(tenantId, multaId),
-      despues: { vendedorUid, moneda: m.moneda, monto },
-      motivo,
+      // Sin motivo, monto ni multado: la auditoría la leen los supervisores y las multas a supervisores son reservadas.
+      despues: { estado: 'pendiente' },
     });
     return { multa, repetido: false };
   });
@@ -230,8 +230,7 @@ export async function anularMulta(deps: DepsPos, tenantId: string, actor: ActorP
       accion: 'pos.multa.anular',
       ruta: rutaMulta(tenantId, multaId),
       antes: { estado: 'pendiente' },
-      despues: { estado: 'anulada', vendedorUid: multa.vendedorUid, moneda: multa.moneda, monto: multa.monto },
-      motivo,
+      despues: { estado: 'anulada' },
     });
     return { multa: { ...multa, estado: 'anulada', anulacion }, repetido: false };
   });

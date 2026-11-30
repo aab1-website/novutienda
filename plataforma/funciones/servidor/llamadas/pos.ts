@@ -114,7 +114,7 @@ async function armarReporte(c: Contexto, desdeMs: number, hastaMs: number, moned
     case 'multas': {
       // Por fecha de imposición (`creadoEnMs`), con el estado vigente de cada multa.
       const { docs, truncado } = await leerColeccionPeriodo(c, 'multas', 'creadoEnMs', desdeMs, hastaMs);
-      // El supervisor solo ve las multas de vendedores; las de supervisores, el administrador y el propio multado.
+      // El supervisor solo ve las multas de vendedores; las de supervisores, el administrador (el multado las ve por `misMultas`).
       const r = reporteMultas(docs.map((x) => leerMulta(x)).filter((m) => visibleParaRol(m, c.rol)), monedas);
       return { reporte: { ...r }, csv: () => csvReporteMultas(r), truncado };
     }
