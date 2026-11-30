@@ -7,6 +7,8 @@ import { resolverPeriodo, sumarDias, type Periodo, type TipoPeriodo } from '@nov
 import { Campo } from './comun.js';
 import { useConfiguracionComercial, zonaDeComercial } from './comercial.js';
 import { fechaLocal } from '../util/rango.js';
+import { guardarPreferencia, leerPreferencia } from '../util/preferencias.js';
+import { useApp } from './contexto.js';
 
 export const OPCIONES_PERIODO: readonly { id: TipoPeriodo; titulo: string }[] = [
   { id: 'hoy', titulo: 'Hoy' },
@@ -15,6 +17,8 @@ export const OPCIONES_PERIODO: readonly { id: TipoPeriodo; titulo: string }[] = 
   { id: 'mes', titulo: 'Este mes' },
   { id: 'entre', titulo: 'Entre fechas' },
 ];
+
+export const esTipoPeriodo = (x: unknown): x is TipoPeriodo => OPCIONES_PERIODO.some((o) => o.id === x);
 
 /** Tipo de período de un texto (la ruta `#/inicio/semana`); lo desconocido es hoy. */
 export const tipoDePeriodo = (x: string): TipoPeriodo => OPCIONES_PERIODO.find((o) => o.id === x)?.id ?? 'hoy';
@@ -37,6 +41,22 @@ export interface ControlPeriodo {
   readonly setDesde: (v: string) => void;
   readonly setHasta: (v: string) => void;
   readonly resultado: EstadoPeriodo;
+}
+
+/**
+ * Tipo de período de una pantalla, recordado en el navegador de la persona (D10): al volver a la pantalla sigue el último
+ * que eligió. `nombre` distingue cada pantalla (`reportes`, `registro`).
+ */
+export function useTipoPeriodoGuardado(nombre: string, inicial: TipoPeriodo): [TipoPeriodo, (t: TipoPeriodo) => void] {
+  const { usuario } = useApp();
+  const [tipo, setTipo] = useState<TipoPeriodo>(() => leerPreferencia(usuario.tenantId, usuario.uid, `periodo.${nombre}`, esTipoPeriodo) ?? inicial);
+  return [
+    tipo,
+    (t) => {
+      setTipo(t);
+      guardarPreferencia(usuario.tenantId, usuario.uid, `periodo.${nombre}`, t);
+    },
+  ];
 }
 
 /** Resuelve el período elegido con la zona del negocio. Mientras no se conoce la configuración comercial, «cargando». */

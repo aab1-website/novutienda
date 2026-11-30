@@ -4,18 +4,23 @@
 // cargado, enlace al sitio y alertas) y los bloques de cada módulo encendido, que monta el compositor (`ui/app.tsx`) y
 // reciben el mismo `{ periodo }`. Cada tarjeta lleva a su detalle. El panel no suma cifras: las calcula el servidor.
 import type { JSX } from 'preact';
+import { useEffect, useMemo } from 'preact/hooks';
 import type { Periodo, TipoPeriodo } from '@novutienda/nucleo';
 import type { AlertaSistema, CotizacionInicio, PendientesInicio, ResumenInicio } from '../api/tipos.js';
 import { Alerta, Cargando, ConCarga, fechaHora } from '../ui/comun.js';
 import { useApp } from '../ui/contexto.js';
 import { useCarga } from '../ui/hooks.js';
-import { SelectorPeriodo, textoPeriodo, tipoDePeriodo, usePeriodo } from '../ui/periodo.js';
+import { esTipoPeriodo, SelectorPeriodo, textoPeriodo, tipoDePeriodo, usePeriodo } from '../ui/periodo.js';
+import { Reordenable, useOrden, type ElementoReordenable } from '../ui/reordenar.js';
+import { guardarPreferencia, leerPreferencia } from '../util/preferencias.js';
 
 /** Bloque de tarjetas que aporta un módulo encendido (lo arma el compositor). */
 export interface BloqueInicio {
   readonly id: string;
   /** Pantalla del módulo dueño (`venta`, `inventario`…): si el rol no la ve o el módulo está apagado, el bloque no se monta. */
   readonly pantalla: string;
+  /** Nombre del bloque para quien lo reordena con el teclado («Ventas»). */
+  readonly titulo?: string;
   readonly Componente: (p: { periodo: Periodo }) => JSX.Element | null;
 }
 
@@ -173,15 +178,18 @@ function TarjetaAlertas({ alertas }: { alertas: readonly AlertaSistema[] }): JSX
   );
 }
 
+/** Tarjetas de Central en el orden de fábrica; la persona puede reordenarlas arrastrando (D12). */
+export const TARJETAS_CENTRALES = ['pendientes', 'tipoCambio', 'sitio', 'alertas'] as const;
+
 function Tarjetas({ datos }: { datos: ResumenInicio }): JSX.Element {
-  return (
-    <div class="inicio-rejilla">
-      <TarjetaPendientes pendientes={datos.pendientes} />
-      <TarjetaTipoCambio cotizaciones={datos.cotizaciones} />
-      <TarjetaSitio hosts={datos.sitio.hosts} />
-      <TarjetaAlertas alertas={datos.alertas} />
-    </div>
-  );
+  const control = useOrden('inicio.tarjetas', TARJETAS_CENTRALES);
+  const elementos: ElementoReordenable[] = [
+    { id: 'pendientes', etiqueta: 'Pendientes', contenido: <TarjetaPendientes pendientes={datos.pendientes} /> },
+    ...(datos.cotizaciones.length > 0 ? [{ id: 'tipoCambio', etiqueta: 'Tipo de cambio', contenido: <TarjetaTipoCambio cotizaciones={datos.cotizaciones} /> }] : []),
+    { id: 'sitio', etiqueta: 'Sitio web', contenido: <TarjetaSitio hosts={datos.sitio.hosts} /> },
+    { id: 'alertas', etiqueta: 'Alertas del sistema', contenido: <TarjetaAlertas alertas={datos.alertas} /> },
+  ];
+  return <Reordenable elementos={elementos} control={control} clase="inicio-rejilla" nombre="Tarjetas del Tablero (se pueden reordenar)" />;
 }
 
 function ResumenCentral({ periodo }: { periodo: Periodo }): JSX.Element {
@@ -190,9 +198,28 @@ function ResumenCentral({ periodo }: { periodo: Periodo }): JSX.Element {
   return <ConCarga carga={carga}>{(datos) => <Tarjetas datos={datos} />}</ConCarga>;
 }
 
+/** Bloques de los módulos (ventas, inventario), cada uno con sus tarjetas; también se reordenan arrastrando. */
+function Bloques({ bloques, periodo }: { bloques: readonly BloqueInicio[]; periodo: Periodo }): JSX.Element {
+  const control = useOrden('inicio.bloques', bloques.map((b) => b.id));
+  return (
+    <Reordenable
+      elementos={bloques.map((b) => ({ id: b.id, etiqueta: b.titulo ?? b.id, contenido: <b.Componente periodo={periodo} /> }))}
+      control={control}
+      clase="inicio-bloques"
+      nombre="Bloques del Tablero (se pueden reordenar)"
+    />
+  );
+}
+
 export function PantallaInicio({ sub, bloques = [], ahora = Date.now }: { sub: string; bloques?: readonly BloqueInicio[]; /** Reloj (las pruebas fijan uno). */ ahora?: () => number }): JSX.Element {
-  const { puedeVer } = useApp();
-  const control = usePeriodo(tipoDeRuta(sub), ahora);
+  const { puedeVer, usuario } = useApp();
+  // D10: sin período en la ruta, el último que eligió la persona en este navegador; al elegir uno, se recuerda.
+  const guardado = useMemo(() => leerPreferencia(usuario.tenantId, usuario.uid, 'periodo.inicio', esTipoPeriodo), [usuario.tenantId, usuario.uid, sub]);
+  const tipo = sub === '' && guardado !== undefined ? guardado : tipoDeRuta(sub);
+  useEffect(() => {
+    if (sub !== '') guardarPreferencia(usuario.tenantId, usuario.uid, 'periodo.inicio', tipoDeRuta(sub));
+  }, [sub, usuario.tenantId, usuario.uid]);
+  const control = usePeriodo(tipo, ahora);
   const r = control.resultado;
   let cuerpo: JSX.Element;
   if (r.estado === 'cargando') cuerpo = <Cargando />;
@@ -203,7 +230,7 @@ export function PantallaInicio({ sub, bloques = [], ahora = Date.now }: { sub: s
     cuerpo = (
       <>
         <p class="texto-suave" data-prueba="periodo">{textoPeriodo(p)}</p>
-        {visibles.map((b) => <b.Componente key={b.id} periodo={p} />)}
+        {visibles.length > 0 && <Bloques bloques={visibles} periodo={p} />}
         <ResumenCentral periodo={p} />
       </>
     );

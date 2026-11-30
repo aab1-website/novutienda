@@ -33,10 +33,16 @@ async function entrar(page: Page, rol: keyof typeof CUENTAS, ruta = '/'): Promis
   await page.getByLabel('Correo').fill(CUENTAS[rol][0]);
   await page.getByLabel('Contraseña').fill(CUENTAS[rol][1]);
   await page.getByRole('button', { name: 'Entrar' }).click();
-  // Bajo 1024 px el menú está plegado tras el botón «Menú»; desde 1024 px el nav se ve.
-  const ancho = page.viewportSize()?.width ?? 1280;
-  if (ancho < 1024) await expect(page.getByRole('button', { name: 'Menú', exact: true })).toBeVisible();
-  else await expect(page.getByRole('navigation', { name: 'Menú principal' })).toBeVisible();
+  // El menú vive en el panel lateral izquierdo, tras el botón «Menú», en todos los anchos (29/11/2026).
+  await expect(page.getByRole('button', { name: 'Menú', exact: true })).toBeVisible();
+}
+
+/** Abre el menú lateral (si no lo está) y elige la opción; el menú se cierra al navegar. */
+async function irA(page: Page, nombre: string): Promise<void> {
+  const boton = page.getByRole('button', { name: 'Menú', exact: true });
+  if ((await boton.getAttribute('aria-expanded')) !== 'true') await boton.click();
+  await page.getByRole('navigation', { name: 'Menú principal' }).getByRole('link', { name: nombre, exact: true }).click();
+  await expect(boton).toHaveAttribute('aria-expanded', 'false');
 }
 
 const hostPropio = (u: string): boolean => /^(http:\/\/127\.0\.0\.1|data:|blob:)/.test(u);
@@ -101,7 +107,7 @@ for (const esquema of ESQUEMAS) {
       await sinViolaciones(page, 'recibo');
       await expect(page.getByRole('button', { name: 'Imprimir' })).toBeVisible();
       await expect(page.getByRole('button', { name: 'Preparar WhatsApp' })).toBeVisible();
-      await page.getByRole('link', { name: 'Mis recibos' }).click();
+      await irA(page, 'Mis recibos');
       await expect(page.getByRole('heading', { name: 'Mis recibos' })).toBeVisible();
       await expect(page.getByRole('rowheader', { name: 'A-000001' })).toBeVisible();
       await sinViolaciones(page, 'archivo de recibos');
@@ -121,7 +127,7 @@ for (const esquema of ESQUEMAS) {
     test('inventario básico: existencias por almacén, alerta de mínimo, ficha con precio del día y conteo ciego', async ({ page }) => {
       const v = vigilar(page);
       await entrar(page, 'sup');
-      await page.getByRole('link', { name: 'Inventario' }).click();
+      await irA(page, 'Inventario');
       await expect(page.getByRole('table', { name: 'Productos y existencias por almacén' })).toBeVisible();
       await expect(page.getByText(/productos bajo el mínimo/)).toBeVisible();
       await sinViolaciones(page, 'inventario');
@@ -138,7 +144,7 @@ for (const esquema of ESQUEMAS) {
       await page.getByRole('link', { name: 'Registro de acciones' }).click();
       await expect(page.getByRole('heading', { name: 'Registro de acciones' })).toBeVisible();
       await sinViolaciones(page, 'registro de acciones');
-      await page.getByRole('link', { name: 'Mermas' }).click();
+      await irA(page, 'Mermas');
       await expect(page.getByRole('heading', { name: 'Mermas', level: 1 })).toBeVisible();
       await sinViolaciones(page, 'mermas');
       expect(v.errores).toEqual([]);
@@ -149,8 +155,7 @@ for (const esquema of ESQUEMAS) {
         const v = vigilar(page);
         await page.setViewportSize({ width: ancho, height: 800 });
         await entrar(page, 'adm');
-        if (ancho < 1024) await page.getByRole('button', { name: 'Menú', exact: true }).click();
-        await page.getByRole('link', { name: 'Inventario' }).click();
+        await irA(page, 'Inventario');
         const tabla = page.getByRole('table', { name: 'Productos y existencias por almacén' });
         await expect(tabla).toBeVisible();
         const sinDesborde = async (): Promise<void> => {
@@ -257,19 +262,13 @@ for (const esquema of ESQUEMAS) {
       test(`conteo abierto a ${String(ancho)} px: existencias ocultas a supervisor y cajera, venta por serie escrita, rechazo sin cantidad y restitución al cerrar`, async ({ page }) => {
         const v = vigilar(page);
         await page.setViewportSize({ width: ancho, height: 800 });
-        const irA = async (nombre: string): Promise<void> => {
-          if (ancho < 1024) await page.getByRole('button', { name: 'Menú', exact: true }).click();
-          await page.getByRole('link', { name: nombre }).click();
-        };
         // El doble vive en la página: se cambia de rol con «Salir» y un inicio de sesión, sin recargar.
         const cambiarA = async (rol: keyof typeof CUENTAS): Promise<void> => {
-          if (ancho < 1024) await page.getByRole('button', { name: 'Menú', exact: true }).click();
           await page.getByRole('button', { name: 'Salir' }).click();
           await page.getByLabel('Correo').fill(CUENTAS[rol][0]);
           await page.getByLabel('Contraseña').fill(CUENTAS[rol][1]);
           await page.getByRole('button', { name: 'Entrar' }).click();
-          if (ancho < 1024) await expect(page.getByRole('button', { name: 'Menú', exact: true })).toBeVisible();
-          else await expect(page.getByRole('navigation', { name: 'Menú principal' })).toBeVisible();
+          await expect(page.getByRole('button', { name: 'Menú', exact: true })).toBeVisible();
         };
         const sinDesborde = async (): Promise<void> => {
           expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
@@ -286,7 +285,7 @@ for (const esquema of ESQUEMAS) {
 
         // El supervisor abre un conteo de la Tienda.
         await cambiarA('sup');
-        await irA('Inventario');
+        await irA(page, 'Inventario');
         await page.getByRole('link', { name: 'Conteo ciego' }).click();
         await page.getByRole('button', { name: 'Abrir conteo' }).click();
         await expect(page.getByText(/Conteo abierto en .*Escriba lo que cuenta/)).toBeVisible();
@@ -368,7 +367,7 @@ for (const esquema of ESQUEMAS) {
         await cambiarA('sup');
         // El error de la cajera no pasa al supervisor.
         await expect(page.locator('.aviso-error')).toHaveCount(0);
-        await irA('Inventario');
+        await irA(page, 'Inventario');
         await page.getByRole('link', { name: 'Conteo ciego' }).click();
         const cableHdmi = page.getByLabel('Cantidad de Cable HDMI 2 m');
         await cableHdmi.fill('20');
@@ -392,10 +391,7 @@ for (const esquema of ESQUEMAS) {
         const v = vigilar(page);
         await page.setViewportSize({ width: ancho, height: 800 });
         await entrar(page, 'adm');
-        const catalogo = page.getByRole('link', { name: 'Catálogo y sitio' });
-        if (ancho < 1024) await page.getByRole('button', { name: 'Menú', exact: true }).click();
-        await expect(catalogo).toBeVisible();
-        await page.getByRole('link', { name: 'Catálogo y sitio' }).click();
+        await irA(page, 'Catálogo y sitio');
         await page.getByRole('link', { name: 'Fichas, fotos y video' }).click();
         const abrir = page.getByRole('button', { name: 'Editar página de Televisor 55 pulgadas' });
         await expect(abrir).toBeVisible();
@@ -428,14 +424,6 @@ for (const esquema of ESQUEMAS) {
       test(`Inventario a ${String(ancho)} px: conteo con avance, mermas con motivo, importación con simulación y Catálogo que exporta`, async ({ page }) => {
         const v = vigilar(page);
         await page.setViewportSize({ width: ancho, height: 800 });
-        const irA = async (enlace: string): Promise<void> => {
-          if (ancho < 1024) {
-            const boton = page.getByRole('button', { name: 'Menú', exact: true });
-            if ((await boton.getAttribute('aria-expanded')) !== 'true') await boton.click();
-          }
-          await page.getByRole('link', { name: enlace, exact: true }).click();
-          if (ancho < 1024 && (await page.getByRole('button', { name: 'Menú', exact: true }).getAttribute('aria-expanded')) === 'true') await page.keyboard.press('Escape');
-        };
         const sinDesborde = async (donde: string): Promise<void> => {
           expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth), `desborde en ${donde}`).toBe(true);
           const ids = await page.evaluate(() => [...document.querySelectorAll('[id]')].map((x) => x.id));
@@ -444,7 +432,7 @@ for (const esquema of ESQUEMAS) {
 
         // Supervisor: conteo ciego con guardado al salir del campo, avance y cierre con el aviso de los que faltan.
         await entrar(page, 'sup');
-        await irA('Inventario');
+        await irA(page, 'Inventario');
         await page.getByRole('link', { name: 'Conteo ciego' }).click();
         await page.getByRole('button', { name: 'Abrir conteo' }).click();
         await expect(page.getByText(/Conteo abierto en .*Escriba lo que cuenta/)).toBeVisible();
@@ -470,7 +458,7 @@ for (const esquema of ESQUEMAS) {
         await sinDesborde('resultado del conteo');
 
         // Supervisor: solicita una merma; la resuelve otra persona.
-        await irA('Mermas');
+        await irA(page, 'Mermas');
         await expect(page.getByRole('heading', { name: 'Mermas', level: 1 })).toBeVisible();
         await page.getByRole('combobox', { name: /^Producto/ }).pressSequentially('cable');
         await page.getByRole('option', { name: /Cable HDMI/ }).click();
@@ -480,14 +468,13 @@ for (const esquema of ESQUEMAS) {
         await expect(page.getByText('La generó usted: la resuelve un supervisor u otro administrador').first()).toBeVisible();
 
         // Administrador: filtra por estado y rechaza con motivo.
-        if (ancho < 1024) await page.getByRole('button', { name: 'Menú', exact: true }).click();
         await page.getByRole('button', { name: 'Salir', exact: true }).click();
         await expect(page.getByRole('button', { name: 'Entrar' })).toBeVisible();
         // Sin recargar: el doble vive en memoria y la merma solicitada debe seguir ahí.
         await page.getByLabel('Correo').fill(CUENTAS.adm[0]);
         await page.getByLabel('Contraseña').fill(CUENTAS.adm[1]);
         await page.getByRole('button', { name: 'Entrar' }).click();
-        await irA('Mermas');
+        await irA(page, 'Mermas');
         const rechazar = page.getByRole('button', { name: 'Rechazar la merma de Cable HDMI 2 m' });
         await expect(rechazar.first()).toBeVisible();
         await page.getByLabel('Estado').selectOption('aprobada');
@@ -507,7 +494,7 @@ for (const esquema of ESQUEMAS) {
         await sinDesborde('mermas');
 
         // Importación: simulación con una fila con error, importar solo las válidas, confirmar y ver el resultado.
-        await irA('Inventario');
+        await irA(page, 'Inventario');
         await page.getByRole('link', { name: 'Importar y exportar' }).click();
         await expect(page.getByRole('heading', { name: 'Importar productos' })).toBeVisible();
         // Una categoría con mayúscula se rechaza y sugiere la forma válida.
@@ -532,7 +519,7 @@ for (const esquema of ESQUEMAS) {
         await sinDesborde('resultado de la importación');
 
         // Catálogo: ya no importa; exporta y enlaza a Inventario.
-        await irA('Catálogo y sitio');
+        await irA(page, 'Catálogo y sitio');
         await expect(page.getByRole('link', { name: 'Exportar', exact: true })).toHaveCount(0);
         await expect(page.getByRole('button', { name: 'Exportar productos (CSV)' })).toHaveCount(0);
         await expect(page.getByLabel('Archivo a importar')).toHaveCount(0);
@@ -549,7 +536,7 @@ for (const esquema of ESQUEMAS) {
     test('catálogo básico: tablero, ficha con subida de foto, apariencia con vista previa y configuración', async ({ page }) => {
       const v = vigilar(page);
       await entrar(page, 'adm');
-      await page.getByRole('link', { name: 'Catálogo y sitio' }).click();
+      await irA(page, 'Catálogo y sitio');
       await expect(page.getByRole('heading', { name: 'Sitio', exact: true })).toBeVisible();
       await expect(page.getByText(/de 200/).first()).toBeVisible();
       await sinViolaciones(page, 'tablero');
@@ -569,10 +556,10 @@ for (const esquema of ESQUEMAS) {
       await page.getByRole('button', { name: 'Sí, publicar' }).click();
       await expect(page.getByText(/Publicación enviada \(versión 1/)).toBeVisible();
       await sinViolaciones(page, 'tablero publicado');
-      await page.getByRole('link', { name: 'Usuarios' }).click();
+      await irA(page, 'Usuarios');
       await expect(page.getByText(/Personas con acceso/)).toBeVisible();
       await sinViolaciones(page, 'usuarios');
-      await page.getByRole('link', { name: 'Configuración' }).click();
+      await irA(page, 'Configuración');
       await expect(page.getByRole('heading', { level: 1, name: 'Configuración' })).toBeVisible();
       await expect(page.getByText('Datos del negocio').first()).toBeVisible();
       await sinViolaciones(page, 'configuración');
@@ -582,7 +569,7 @@ for (const esquema of ESQUEMAS) {
     test('confirmación de «Quitar acceso»: diálogo accesible, Esc devuelve el foco y no hay estilos en línea', async ({ page }) => {
       const v = vigilar(page);
       await entrar(page, 'adm');
-      await page.getByRole('link', { name: 'Usuarios' }).click();
+      await irA(page, 'Usuarios');
       const quitar = page.getByRole('button', { name: 'Quitar acceso' }).first();
       await expect(quitar).toBeVisible();
       await quitar.click();
@@ -597,8 +584,8 @@ for (const esquema of ESQUEMAS) {
       expect(v.errores).toEqual([]);
     });
 
-    for (const [ancho, alto] of [[360, 740], [820, 1180]] as const) {
-      test(`cabecera plegable a ${ancho} px: botón «Menú», Esc devuelve el foco, sin desborde y accesible`, async ({ page }) => {
+    for (const [ancho, alto] of [[360, 740], [820, 1180], [1280, 800]] as const) {
+      test(`menú lateral a ${ancho} px: barra delgada, panel a la izquierda, foco atrapado, Esc devuelve el foco, sin desborde y accesible`, async ({ page }) => {
         const v = vigilar(page);
         await page.setViewportSize({ width: ancho, height: alto });
         await entrar(page, 'adm');
@@ -610,36 +597,42 @@ for (const esquema of ESQUEMAS) {
         const sinDesborde = async (): Promise<void> => {
           expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
         };
+        // Barra delgada: sin enlaces del menú; el botón «Menú» y «Salir» siempre a la vista.
         await expect(boton).toHaveAttribute('aria-expanded', 'false');
         await expect(nav).toBeHidden();
+        await expect(page.getByRole('button', { name: 'Salir' })).toBeVisible();
+        expect(await page.locator('.cabecera-interior a').count()).toBe(0);
         await sinDesborde();
         await sinViolaciones(page, `menú cerrado a ${ancho} px`);
         await boton.click();
         await expect(boton).toHaveAttribute('aria-expanded', 'true');
         await expect(nav).toBeVisible();
+        // A la izquierda, pegado al borde.
+        const caja = await page.locator('#menu-lateral').boundingBox();
+        expect(caja?.x).toBe(0);
+        await expect(nav.getByRole('link', { name: 'Inicio', exact: true })).toHaveAttribute('aria-current', 'page');
+        await expect(nav.getByRole('link', { name: 'Inicio', exact: true })).toBeFocused();
         await sinDesborde();
         await sinViolaciones(page, `menú abierto a ${ancho} px`);
+        // Foco atrapado: Mayús+Tab desde la primera opción va a la última del panel, no a la página.
+        await page.keyboard.press('Shift+Tab');
+        expect(await page.evaluate(() => document.getElementById('menu-lateral')?.contains(document.activeElement))).toBe(true);
         await page.keyboard.press('Escape');
         await expect(boton).toHaveAttribute('aria-expanded', 'false');
         await expect(nav).toBeHidden();
         await expect(boton).toBeFocused();
+        // Tocar fuera cierra.
+        await boton.click();
+        await page.mouse.click(ancho - 10, alto - 10);
+        await expect(boton).toHaveAttribute('aria-expanded', 'false');
         expect(v.errores).toEqual([]);
       });
     }
 
-    test('cabecera a 1280 px: el menú se ve sin botón «Menú»', async ({ page }) => {
-      await page.setViewportSize({ width: 1280, height: 800 });
-      await entrar(page, 'adm');
-      await expect(page.getByRole('navigation', { name: 'Menú principal' })).toBeVisible();
-      await expect(page.getByRole('button', { name: 'Menú', exact: true })).toBeHidden();
-      expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
-      await sinViolaciones(page, 'cabecera a 1280 px');
-    });
-
     test('Usuarios: tabla con búsqueda y orden a 1280 px, y sin desborde a 360 px', async ({ page }) => {
       const v = vigilar(page);
       await entrar(page, 'adm');
-      await page.getByRole('link', { name: 'Usuarios' }).click();
+      await irA(page, 'Usuarios');
       const tabla = page.getByRole('table', { name: 'Usuarios del negocio' });
       await expect(tabla).toBeVisible();
       await expect(tabla.getByRole('columnheader', { name: 'Correo' })).toHaveAttribute('scope', 'col');
@@ -737,6 +730,7 @@ test('varios carritos: sobreviven a salir y volver a entrar, bloquean el cierre,
 
 test('el botón de tema fuerza claro u oscuro y se conserva al recargar', async ({ page }) => {
   await entrar(page, 'caj');
+  await page.getByRole('button', { name: 'Menú', exact: true }).click();
   await page.getByRole('button', { name: 'Tema: automático' }).click();
   await expect(page.locator('html')).toHaveAttribute('data-tema', 'oscuro');
   await page.reload();
