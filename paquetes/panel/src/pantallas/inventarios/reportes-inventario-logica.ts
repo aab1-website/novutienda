@@ -15,6 +15,7 @@ export interface TablaReporte {
 }
 
 export const TEXTO_OCULTO = 'Oculto';
+const SIN_COSTO = 'Sin costo';
 const oculto = (v: number | null): CeldaReporte => (v === null ? TEXTO_OCULTO : v);
 const monto = (centavos: number | null | undefined, moneda: string): CeldaReporte => (centavos === null || centavos === undefined ? '' : formatearMonto(centavos, moneda));
 const fecha = (ms: number | null): string => (ms === null ? '' : fechaHoraLocal(ms));
@@ -62,7 +63,10 @@ export function tablaReporteInventario(v: ReporteInventarioVista): TablaReporte 
         ],
         filas: v.filas.map((f) => [
           f.nombre, f.sku ?? '', oculto(f.stockTotal), ...almacenes.map((a) => (a in f.porAlmacen ? oculto(f.porAlmacen[a] ?? null) : '')),
-          ...(conCosto ? [f.costoUnitCentavos === undefined || f.costoUnitCentavos === null ? 'Sin costo' : monto(f.costoUnitCentavos, v.totalCosto?.moneda ?? ''), f.valorCostoCentavos === null ? TEXTO_OCULTO : monto(f.valorCostoCentavos, v.totalCosto?.moneda ?? '')] : []),
+          // Sin costo, el valor a costo tampoco existe: se dice «Sin costo», no «Oculto» (que es solo la existencia en conteo).
+          ...(conCosto ? (f.costoUnitCentavos === undefined || f.costoUnitCentavos === null
+            ? [SIN_COSTO, SIN_COSTO]
+            : [monto(f.costoUnitCentavos, v.totalCosto?.moneda ?? ''), f.valorCostoCentavos === null || f.valorCostoCentavos === undefined ? TEXTO_OCULTO : monto(f.valorCostoCentavos, v.totalCosto?.moneda ?? '')]) : []),
           ...mercados.flatMap((m) => {
             const p = f.precios[m.mercadoId];
             return [p?.precioCentavos == null ? 'Sin precio' : monto(p.precioCentavos, m.moneda), p?.valorCentavos == null ? (f.stockTotal === null ? TEXTO_OCULTO : '') : monto(p.valorCentavos, m.moneda)];

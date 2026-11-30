@@ -19,6 +19,20 @@ describe('tablas de los reportes de Inventarios', () => {
     expect(t.filas.every((f) => f.length === t.encabezados.length)).toBe(true);
   });
 
+  it('valorización con costos: sin costo dice «Sin costo» en el valor; «Oculto» queda solo para la existencia en conteo', () => {
+    const t = tablaReporteInventario({
+      tipo: 'valorizacion', ...B, sinPrecio: {}, sinCotizacion: [], totalesPorMercado: [],
+      totalCosto: { moneda: 'USD', centavos: 0 },
+      filas: [
+        { productoId: 'a', nombre: 'Cable', sku: 'C1', stockTotal: 3, porAlmacen: { tienda: 3 }, precios: {}, costoUnitCentavos: null, valorCostoCentavos: null },
+        { productoId: 'b', nombre: 'Foco', sku: 'F1', stockTotal: null, porAlmacen: { tienda: null }, precios: {}, costoUnitCentavos: 150, valorCostoCentavos: null },
+      ],
+    });
+    const i = t.encabezados.indexOf('Costo unitario');
+    expect(t.filas[0]?.slice(i, i + 2)).toEqual(['Sin costo', 'Sin costo']);
+    expect(t.filas[1]?.slice(i, i + 2)).toEqual(['USD 1,50', TEXTO_OCULTO]);
+  });
+
   it('valorización: columnas por almacén y por mercado, cada monto en su moneda', () => {
     const t = tablaReporteInventario({
       tipo: 'valorizacion', ...B, sinPrecio: {}, sinCotizacion: [],
