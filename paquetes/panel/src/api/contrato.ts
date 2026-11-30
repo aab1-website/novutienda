@@ -12,6 +12,8 @@ import type {
   ResumenCarritoSupervision, CursorTurno, CursorVenta, FilaTurnoVista, ResumenTurnoVista, Tablero, TipoMedio, TurnoPos, UbicacionId, UnidadSerie, UsuarioVista, MercadoTipoCambio, IdMercado, VistaRedondeo, ReglaRedondeoVista, VentaPos, EstadoMerma,
   TipoMovimiento, VistaComercial, RangoPeriodoVista, ResumenInicio,
 } from './tipos.js';
+import type { ResumenInventarioVista } from './tipos.js';
+import type { RangoPeriodo } from '@novutienda/nucleo';
 
 type Vacio = Record<string, never>;
 type Ok = { readonly ok: true };
@@ -92,6 +94,8 @@ export interface Contrato {
       seriesRecortadas: boolean;
     };
   };
+  /** Resumen del período para el Tablero (sup y adm; el valor a costo de los ingresos solo para adm). */
+  resumenPeriodoInventario: { entrada: { periodo: RangoPeriodo }; salida: ResumenInventarioVista };
   // ---- Recibos ----
   buscarComprobantes: { entrada: { consulta: ConsultaArchivo }; salida: readonly Recibo[] };
   /** El servidor genera el PDF, lo guarda en una ruta privada y devuelve el enlace `wa.me` (que la persona abre y envía). */

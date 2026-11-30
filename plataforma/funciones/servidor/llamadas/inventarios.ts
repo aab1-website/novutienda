@@ -8,9 +8,10 @@ import { z } from 'zod';
 import {
   abrirConteo, actualizarProducto, armarExportacionTotal, registrarDescargaTotal, MAX_MOVIMIENTOS_EXPORTACION, MAX_SERIES_EXPORTACION, type CotizacionTotal, type ProductoLeido, cancelarConteo, claveDePrecio, ajustar, cerrarConteo, conteosAbiertosDe, crearProducto, crearUbicacion, esDisponible, exportarProductosCsv, importarCsvPorLotes, leerArchivoImportacion, MAX_BYTES_ARCHIVO, type FuenteTabla, type LectorHojas, type LecturaSinBloqueo, type LeerCatalogo,
   filtrarUnidadesLista, ingresar, normalizarSerieBusqueda, ORIGEN_COMO_CERO, leerDocumentoProducto, marcaOcultamiento, mercadosSinPrecio, proyectarMovimiento, proyectarProducto, registrarLineaConteo, resolverMerma, simularImportacionCsv, solicitarMerma, traspasar, UBICACION_DISPONIBILIDAD,
+  esConfirmacionPedido, esAnulacionPedido, pedidoDeOperacion, resumirPeriodoInventario, type AlertasInventario, type MovimientoReporte, type OperacionPedidoReporte,
   type Autor, type CambiosProducto, type Conteos, type EntradaProducto, type LineaAjuste, type LineaIngreso, type LineaTraspaso, type ProductoExportable,
 } from '@novutienda/inventarios';
-import { leerCotizacionDe, mercadosDe, SinCotizacionUtilizable, type ConfiguracionComercial, type LimiteTasa } from '@novutienda/nucleo';
+import { leerCotizacionDe, mercadosDe, monedaCostoDe, SinCotizacionUtilizable, validarRangoPeriodo, zonaPrincipal, type ConfiguracionComercial, type LimiteTasa } from '@novutienda/nucleo';
 import { crearLimiteTasa } from '../../../conectores/firebase/index.js';
 import { accion, actorPos, type Contexto, type TablaImplementaciones } from './marco.js';
 import { ID, ID_PRODUCTO, LIMITE, MS, TEXTO, UBICACION, VACIO, objeto, validarRango } from './comunes.js';
@@ -138,6 +139,24 @@ async function limitarBusquedaSerie(c: Contexto): Promise<void> {
   }
 }
 
+/** Tope de resúmenes y reportes de período: 30 por minuto por usuario de cada comercio (cada uno lee hasta miles de documentos). */
+export const MAXIMO_REPORTES_POR_MINUTO = 30;
+const limitesReportes = new WeakMap<object, LimiteTasa>();
+
+/** Límite de tasa de los resúmenes y reportes de período (clave `reportes:{tenant}:{uid}`), global entre instancias. */
+async function limitarReportes(c: Contexto): Promise<void> {
+  let limite = limitesReportes.get(c.e.firestore);
+  if (limite === undefined) {
+    limite = crearLimiteTasa(c.e.firestore, { maximo: MAXIMO_REPORTES_POR_MINUTO, ventanaMs: 60_000, sal: 'reportes-inventario-v1' });
+    limitesReportes.set(c.e.firestore, limite);
+  }
+  const r = await limite.intentar(`reportes:${c.tenantId}:${c.sesion.uid}`, c.e.ahora());
+  if (!r.permitido) {
+    logger.warn('reportes de inventario limitados', { alerta: 'reportes-inventario', tenantId: c.tenantId });
+    throw new HttpsError('resource-exhausted', 'Pidió demasiados reportes seguidos. Intente de nuevo en un minuto.', { codigo: 'limite-reportes', reintentarEnSeg: r.reintentarEnSeg });
+  }
+}
+
 export const MAXIMO_EXPORTACIONES_TOTALES_POR_HORA = 5;
 const VENTANA_EXPORTACION_TOTAL_MS = 3_600_000;
 const limitesExportacion = new WeakMap<object, LimiteTasa>();
@@ -218,6 +237,108 @@ async function exigirSinVariantes(c: Contexto, lineas: readonly LineaIngreso[]):
       if (existente !== '' && pedidas.length > 0 && !pedidas.some((x) => x.series.includes(existente))) throw new HttpsError('already-exists', `Ya existe como ${existente}`);
     }
   }
+}
+
+/** Tope de documentos leídos por colección en un resumen de período; con más, la respuesta lleva `truncado` y la pantalla avisa. */
+export const TOPE_RESUMEN_PERIODO = 5_000;
+/** Productos bajo el mínimo que se leen para elegir los 5 más críticos (la cifra total sale de un agregado, sin tope). */
+const TOPE_CRITICOS = 500;
+/** Rutas por `getAll`. */
+const LOTE_LECTURA = 300;
+const msDe = (v: unknown): number => {
+  if (v instanceof Date) return v.getTime();
+  if (typeof v === 'object' && v !== null && typeof (v as { toMillis?: unknown }).toMillis === 'function') return (v as { toMillis(): number }).toMillis();
+  return typeof v === 'string' ? Date.parse(v) : Number.NaN;
+};
+const referenciaDe = (v: unknown): { tipo: string; id: string } | undefined => {
+  const r = v as { tipo?: unknown; id?: unknown } | undefined;
+  return typeof r?.tipo === 'string' && typeof r.id === 'string' ? { tipo: r.tipo, id: r.id } : undefined;
+};
+const movimientoReporte = (m: Record<string, unknown>): MovimientoReporte => {
+  const referencia = referenciaDe(m['referencia']);
+  return {
+    operacionId: String(m['operacionId'] ?? ''), tipo: String(m['tipo'] ?? ''), productoId: String(m['productoId'] ?? ''), ubicacionId: String(m['ubicacionId'] ?? ''),
+    delta: Number(m['delta'] ?? 0), fechaMs: msDe(m['fecha']),
+    ...(typeof m['costoUSDUnit'] === 'number' ? { costoUSDUnit: m['costoUSDUnit'] } : {}),
+    ...(referencia !== undefined ? { referencia } : {}),
+  };
+};
+
+/** Período `{desde, hasta, zona}` del contrato entre sesiones, validado por el núcleo (semiabierto, hasta 366 días). */
+function periodoValido(d: unknown, comercial: ConfiguracionComercial): { desdeMs: number; hastaMs: number } {
+  const r = validarRangoPeriodo(d);
+  if (!r.ok) throw new HttpsError('invalid-argument', r.error);
+  // La zona no se cree a ciegas: debe ser la del mercado principal del tenant (D7), la misma con que el panel resolvió el período.
+  const zona = zonaPrincipal(comercial);
+  if (zona === undefined) throw new HttpsError('failed-precondition', 'El negocio no tiene zona horaria configurada.');
+  if (zona !== r.valor.zona) throw new HttpsError('invalid-argument', 'periodo: la zona horaria no es la del negocio');
+  return r.valor;
+}
+
+/** Documentos de una colección con `campo` en [desde, hasta), hasta el tope; `truncado` si había más. */
+async function delPeriodo(c: Contexto, coleccion: string, campo: string, p: { desdeMs: number; hastaMs: number }): Promise<{ docs: { id: string; data: Record<string, unknown> }[]; truncado: boolean }> {
+  const q = c.e.firestore.collection(ruta(c.tenantId, coleccion)).where(campo, '>=', new Date(p.desdeMs)).where(campo, '<', new Date(p.hastaMs)).orderBy(campo, 'asc');
+  const docs = (await q.limit(TOPE_RESUMEN_PERIODO + 1).get()).docs;
+  return { docs: docs.slice(0, TOPE_RESUMEN_PERIODO).map((x) => ({ id: x.id, data: datosDe(x) })), truncado: docs.length > TOPE_RESUMEN_PERIODO };
+}
+
+/** Alertas del momento (T10). `null` si el rol no ve existencias por un conteo abierto (visibilidad.ts). */
+async function alertasInventario(c: Contexto, oculto: boolean): Promise<AlertasInventario | null> {
+  if (oculto) return null;
+  const col = (n: string) => c.e.firestore.collection(ruta(c.tenantId, n));
+  // Bajo el mínimo y agotados con el MISMO criterio: productos activos. Las cifras salen de agregados (sin tope); los críticos, de
+  // una lectura acotada: con más de `TOPE_CRITICOS` bajo el mínimo, los 5 mostrados son los de menor stock entre esos.
+  const activos = col('productos').where('activo', '==', true);
+  const [bajos, nBajos, agotados, mermas, conteos] = await Promise.all([
+    activos.where('bajoMinimo', '==', true).limit(TOPE_CRITICOS).get(),
+    activos.where('bajoMinimo', '==', true).count().get(),
+    activos.where('stockTotal', '==', 0).count().get(),
+    col('mermas').where('estado', '==', 'solicitada').count().get(),
+    col('conteos').where('estado', '==', 'abierto').count().get(),
+  ]);
+  const criticos = bajos.docs
+    .map((x) => ({ productoId: x.id, nombre: String(x.data()['nombre'] ?? x.id), stock: Number(x.data()['stockTotal'] ?? 0), minimo: Number(x.data()['minimo'] ?? 0) }))
+    .sort((a, b) => a.stock - b.stock || a.nombre.localeCompare(b.nombre, 'es'))
+    .slice(0, 5);
+  return { bajoMinimo: nBajos.data().count, agotados: agotados.data().count, mermasPorResolver: mermas.data().count, conteosAbiertos: conteos.data().count, criticos };
+}
+
+/** Lee documentos por ruta en lotes (un `getAll` con miles de rutas es una sola llamada enorme). */
+async function leerPorLotes(c: Contexto, rutas: readonly string[]): Promise<{ id: string; existe: boolean; data: Record<string, unknown> }[]> {
+  const salida: { id: string; existe: boolean; data: Record<string, unknown> }[] = [];
+  for (let i = 0; i < rutas.length; i += LOTE_LECTURA) {
+    const docs = await c.e.firestore.getAll(...rutas.slice(i, i + LOTE_LECTURA).map((r) => c.e.firestore.doc(r)));
+    for (const d of docs) salida.push({ id: d.id, existe: d.exists, data: d.exists ? datosDe(d) : {} });
+  }
+  return salida;
+}
+
+/**
+ * Operaciones de pedidos de WhatsApp del período, halladas por sus movimientos (`pedido` y `anulacion` de un pedido, índice
+ * (tipo, fecha)) en vez de recorrer todas las operaciones del período (ventas de caja incluidas). Límite aceptado: un pedido cuyas
+ * líneas son todas de productos que no controlan stock no mueve existencias y no aparece aquí.
+ */
+async function operacionesDePedidos(c: Contexto, p: { desdeMs: number; hastaMs: number }): Promise<{ ops: OperacionPedidoReporte[]; truncado: boolean }> {
+  const consulta = (tipo: string) => c.e.firestore.collection(ruta(c.tenantId, 'movimientos')).where('tipo', '==', tipo)
+    .where('fecha', '>=', new Date(p.desdeMs)).where('fecha', '<', new Date(p.hastaMs)).orderBy('fecha', 'desc').limit(TOPE_RESUMEN_PERIODO + 1);
+  const [pedidos, anulaciones] = await Promise.all([consulta('pedido').get(), consulta('anulacion').get()]);
+  const truncado = pedidos.docs.length > TOPE_RESUMEN_PERIODO || anulaciones.docs.length > TOPE_RESUMEN_PERIODO;
+  const ids = new Set<string>();
+  for (const m of [...pedidos.docs, ...anulaciones.docs].map(datosDe)) {
+    const id = String(m['operacionId'] ?? '');
+    if (esConfirmacionPedido(id) || esAnulacionPedido(id)) ids.add(id);
+  }
+  // Una anulación vale lo que valió su confirmación (quizá de otro período): se leen también esas confirmaciones.
+  const originales = [...ids].filter(esAnulacionPedido).map((id) => `nc-${pedidoDeOperacion(id)}`);
+  const leidos = await leerPorLotes(c, [...new Set([...ids, ...originales])].map((id) => ruta(c.tenantId, 'operaciones', id)));
+  const porId = new Map(leidos.filter((x) => x.existe).map((x) => [x.id, x.data]));
+  const ops = [...ids].sort().flatMap((id): OperacionPedidoReporte[] => {
+    const op = porId.get(id);
+    if (op === undefined) return [];
+    const valor = esAnulacionPedido(id) ? porId.get(`nc-${pedidoDeOperacion(id)}`)?.['valorLista'] : op['valorLista'];
+    return [{ id, fechaMs: msDe(op['fecha']), ...(valor !== undefined ? { valorLista: valor } : {}) }];
+  });
+  return { ops, truncado };
 }
 
 export const accionesInventarios: TablaImplementaciones = {
@@ -700,6 +821,40 @@ export const accionesInventarios: TablaImplementaciones = {
       const costo = new Map(costos?.docs.map((x) => [x.id, x.data()['costoUSD']]) ?? []);
       const filas = prods.docs.map((x) => productoExportable(leerDocumentoProducto(x.id, x.data(), comercial), comercial, costo.get(x.id)));
       return { csv: exportarProductosCsv(filas, comercial) };
+    },
+  }),
+  /**
+   * Resumen del período para el Tablero (plan §2.2: T8 pedidos de WhatsApp, T9 movimientos, T10 alertas) e ingresos de mercadería
+   * a costo vigente (D3; el valor solo para `adm`, D5). Recibe el período ya resuelto `{desde, hasta, zona}` (contrato entre
+   * sesiones). Pedidos: confirmados y anulados POR LA FECHA DE SU OPERACIÓN; el dinero es «a precio de lista» (D1) y la anulación
+   * resta el valor de su confirmación original. Rechazados por stock: pedidos distintos auditados en el período.
+   */
+  resumenPeriodo: accion({
+    esquema: objeto({ desde: z.string().max(40), hasta: z.string().max(40), zona: z.string().max(64) }),
+    ejecutar: async (c, d) => {
+      const comercial = await c.e.comercialDelTenant(c.tenantId);
+      const p = periodoValido(d, comercial);
+      await limitarReportes(c);
+      const rechazosQ = c.e.firestore.collection(ruta(c.tenantId, 'auditoria'))
+        .where('accion', '==', 'inventarios.pedido-rechazado').where('en', '>=', new Date(p.desdeMs)).where('en', '<', new Date(p.hastaMs))
+        .orderBy('en', 'desc').limit(TOPE_RESUMEN_PERIODO + 1);
+      const [movs, pedidos, rech, { conteos }] = await Promise.all([
+        delPeriodo(c, 'movimientos', 'fecha', p), operacionesDePedidos(c, p), rechazosQ.get(), conteosAbiertos(c),
+      ]);
+      const rechazados = new Set(rech.docs.slice(0, TOPE_RESUMEN_PERIODO).map((x) => {
+        const r = datosDe(x)['resumenDespues'] as { pedidoId?: unknown } | undefined;
+        return typeof r?.pedidoId === 'string' ? r.pedidoId : x.id;
+      })).size;
+      const oculto = marcaOcultamiento(c.rol, conteos) !== undefined;
+      return resumirPeriodoInventario({
+        movimientos: movs.docs.map((m) => movimientoReporte(m.data)),
+        operacionesPedido: pedidos.ops,
+        rechazados,
+        alertas: await alertasInventario(c, oculto),
+        conCostos: c.rol === 'adm',
+        monedaCosto: monedaCostoDe(comercial),
+        truncado: movs.truncado || pedidos.truncado || rech.docs.length > TOPE_RESUMEN_PERIODO,
+      });
     },
   }),
 };

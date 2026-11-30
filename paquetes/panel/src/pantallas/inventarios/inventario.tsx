@@ -33,8 +33,10 @@ const PESTANAS = [
 ];
 
 const ALMACENES: readonly UbicacionId[] = ['tienda', 'deposito-1', 'deposito-2'];
-type Mostrar = '' | 'bajo' | 'inactivo';
-const OPCIONES_MOSTRAR: readonly { valor: Mostrar; texto: string }[] = [{ valor: '', texto: 'Todos' }, { valor: 'bajo', texto: 'Bajo el mínimo' }, { valor: 'inactivo', texto: 'Inactivos' }];
+type Mostrar = '' | 'bajo' | 'agotado' | 'inactivo';
+const OPCIONES_MOSTRAR: readonly { valor: Mostrar; texto: string }[] = [
+  { valor: '', texto: 'Todos' }, { valor: 'bajo', texto: 'Bajo el mínimo' }, { valor: 'agotado', texto: 'Agotados' }, { valor: 'inactivo', texto: 'Inactivos' },
+];
 
 /** Texto del estado; `null` si está oculto por un conteo abierto (no se inventa «Agotado»). */
 const estadoDe = (p: ProductoPanel): string | null => (!p.activo ? 'Inactivo' : p.bajoMinimo === null || p.disponible === null ? null : p.bajoMinimo ? 'Bajo el mínimo' : p.disponible ? 'Disponible' : 'Agotado');
@@ -46,12 +48,12 @@ function nombresSinPrecio(p: ProductoPanel, mercados: readonly { readonly id: st
   return (p.sinPrecio ?? []).map((id) => mercados.find((m) => m.id === id)?.nombre ?? id);
 }
 
-function Productos(): JSX.Element {
+function Productos({ mostrarInicial = '' }: { mostrarInicial?: Mostrar }): JSX.Element {
   const { api, usuario, puedeVer } = useApp();
   const comercial = useConfiguracionComercial();
   const mercados = comercial.estado === 'lista' ? comercial.comercial.mercados : [];
   const carga = useCarga(async () => ({ productos: await api.llamar('listarProductos', {}), cot: await api.llamar('cotizacionesVigentes', {}) }), [], undefined, { alVolver: true });
-  const [mostrar, setMostrar] = useState<Mostrar>('');
+  const [mostrar, setMostrar] = useState<Mostrar>(mostrarInicial);
   const [abierto, setAbierto] = useState<{ producto: ProductoPanel | null; etiqueta: string } | null>(null);
   // Tras guardar, la lista se vuelve a leer: hasta que llegue, la fila muestra datos viejos y abrirla ofrecería editar sobre ellos.
   const [releyendo, setReleyendo] = useState<unknown>(null);
@@ -70,10 +72,10 @@ function Productos(): JSX.Element {
           const marca = marcaDe(productos);
           const ocultas = marca !== undefined;
           const conteos = marca?.conteosAbiertos ?? [];
-          const modo: Mostrar = ocultas && mostrar === 'bajo' ? '' : mostrar;
+          const modo: Mostrar = ocultas && (mostrar === 'bajo' || mostrar === 'agotado') ? '' : mostrar;
           const bajos = ocultas ? 0 : productos.filter((p) => p.bajoMinimo === true).length;
-          const filas = productos.filter((p) => (modo === 'bajo' ? p.bajoMinimo === true : modo === 'inactivo' ? !p.activo : true));
-          const opcionesMostrar = ocultas ? OPCIONES_MOSTRAR.filter((o) => o.valor !== 'bajo') : OPCIONES_MOSTRAR;
+          const filas = productos.filter((p) => (modo === 'bajo' ? p.bajoMinimo === true : modo === 'agotado' ? p.activo && p.stockTotal === 0 : modo === 'inactivo' ? !p.activo : true));
+          const opcionesMostrar = ocultas ? OPCIONES_MOSTRAR.filter((o) => o.valor !== 'bajo' && o.valor !== 'agotado') : OPCIONES_MOSTRAR;
           return (
             <>
               {ocultas && <AvisoConteoAbierto conteos={conteos} nombreAlmacen={nombreAlmacen} />}
@@ -144,9 +146,12 @@ function Productos(): JSX.Element {
  * El enlace «Ver movimientos» de Mermas lleva el producto en la ruta: `#/inventario/registro?producto=<id>`. El enrutador del
  * panel parte la ruta solo por «/», así que el parámetro llega pegado a la pestaña y se separa aquí.
  */
-export function separarSub(sub: string): { pestana: string; producto: string } {
+export function separarSub(sub: string): { pestana: string; producto: string; mostrar: Mostrar } {
   const [pestana = '', consulta = ''] = sub.split('?');
-  return { pestana, producto: new URLSearchParams(consulta).get('producto') ?? '' };
+  const q = new URLSearchParams(consulta);
+  // El Tablero de Inicio enlaza `#/inventario/productos?mostrar=bajo` (alertas de stock): abre la lista ya filtrada.
+  const m = q.get('mostrar');
+  return { pestana, producto: q.get('producto') ?? '', mostrar: m === 'bajo' || m === 'agotado' || m === 'inactivo' ? m : '' };
 }
 
 /** Aviso de conteo para quien no recibe la marca en las listas (el administrador); cajeros y supervisores lo ven en cada pestaña. */
@@ -157,7 +162,7 @@ function AvisoParaAdm(): JSX.Element | null {
 
 export function PantallaInventario({ sub: subCrudo }: { sub: string }): JSX.Element {
   const { usuario } = useApp();
-  const { pestana: sub, producto } = separarSub(subCrudo);
+  const { pestana: sub, producto, mostrar } = separarSub(subCrudo);
   const items = PESTANAS.filter((p) => (p.id === 'ajuste' || p.id === 'csv' ? usuario.rol === 'adm' || p.id === 'csv' : true));
   const actual = items.some((i) => i.id === sub) ? sub : 'productos';
   return (
@@ -168,7 +173,7 @@ export function PantallaInventario({ sub: subCrudo }: { sub: string }): JSX.Elem
       </div>
       <Pestanas etiqueta="Secciones de inventario" base="inventario" actual={actual} items={items} />
       {usuario.rol === 'adm' && actual !== 'conteo' && <AvisoParaAdm />}
-      {actual === 'productos' && <Productos />}
+      {actual === 'productos' && <Productos key={mostrar} mostrarInicial={mostrar} />}
       {actual === 'existencias' && <ExistenciasPorAlmacen />}
       {actual === 'ingreso' && <Ingreso />}
       {actual === 'traspasos' && <Traspaso />}

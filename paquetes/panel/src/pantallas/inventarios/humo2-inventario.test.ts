@@ -145,8 +145,11 @@ describe('9.4 mermas: existencia actual y Ver movimientos', () => {
     render(e.envolver(h(ProveedorGuardia, null, h(PantallaMermas, {}))));
     const enlace = await screen.findByRole('link', { name: /Ver movimientos de/ });
     expect(enlace.getAttribute('href')).toBe(enlaceMovimientos('cable-hdmi'));
-    expect(separarSub('registro?producto=cable-hdmi')).toEqual({ pestana: 'registro', producto: 'cable-hdmi' });
-    expect(separarSub('registro')).toEqual({ pestana: 'registro', producto: '' });
+    expect(separarSub('registro?producto=cable-hdmi')).toEqual({ pestana: 'registro', producto: 'cable-hdmi', mostrar: '' });
+    expect(separarSub('registro')).toEqual({ pestana: 'registro', producto: '', mostrar: '' });
+    expect(separarSub('productos?mostrar=bajo')).toEqual({ pestana: 'productos', producto: '', mostrar: 'bajo' });
+    expect(separarSub('productos?mostrar=agotado')).toEqual({ pestana: 'productos', producto: '', mostrar: 'agotado' });
+    expect(separarSub('productos?mostrar=otro')).toEqual({ pestana: 'productos', producto: '', mostrar: '' });
   });
 });
 

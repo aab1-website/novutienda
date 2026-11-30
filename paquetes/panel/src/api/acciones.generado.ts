@@ -29,6 +29,7 @@ export const ROLES_ACCION: Readonly<Record<string, readonly Rol[]>> = {
   'inventarios.conteos': ['caj', 'sup', 'adm'],
   'inventarios.exportarCsv': ['sup', 'adm'],
   'inventarios.exportarTotal': ['adm'],
+  'inventarios.resumenPeriodo': ['sup', 'adm'],
   'pos.abrirTurno': ['caj', 'sup', 'adm'],
   'pos.cerrarTurno': ['caj', 'sup', 'adm'],
   'pos.cerrarTurnoForzado': ['adm'],
