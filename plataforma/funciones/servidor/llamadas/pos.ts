@@ -9,10 +9,11 @@ import {
   guardarConfigPos, leerAnulacionPeriodo, leerCobroCredito, leerConfigPos, leerMovimientoCaja, leerTurno, leerVenta, MAX_DOCS_PERIODO, resumirPeriodo, proyectarTurno, registrarMovimientoCaja, resolverAprobacion, solicitarAnulacion, solicitarAprobacion,
   AGRUPACIONES_REPORTE, csvReporteAgrupado, csvReporteAnulaciones, csvReporteCaja, csvReporteCierres, csvReporteCreditos, csvReporteDescuentos, leerAnulacionDetalle, leerCreditoReporte, leerTurnoCerrado,
   reporteAgrupado, reporteAnulaciones, reporteCaja, reporteCierres, reporteCreditos, reporteDescuentos,
-  type AgregadoVentasMoneda, type AgrupacionReporte, type Carrito, type CobroCreditoEntrada, type EntradaResumenPeriodo, type EstadoMulta, type MovimientoCaja, type MultaEntrada, type MovimientoCajaEntrada, type SolicitudAprobacion, type VentaPos,
+  type AgregadoVentasMoneda, type AgrupacionReporte, type CatalogoReporte, type Carrito, type CobroCreditoEntrada, type EntradaResumenPeriodo, type EstadoMulta, type MovimientoCaja, type MultaEntrada, type MovimientoCajaEntrada, type SolicitudAprobacion, type VentaPos,
 } from '@novutienda/pos';
 import { leerCotizacionDe, mercadosDe, registrarAuditoria, validarRangoPeriodo, zonaPrincipal, SinCotizacionUtilizable, tieneTipoCambio, type CopiaCotizacion, type LimiteTasa } from '@novutienda/nucleo';
 import { crearLimiteTasa } from '../../../conectores/firebase/index.js';
+import { MAX_IDS_REPORTE } from '../../../coordinador/index.js';
 import { accion, actorPos, type Contexto, type TablaImplementaciones } from './marco.js';
 import { LIMITE, MS, OBJETO, UID, UUID, VACIO, objeto, validarRango, TEXTO } from './comunes.js';
 
@@ -75,15 +76,32 @@ async function leerCreditosPendientes(c: Contexto): Promise<{ creditos: ReturnTy
   return { creditos: snap.docs.slice(0, MAX_FILAS_CSV).map((x) => leerCreditoReporte(datosDe(x))), truncado: snap.size > MAX_FILAS_CSV };
 }
 
+/** Partes de a lo sumo `n` elementos (el puerto del coordinador rechaza más de `MAX_IDS_REPORTE` ids por llamada). */
+function enTandas<T>(xs: readonly T[], n: number): T[][] {
+  const salida: T[][] = [];
+  for (let i = 0; i < xs.length; i += n) salida.push(xs.slice(i, i + n));
+  return salida;
+}
+
+/** Catálogo VIGENTE (categoría y marca de hoy) de los productos de las ventas del período, pedido por tandas al puerto del coordinador. */
+async function catalogoDeVentas(c: Contexto, entrada: EntradaResumenPeriodo): Promise<CatalogoReporte> {
+  const ids = new Set<string>();
+  for (const v of [...entrada.ventasCreadas, ...entrada.ventasAnuladas]) for (const l of v.lineas) if (l.productoId !== '') ids.add(l.productoId);
+  const catalogo: Record<string, { categoria: string | null; marca: string | null }> = {};
+  for (const tanda of enTandas([...ids], MAX_IDS_REPORTE)) Object.assign(catalogo, await c.e.reportesPos.datosReporteProductos(c.tenantId, tanda));
+  return catalogo;
+}
+
 /**
- * Cada reporte lee solo lo que necesita y devuelve `{ ...reporte, truncado }`. `catalogo` de categoría y marca: aún sin fuente
- * (TODO: puerto del coordinador pendiente de S1), así que todo cae en «Sin categoría» / «Sin marca».
+ * Cada reporte lee solo lo que necesita y devuelve `{ ...reporte, truncado }`. Los de ventas por categoría y marca piden el
+ * catálogo vigente al puerto del coordinador (la línea de venta no guarda ni categoría ni marca).
  */
 async function armarReporte(c: Contexto, desdeMs: number, hastaMs: number, monedas: readonly string[], tipo: 'ventas' | 'anulaciones' | 'descuentos' | 'cierres' | 'caja' | 'creditos' | 'multas', agrupacion?: AgrupacionReporte): Promise<{ reporte: Record<string, unknown>; csv: () => string; truncado: boolean }> {
   switch (tipo) {
     case 'ventas': {
       const entrada = await leerPeriodo(c, desdeMs, hastaMs, monedas);
-      const r = reporteAgrupado(entrada, agrupacion ?? 'moneda'); // TODO(S1): pasar el catálogo vigente por el puerto del coordinador para categoría y marca.
+      const catalogo = agrupacion === 'categoria' || agrupacion === 'marca' ? await catalogoDeVentas(c, entrada) : undefined;
+      const r = reporteAgrupado(entrada, agrupacion ?? 'moneda', catalogo);
       return { reporte: { ...r, resumen: resumirPeriodo(entrada) }, csv: () => csvReporteAgrupado(r), truncado: entrada.truncado };
     }
     case 'anulaciones': {

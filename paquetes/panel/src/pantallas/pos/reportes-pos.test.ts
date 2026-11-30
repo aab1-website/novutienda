@@ -51,17 +51,17 @@ const celdaTotal = (b: HTMLElement, titulo: string): string | null | undefined =
 };
 
 describe('lista REPORTES_POS', () => {
-  it('trae los 12 reportes del grupo «Ventas y caja» con la forma de ReporteDef', () => {
-    expect(REPORTES_POS).toHaveLength(12);
-    expect(new Set(REPORTES_POS.map((r) => r.id)).size).toBe(12);
+  it('trae los 14 reportes del grupo «Ventas y caja» con la forma de ReporteDef', () => {
+    expect(REPORTES_POS).toHaveLength(14);
+    expect(new Set(REPORTES_POS.map((r) => r.id)).size).toBe(14);
     for (const r of REPORTES_POS) {
       expect(r.grupo).toBe('Ventas y caja');
       expect(['venta', 'supervision']).toContain(r.pantalla);
       expect(typeof r.Componente).toBe('function');
       expect(r.titulo.length).toBeGreaterThan(3);
     }
-    // Categoría y marca salen de la lista hasta conectar el catálogo.
-    expect(REPORTES_POS.some((r) => r.id.endsWith('categoria') || r.id.endsWith('marca'))).toBe(false);
+    // Categoría y marca están en la lista: el servidor las agrupa con el catálogo vigente.
+    expect(REPORTES_POS.filter((r) => r.id === 'ventas-por-categoria' || r.id === 'ventas-por-marca')).toHaveLength(2);
   });
 });
 
@@ -122,6 +122,19 @@ describe('ventas por vendedor, con dos monedas', () => {
     ver(e, ventas('producto'));
     await bloque('Bolivianos');
     expect(document.body.textContent).not.toContain('según la categoría y marca vigentes');
+  });
+
+  it('categoría y marca agrupan con el catálogo vigente (no caen en «Sin categoría»)', async () => {
+    const e = await jornada();
+    const p = datosPeriodo(hoy());
+    const porCategoria = (await e.api.llamar('reporteVentas', { ...p, agrupacion: 'categoria' })) as ReporteVentasProductoVista;
+    expect(porCategoria.filas.map((f) => f.clave)).toEqual(['accesorios', 'accesorios']);
+    const porMarca = (await e.api.llamar('reporteVentas', { ...p, agrupacion: 'marca' })) as ReporteVentasProductoVista;
+    expect(porMarca.filas.every((f) => f.clave === 'Cabletec')).toBe(true);
+    const resumen = (await e.api.llamar('resumenPeriodo', p)).resumen;
+    for (const m of resumen.monedas) expect(porCategoria.totales[m]?.importe).toBe(resumen.porMoneda[m]?.neto);
+    const csv = await e.api.llamar('exportarReporteCsv', { reporte: 'ventas', agrupacion: 'marca', ...p });
+    expect(csv.csv).toContain('Cabletec');
   });
 
   it('avisa cuando las cifras son parciales (truncado)', async () => {

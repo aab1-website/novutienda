@@ -476,7 +476,7 @@ export function ReporteCreditos({ periodo }: { periodo: Periodo }): JSX.Element 
 // ---- La lista que monta la página Reportes ----
 
 const VENTAS_Y_CAJA = 'Ventas y caja';
-// const SEGUN_VIGENTES = 'según la categoría y marca vigentes'; // vuelve con categoría y marca
+const SEGUN_VIGENTES = 'según la categoría y marca vigentes';
 const porAgrupacion = (agrupacion: AgrupacionReporteVista) => ({ periodo }: { periodo: Periodo }): JSX.Element => <ReporteVentas periodo={periodo} agrupacion={agrupacion} />;
 const de = (id: string, titulo: string, descripcion: string, Componente: (p: { periodo: Periodo }) => JSX.Element | null, pantalla: 'venta' | 'supervision' = 'supervision'): ReporteDef => ({ id, grupo: VENTAS_Y_CAJA, titulo, descripcion, pantalla, Componente });
 
@@ -488,10 +488,8 @@ export const REPORTES_POS: readonly ReporteDef[] = [
   de('ventas-por-medio', 'Ventas por medio de pago', 'Lo cobrado en efectivo, con QR, por transferencia y a crédito.', porAgrupacion('medio')),
   de('ventas-por-moneda', 'Ventas por moneda', 'Lo vendido en cada moneda, sin convertir.', porAgrupacion('moneda')),
   de('ventas-por-producto', 'Ventas por producto', 'Unidades e importe de cada producto vendido.', porAgrupacion('producto')),
-  // «Por categoría» y «por marca» vuelven a esta lista al conectar el puerto `datosReporteProductos` (sesión Central, PR #262):
-  // hasta entonces el servidor no tiene catálogo y todo caería en «Sin categoría» / «Sin marca».
-  // de('ventas-por-categoria', 'Ventas por categoría', `Unidades e importe por categoría, ${SEGUN_VIGENTES}.`, porAgrupacion('categoria')),
-  // de('ventas-por-marca', 'Ventas por marca', `Unidades e importe por marca, ${SEGUN_VIGENTES}.`, porAgrupacion('marca')),
+  de('ventas-por-categoria', 'Ventas por categoría', `Unidades e importe por categoría, ${SEGUN_VIGENTES}.`, porAgrupacion('categoria')),
+  de('ventas-por-marca', 'Ventas por marca', `Unidades e importe por marca, ${SEGUN_VIGENTES}.`, porAgrupacion('marca')),
   de('anulaciones', 'Anulaciones', 'Ventas anuladas, con quién lo pidió, quién lo aprobó y lo que se devolvió.', ReporteAnulaciones),
   de('descuentos', 'Descuentos', 'Ventas con descuento y quién lo aprobó.', ReporteDescuentos),
   de('cierres-de-turno', 'Cierres de turno', 'Lo esperado y lo contado al cerrar cada turno, con faltantes y sobrantes.', ReporteCierres),

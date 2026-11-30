@@ -306,6 +306,10 @@ function anulacionesPeriodo(c: Contexto, e: { desde: string; hasta: string; zona
   return { anulaciones: entrada.anulaciones as readonly AnulacionDoble[], ventasAnuladas: entrada.ventasAnuladas, declaradas: entrada.declaradas };
 }
 
+/** Categoría y marca VIGENTES de cada producto (como el puerto `datosReporteProductos` del servidor); un producto que ya no existe no figura. */
+const catalogoProductosDoble = (c: Contexto): Record<string, { categoria: string | null; marca: string | null }> =>
+  Object.fromEntries([...c.e.productos.values()].map((p) => [p.id, { categoria: p.categoria.trim() === '' ? null : p.categoria, marca: (p.marca ?? '').trim() === '' ? null : (p.marca ?? null) }]));
+
 const cierresPeriodo = (c: Contexto, desdeMs: number, hastaMs: number): TurnoPos[] =>
   [...c.e.turnos.values()].filter((t) => t.estado !== 'abierto' && t.cerradoEnMs !== undefined && t.cerradoEnMs >= desdeMs && t.cerradoEnMs < hastaMs);
 
@@ -927,8 +931,7 @@ export const handlersPos: {
   },
   reporteVentas: (c, e) => {
     const { entrada } = periodoDoble(c, e);
-    // Como el servidor hoy: sin catálogo, así que categoría y marca caen en «Sin categoría» y «Sin marca».
-    const r = reporteAgrupadoDoble(entrada, e.agrupacion);
+    const r = reporteAgrupadoDoble(entrada, e.agrupacion, catalogoProductosDoble(c));
     return { filas: r.filas, totales: r.totales, resumen: resumirPeriodoDoble(entrada), truncado: false, ...('nota' in r && r.nota !== undefined ? { nota: r.nota } : {}), periodo: periodoDe(e) } as never;
   },
   reporteAnulaciones: (c, e) => {
@@ -961,7 +964,7 @@ export const handlersPos: {
     const p = { desde: e.desde, hasta: e.hasta, zona: e.zona };
     const { entrada, desdeMs, hastaMs } = periodoDoble(c, p);
     switch (e.reporte) {
-      case 'ventas': return { csv: csvReporteAgrupadoDoble(reporteAgrupadoDoble(entrada, e.agrupacion ?? 'moneda')), truncado: false };
+      case 'ventas': return { csv: csvReporteAgrupadoDoble(reporteAgrupadoDoble(entrada, e.agrupacion ?? 'moneda', catalogoProductosDoble(c))), truncado: false };
       case 'anulaciones': return { csv: csvReporteAnulacionesDoble(reporteAnulacionesDoble(anulacionesPeriodo(c, p))), truncado: false };
       case 'descuentos': return { csv: csvReporteDescuentosDoble(reporteDescuentosDoble(entrada.ventasCreadas, entrada.declaradas)), truncado: false };
       case 'multas': return { csv: csvReporteMultasDoble(reporteMultasDoble([...multasDe(c).values()].filter((m) => visibleDoble(m, c.rol) && m.creadoEnMs >= desdeMs && m.creadoEnMs < hastaMs), c.e.comercial.monedasCaja)), truncado: false };
