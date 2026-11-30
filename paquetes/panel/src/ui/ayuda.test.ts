@@ -78,11 +78,24 @@ describe('BotonAyuda', () => {
     expect(screen.getByRole('link', { name: 'Abrir el manual de esta pantalla' }).getAttribute('href')).toBe('#/manual/venta?pestana=Traspasos');
   });
   it('el selector de período de Inicio no cuenta como pestaña', () => {
-    document.body.innerHTML = '<div class="inicio-periodo"><nav class="pestanas"><a aria-current="page">Hoy</a></nav></div>';
-    expect(pestanaActiva()).toBeNull();
-    document.body.innerHTML += '<nav class="pestanas"><a aria-current="page">Acciones</a></nav>';
-    expect(pestanaActiva()).toBe('Acciones');
-    document.body.innerHTML = '';
+    // Barra de pestañas armada con nodos (sin innerHTML): `<nav class="pestanas"><a aria-current="page">texto</a></nav>`.
+    const barra = (texto: string): HTMLElement => {
+      const nav = document.createElement('nav');
+      nav.className = 'pestanas';
+      const a = document.createElement('a');
+      a.setAttribute('aria-current', 'page');
+      a.textContent = texto;
+      nav.append(a);
+      return nav;
+    };
+    const raiz = document.createElement('div');
+    const periodo = document.createElement('div');
+    periodo.className = 'inicio-periodo';
+    periodo.append(barra('Hoy'));
+    raiz.append(periodo);
+    expect(pestanaActiva(raiz)).toBeNull();
+    raiz.append(barra('Acciones'));
+    expect(pestanaActiva(raiz)).toBe('Acciones');
   });
   it('el enlace codifica el nombre de la pestaña tal como se ve', () => {
     expect(enlaceManual('registro', '¿Todo cuadra?')).toBe(`#/manual/registro?pestana=${encodeURIComponent('¿Todo cuadra?')}`);
