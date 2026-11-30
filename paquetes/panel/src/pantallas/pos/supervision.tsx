@@ -10,6 +10,7 @@ import { monedasDelTurno, proyectarTurno } from './arqueo.js';
 import { nombreDeAccion, ACCIONES_AUDITORIA } from './nombres-auditoria.js';
 import { CancelarConMotivo } from './venta-carritos.js';
 import { DepositosDelPeriodo } from './depositos.js';
+import { MultasSupervision } from './multas.js';
 import { aCsv, descargarTexto } from '../../util/csv.js';
 import { formatearMonto, textoACentavos } from '../../util/dinero.js';
 import { rangoUltimoMes, validarRango } from '../../util/rango.js';
@@ -227,12 +228,12 @@ function Auditoria(): JSX.Element {
 }
 
 export function PantallaSupervision({ sub }: { sub: string }): JSX.Element {
-  const actual = sub === 'auditoria' ? 'auditoria' : sub === 'depositos' ? 'depositos' : 'vivo';
+  const actual = sub === 'auditoria' ? 'auditoria' : sub === 'depositos' ? 'depositos' : sub === 'multas' ? 'multas' : 'vivo';
   return (
     <div>
       <h1>Supervisión</h1>
-      <Pestanas etiqueta="Supervisión" base="supervision" actual={actual} items={[{ id: 'vivo', titulo: 'En vivo' }, { id: 'depositos', titulo: 'Depósitos' }, { id: 'auditoria', titulo: 'Auditoría y CSV' }]} />
-      {actual === 'vivo' ? <><EnVivo /><CarritosAbiertos /></> : actual === 'depositos' ? <DepositosDelPeriodo /> : <><ExportarVentas /><Auditoria /></>}
+      <Pestanas etiqueta="Supervisión" base="supervision" actual={actual} items={[{ id: 'vivo', titulo: 'En vivo' }, { id: 'depositos', titulo: 'Depósitos' }, { id: 'multas', titulo: 'Multas' }, { id: 'auditoria', titulo: 'Auditoría y CSV' }]} />
+      {actual === 'vivo' ? <><EnVivo /><CarritosAbiertos /></> : actual === 'depositos' ? <DepositosDelPeriodo /> : actual === 'multas' ? <MultasSupervision /> : <><ExportarVentas /><Auditoria /></>}
     </div>
   );
 }

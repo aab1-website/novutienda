@@ -14,6 +14,7 @@ export const FOTO_MENU_L2: readonly { readonly id: string; readonly titulo: stri
   { id: 'tipoCambio', titulo: 'Tipo de cambio', roles: ['adm'] },
   { id: 'registro', titulo: 'Registro del sistema', roles: ['sup', 'adm'] },
   { id: 'configuracion', titulo: 'Configuración', roles: ['adm'] },
+  { id: 'respaldo', titulo: 'Copia de seguridad', roles: ['adm'] },
   { id: 'manual', titulo: 'Manual', roles: ['caj', 'sup', 'adm'] },
 ];
 

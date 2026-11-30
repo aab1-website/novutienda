@@ -27,7 +27,7 @@ describe('catálogo de tipos de caja', () => {
     const e = crearEntorno();
     const r = await leerTiposCaja(e.deps, T, caj);
     expect(r.egreso.map((t) => t.id)).toEqual(['otro-egreso', 'deposito-banco']);
-    expect(r.ingreso.map((t) => t.id)).toEqual(['otro-ingreso', 'anulacion-deposito']);
+    expect(r.ingreso.map((t) => t.id)).toEqual(['otro-ingreso', 'anulacion-deposito', 'pago-multa']);
     expect(r.egreso.filter((t) => t.sistema === true).map((t) => t.nombre)).toEqual(['Depósito en banco']);
     expect(r.ingreso.find((t) => t.id === 'otro-ingreso')).toMatchObject({ nombre: 'Otro ingreso', activo: true, exigeComprobante: false });
     expect(e.db.dato(ruta)).toBeUndefined();
@@ -44,7 +44,7 @@ describe('catálogo de tipos de caja', () => {
       ingreso: [{ id: 'otro-ingreso', nombre: 'Otro ingreso', activo: true, exigeComprobante: false }, { nombre: 'Sobrante de caja', activo: true, exigeComprobante: false }],
     });
     expect(r.egreso.map((t) => t.id)).toEqual(['otro-egreso', 'compra-de-insumos', 'pago-multa-2', 'deposito-banco']);
-    expect(r.ingreso.map((t) => t.id)).toEqual(['otro-ingreso', 'sobrante-de-caja', 'anulacion-deposito']);
+    expect(r.ingreso.map((t) => t.id)).toEqual(['otro-ingreso', 'sobrante-de-caja', 'anulacion-deposito', 'pago-multa']);
     const doc = e.db.dato(ruta) as { egreso: unknown[]; actualizadoPor: string; actualizadoEnMs: number };
     expect(doc.egreso).toHaveLength(3);
     expect(doc.actualizadoPor).toBe(adm.uid);

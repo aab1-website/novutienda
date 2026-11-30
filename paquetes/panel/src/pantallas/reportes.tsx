@@ -3,11 +3,10 @@
 // recibe `{ periodo }` y lo monta el compositor (`ui/app.tsx`); los que ya existen en otra pantalla se enlazan. Un reporte
 // cuya pantalla el rol no ve (o de un módulo apagado) no aparece. Las cifras las calcula el servidor: el panel no suma.
 import type { JSX } from 'preact';
-import { useState } from 'preact/hooks';
-import type { Periodo, TipoPeriodo } from '@novutienda/nucleo';
+import type { Periodo } from '@novutienda/nucleo';
 import { Alerta, Cargando } from '../ui/comun.js';
 import { useApp } from '../ui/contexto.js';
-import { SelectorPeriodo, textoPeriodo, usePeriodo } from '../ui/periodo.js';
+import { SelectorPeriodo, textoPeriodo, usePeriodo, useTipoPeriodoGuardado } from '../ui/periodo.js';
 
 /** Un reporte del índice: o se abre aquí con el período común (`Componente`) o lleva a su pantalla (`destino`). */
 export interface ReporteDef {
@@ -31,8 +30,6 @@ export const REPORTES_EXISTENTES: readonly ReporteDef[] = [
   { id: 'ventas-csv', grupo: 'Ventas y caja', titulo: 'Exportar ventas y auditoría del punto de venta', descripcion: 'Todas las ventas de un rango de fechas en CSV.', pantalla: 'supervision', destino: '#/supervision/auditoria' },
   { id: 'existencias', grupo: 'Inventario', titulo: 'Existencias por almacén', descripcion: 'Cuánto hay de cada producto en cada almacén.', pantalla: 'inventario', destino: '#/inventario/existencias' },
   { id: 'movimientos', grupo: 'Inventario', titulo: 'Registro de acciones del inventario', descripcion: 'Ingresos, traspasos, ajustes, ventas y pedidos, con el saldo que quedó.', pantalla: 'inventario', destino: '#/inventario/registro' },
-  { id: 'traspasos', grupo: 'Inventario', titulo: 'Traspasos', descripcion: 'Mercadería que pasó de un almacén a otro.', pantalla: 'inventario', destino: '#/inventario/traspasos' },
-  { id: 'mermas', grupo: 'Inventario', titulo: 'Mermas', descripcion: 'Productos dañados o perdidos, con su estado.', pantalla: 'mermas', destino: '#/mermas' },
   { id: 'recibos', grupo: 'Recibos', titulo: 'Recibos emitidos', descripcion: 'Recibos y su envío por WhatsApp.', pantalla: 'recibos', destino: '#/recibos' },
   { id: 'registro', grupo: 'Sistema', titulo: 'Registro del sistema', descripcion: 'Qué se hizo, quién y cuándo.', pantalla: 'registro', destino: '#/registro/acciones' },
   { id: 'sesiones', grupo: 'Sistema', titulo: 'Inicios de sesión', descripcion: 'Quién entró al panel y cuándo.', pantalla: 'registro', destino: '#/registro/sesiones' },
@@ -75,7 +72,7 @@ function Indice({ reportes }: { reportes: readonly ReporteDef[] }): JSX.Element 
 }
 
 function Reporte({ r }: { r: ReporteDef & { Componente: NonNullable<ReporteDef['Componente']> } }): JSX.Element {
-  const [tipo, setTipo] = useState<TipoPeriodo>('hoy');
+  const [tipo, setTipo] = useTipoPeriodoGuardado('reportes', 'hoy');
   const control = usePeriodo(tipo);
   const res = control.resultado;
   return (

@@ -9,6 +9,7 @@ import { useApp } from '../../ui/contexto.js';
 import { useAccion, useCarga } from '../../ui/hooks.js';
 import { efectivoEsperado, TOTALES_VACIOS } from './arqueo.js';
 import { formatearMonto, textoACentavos } from '../../util/dinero.js';
+import { MultasPendientes } from './multas.js';
 
 export function VentaCaja({ turno, alCambiar }: { turno: TurnoPos; alCambiar: () => void }): JSX.Element {
   const comercial = useConfiguracionComercial();
@@ -98,6 +99,7 @@ function VentaCajaLista({ turno, alCambiar, monedas }: { turno: TurnoPos; alCamb
           </Boton>
         </form>
       </Seccion>
+      <MultasPendientes alCambiar={() => { movs.recargar(); alCambiar(); }} />
       <Seccion titulo="Movimientos del turno">
         {movs.cargando && <Cargando />}
         {movs.error && <ErrorCarga error={movs.error} reintentar={movs.recargar} />}

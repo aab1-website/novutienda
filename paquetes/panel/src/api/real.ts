@@ -350,6 +350,20 @@ export const TRADUCCION: { readonly [N in NombreCallable]: Traduccion<N> } = {
       return { csv: String(campo(r, 'csv')), truncado: campo(r, 'truncado') === true };
     },
   },
+  exportarRespaldoPos: {
+    usa: ['pos.exportarRespaldo'],
+    ejecutar: async (c) => {
+      const r = await c.llamar('pos', 'exportarRespaldo', {});
+      return { hojas: campo<Salida<'exportarRespaldoPos'>['hojas']>(r, 'hojas'), recortado: campo(r, 'recortado') === true };
+    },
+  },
+  exportarRespaldoRecibos: {
+    usa: ['recibos.exportarRespaldo'],
+    ejecutar: async (c) => {
+      const r = await c.llamar('recibos', 'exportarRespaldo', {});
+      return { hojas: campo<Salida<'exportarRespaldoRecibos'>['hojas']>(r, 'hojas'), recortado: campo(r, 'recortado') === true };
+    },
+  },
   listarAuditoria: {
     usa: ['consola.auditoria'],
     ejecutar: async (c, e) => lista(await c.llamar('consola', 'auditoria', sinVacios({ desde: e.desde === undefined ? undefined : msDeFecha(e.desde, false), hasta: e.hasta === undefined ? undefined : msDeFecha(e.hasta, true), accion: e.accion, uid: e.uid, limite: e.limite })), 'entradas') as never,
@@ -391,6 +405,22 @@ export const TRADUCCION: { readonly [N in NombreCallable]: Traduccion<N> } = {
   guardarTiposCaja: directa('pos', 'guardarTiposCaja'),
   registrarDeposito: directa('pos', 'registrarDeposito'),
   anularDeposito: directa('pos', 'anularDeposito'),
+  // Multas a vendedores.
+  imponerMulta: directa('pos', 'imponerMulta'),
+  pagarMulta: directa('pos', 'pagarMulta'),
+  anularMulta: directa('pos', 'anularMulta'),
+  listarMultas: {
+    usa: ['pos.multas'],
+    ejecutar: async (c, e) => lista(await c.llamar('pos', 'multas', sinVacios({ estado: e.estado, limite: 200 })), 'multas') as never,
+  },
+  misMultas: {
+    usa: ['pos.misMultas'],
+    ejecutar: async (c, e) => lista(await c.llamar('pos', 'misMultas', sinVacios({ estado: e.estado })), 'multas') as never,
+  },
+  reporteMultas: {
+    usa: ['pos.reporteMultas'],
+    ejecutar: async (c, e) => (await c.llamar('pos', 'reporteMultas', { desde: e.desde, hasta: e.hasta, zona: e.zona })) as never,
+  },
 
   // ---- Inventarios ----
   // Alta, edición y cambio de precio viven en Inventarios: precios y costo en centavos de USD, sin conversión; `null` vacía
@@ -692,6 +722,17 @@ export const TRADUCCION: { readonly [N in NombreCallable]: Traduccion<N> } = {
     usa: ['consola.alertas'],
     ejecutar: async (c, e) =>
       lista(await c.llamar('consola', 'alertas', sinVacios({ limite: e.limite })), 'alertas').map((a) => ({ id: texto(a['id']), tipo: texto(a['tipo']), mercado: texto(a['mercado']), fecha: texto(a['fecha']) })),
+  },
+  exportarRespaldoAuditoria: {
+    usa: ['consola.exportarRespaldo'],
+    ejecutar: async (c) => {
+      const r = (await c.llamar('consola', 'exportarRespaldo', {})) as Obj;
+      const hojas = lista(r, 'hojas').map((h) => ({
+        nombre: texto(h['nombre']),
+        filas: (Array.isArray(h['filas']) ? h['filas'] : []).map((f) => (Array.isArray(f) ? f.map((x) => (typeof x === 'string' || typeof x === 'number' ? String(x) : '')) : [])),
+      }));
+      return { hojas, recortado: r['recortado'] === true };
+    },
   },
   conciliar: {
     usa: ['consola.conciliar'],

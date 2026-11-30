@@ -24,6 +24,8 @@ export const manifiestoPanel: ManifiestoModulo = {
     { id: 'usuarios', titulo: 'Usuarios', orden: 80, roles: ['adm'] },
     { id: 'tipoCambio', titulo: 'Tipo de cambio', orden: 85, roles: ['adm'] },
     { id: 'configuracion', titulo: 'Configuración', orden: 90, roles: ['adm'] },
+    // Copia de seguridad (D8, 29/11/2026): descarga única en Excel de los módulos encendidos; solo administrador.
+    { id: 'respaldo', titulo: 'Copia de seguridad', orden: 92, roles: ['adm'] },
     { id: 'manual', titulo: 'Manual', orden: 95, roles: ['caj', 'sup', 'adm'] },
   ],
   // Las acciones de usuarios y `modulosActivos` (Central) viajan en el callable `consola`.
@@ -54,6 +56,8 @@ export const manifiestoPanel: ManifiestoModulo = {
     { callable: 'consola', nombre: 'alertas', roles: ['sup', 'adm'], propietario: false },
     { callable: 'consola', nombre: 'auditoria', roles: ['sup', 'adm'], propietario: false },
     { callable: 'consola', nombre: 'registrarInicioSesion', roles: ['caj', 'sup', 'adm'], propietario: false },
+    // Copia de seguridad completa (D8): la hoja de auditoría la entrega Central; la pantalla que junta las hojas es de inventarios.
+    { callable: 'consola', nombre: 'exportarRespaldo', roles: ['adm'], propietario: false },
     // Diagnóstico de conciliación en vivo (PR-13): ¿cuadran ventas, pedidos, inventario y caja? Solo administrador.
     { callable: 'consola', nombre: 'conciliar', roles: ['adm'], propietario: false },
   ],
