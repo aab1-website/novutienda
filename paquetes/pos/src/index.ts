@@ -45,3 +45,5 @@ export type {
   AgrupacionProductos, AgrupacionReporte, AgrupacionVentas, AnulacionDetalle, CatalogoReporte, CreditoReporte, FilaAnulacion, FilaCaja, FilaCierre, FilaCredito, FilaDescuento, FilaMedio, FilaProducto, FilaVentas,
   ReporteAgrupado, ReporteAnulaciones, ReporteCaja, ReporteCierres, ReporteCreditos, ReporteDescuentos, ReporteMedios, ReporteProductos, ReporteVentas, TipoMovimientoReporte, TotalCaja, TotalCierre, TotalVentas, TramoCredito, TurnoCerrado,
 } from './reportes.js';
+export { armarRespaldoPos, fechaHoraDeMs, HOJAS_RESPALDO_POS, MAX_DOCS_RESPALDO, MAX_FILAS_DERIVADAS_RESPALDO, zonaDeFechas } from './respaldo.js';
+export type { CeldaRespaldo, DocRespaldo, EntradaRespaldoPos, HojaRespaldo, ResultadoRespaldo } from './respaldo.js';
