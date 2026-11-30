@@ -23,7 +23,7 @@ Pestañas: «Productos y existencias», «Existencias por almacén», «Ingreso�
 
 1. Verá la lista de productos con su existencia en «Tienda», «Depósito 1» y «Depósito 2», el «Total» y el «Estado»: «Disponible», «Bajo el mínimo», «Agotado» o «Inactivo».
 2. Para buscar, escriba en «Buscar por nombre, SKU, categoría o marca». El SKU es el código con que su negocio identifica el producto.
-3. En «Mostrar» elija «Todos», «Bajo el mínimo» o «Inactivos». Si hay productos bajo el mínimo, arriba aparece un aviso con el botón «Ver».
+3. En «Mostrar» elija «Todos», «Bajo el mínimo», «Agotados» o «Inactivos». Si hay productos bajo el mínimo, arriba aparece un aviso con el botón «Ver». Desde «Inicio», las cifras de «Alertas de stock» abren esta lista ya filtrada. Mientras hay un conteo abierto, el supervisor no ve las opciones «Bajo el mínimo» y «Agotados».
 4. Pulse «Datos del producto» para ver o editar un producto. Se abre un panel a la derecha.
    - El supervisor ve «Solo el administrador edita productos y precios. Usted puede consultar los datos.» y el botón «Cerrar».
    - El administrador puede cambiar «Nombre», «Categoría», «Marca», «Garantía (meses)», «Mínimo de existencias» y la casilla «Activo». El SKU no se cambia. También los precios («Precio base (BOB)» u otro por cada lista de precios) y, solo para el administrador, «Costo» con su margen.
