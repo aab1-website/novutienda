@@ -67,8 +67,8 @@ describe('resumirPeriodo', () => {
     const b = r.porMoneda['BOB'];
     expect(b?.cobradoPorMedio).toEqual({ efectivo: 5000 + 4000 + 2500, qr: 6000, transferencia: 0, credito: 9000 });
     expect(b?.cobrosCredito).toEqual({ cantidad: 1, monto: 2500 });
-    expect(b?.ingresos).toEqual({ cantidad: 1, monto: 700 });
-    expect(b?.egresos).toEqual({ cantidad: 1, monto: 200 });
+    expect(b?.ingresos).toEqual({ cantidad: 1, monto: 700, porTipo: { 'sin-tipo': { nombre: 'Sin tipo', cantidad: 1, monto: 700 } } });
+    expect(b?.egresos).toEqual({ cantidad: 1, monto: 200, porTipo: { 'sin-tipo': { nombre: 'Sin tipo', cantidad: 1, monto: 200 } } });
   });
 
   it('conciliación: con todo el turno dentro del período coincide con reconstruirTotales por moneda', () => {

@@ -42,6 +42,10 @@ const ACCIONES_POS: readonly (readonly [string, readonly Rol[]])[] = [
   ['exportarVentasCsv', ['sup', 'adm']],
   ['exportarMovimientosCajaCsv', ['sup', 'adm']],
   ['exportarRespaldo', ['adm']],
+  ['leerTiposCaja', ['caj', 'sup', 'adm']],
+  ['guardarTiposCaja', ['adm']],
+  ['registrarDeposito', ['caj', 'sup', 'adm']],
+  ['anularDeposito', ['sup', 'adm']],
 ];
 
 /**

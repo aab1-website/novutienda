@@ -27,7 +27,14 @@ export type { AprobacionPos, SolicitudAprobacion } from './aprobaciones.js';
 export { aprobarAnulacion, solicitarAnulacion } from './anulacion.js';
 export type { ReembolsoAnulacion, ResultadoAnulacion } from './anulacion.js';
 export { registrarMovimientoCaja } from './caja.js';
-export type { MovimientoCaja, MovimientoCajaEntrada } from './caja.js';
+export type { AnulacionDeposito, MovimientoCaja, MovimientoCajaEntrada } from './caja.js';
+export { anularDeposito, registrarDeposito } from './depositos.js';
+export type { DepositoEntrada, ResultadoAnulacionDeposito } from './depositos.js';
+export {
+  CATALOGO_INICIAL, claveNombre, conTiposDelSistema, guardarTiposCaja, ID_ANULACION_DEPOSITO, ID_DEPOSITO_BANCO, ID_PAGO_MULTA, ID_SIN_TIPO, leerTiposCaja, MAX_TIPOS_POR_LISTA,
+  NOMBRE_SIN_TIPO, TIPO_ANULACION_DEPOSITO, TIPO_DEPOSITO_BANCO, TIPOS_RESERVADOS, TIPOS_SISTEMA,
+} from './tipos-caja.js';
+export type { CatalogoTiposCaja, ListaTipos, MontoPorTipo, ResumenDepositos, TipoCaja, TipoCajaVista } from './tipos-caja.js';
 export { cobrarCredito } from './creditos.js';
 export type { CobroCredito, CobroCreditoEntrada } from './creditos.js';
 export { aCsv, celdaCsv, csvMovimientosCaja, csvVentas, formatoMonto, MAX_FILAS_CSV, recortarExportacion } from './csv.js';
@@ -35,7 +42,7 @@ export type { CeldaCsv, CeldaMonto } from './csv.js';
 export { agregarVentas, FILAS_POR_PAGINA, filaTurno, leerAnulacion, MAX_DOCS_RESUMEN, paginar, resumirTurno, resumirTurnoAgregado } from './reporte.js';
 export type { AgregadoVentasMoneda, AnulacionReporte, FilaTurno, MontosPorMedio, ResumenMoneda, ResumenTurno } from './reporte.js';
 export { leerAnulacionPeriodo, leerCobroCredito, leerMovimientoCaja, MAX_DOCS_PERIODO, resumirPeriodo } from './resumen-periodo.js';
-export type { AnulacionPeriodo, CantidadMonto, EntradaResumenPeriodo, ResumenPeriodo, ResumenPeriodoMoneda, VentasYNeto } from './resumen-periodo.js';
+export type { AnulacionPeriodo, CantidadMonto, CantidadMontoPorTipo, EntradaResumenPeriodo, ResumenPeriodo, ResumenPeriodoMoneda, VentasYNeto } from './resumen-periodo.js';
 export {
   AGRUPACIONES_REPORTE, csvReporteAgrupado, csvReporteAnulaciones, csvReporteCaja, csvReporteCierres, csvReporteCreditos, csvReporteDescuentos, csvReporteMedios, csvReporteProductos, csvReporteVentas,
   importesDeVenta, leerAnulacionDetalle, leerCreditoReporte, leerTurnoCerrado, NOTA_CATEGORIA_VIGENTE, repartirEnCentavos, reporteAgrupado, reporteAnulaciones, reporteCaja, reporteCierres, reporteCreditos,
