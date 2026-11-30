@@ -46,6 +46,12 @@ const ACCIONES_POS: readonly (readonly [string, readonly Rol[]])[] = [
   ['guardarTiposCaja', ['adm']],
   ['registrarDeposito', ['caj', 'sup', 'adm']],
   ['anularDeposito', ['sup', 'adm']],
+  ['imponerMulta', ['sup', 'adm']],
+  ['pagarMulta', ['caj', 'sup', 'adm']],
+  ['anularMulta', ['sup', 'adm']],
+  ['multas', ['sup', 'adm']],
+  ['misMultas', ['caj', 'sup', 'adm']],
+  ['reporteMultas', ['sup', 'adm']],
 ];
 
 /**
@@ -72,6 +78,7 @@ export const manifiestoPos: ManifiestoModulo = {
     { ruta: 'creditos', lectura: ['sup', 'adm'], escritura: 'servidor' },
     { ruta: 'carritos', lectura: [], escritura: 'servidor' },
     { ruta: 'cobros_credito', lectura: ['sup', 'adm'], escritura: 'servidor' },
+    { ruta: 'multas', lectura: ['adm'], escritura: 'servidor' },
   ],
   emite: ['venta.confirmada', 'venta.anulada', 'turno.cerrado'],
   consume: [],

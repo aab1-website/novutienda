@@ -3,7 +3,7 @@ import { useState } from 'preact/hooks';
 import type { Periodo } from '@novutienda/nucleo';
 import type {
   AgrupacionReporteVista, FilaAnulacionVista, FilaCajaVista, FilaCierreVista, FilaCreditoVista, FilaDescuentoVista, FilaMedioVista, FilaProductoVista, FilaVentasVista, MedioPago, ReporteVentasClaveVista,
-  ReporteVentasMedioVista, ReporteVentasProductoVista, TramoCreditoVista, UsuarioVista,
+  FilaMultaVista, ReporteVentasMedioVista, ReporteVentasProductoVista, TramoCreditoVista, UsuarioVista,
 } from '../../api/tipos.js';
 import type { Contrato } from '../../api/contrato.js';
 import { Alerta, Boton, Cargando, ErrorCarga, fechaHora } from '../../ui/comun.js';
@@ -367,6 +367,69 @@ export function ReporteCaja({ periodo }: { periodo: Periodo }): JSX.Element | nu
   );
 }
 
+// ---- Multas del período (por fecha de imposición, con el estado de hoy) ----
+
+const NOMBRE_ESTADO_MULTA: Readonly<Record<FilaMultaVista['estado'], string>> = { pendiente: 'Pendiente de pago', pagada: 'Pagada', anulada: 'Anulada' };
+
+export function ReporteMultas({ periodo }: { periodo: Periodo }): JSX.Element | null {
+  return (
+    <Marco
+      periodo={periodo}
+      archivo="multas-del-periodo"
+      cargar={(llamar) => llamar('reporteMultas', periodoDe(periodo))}
+      csv={{ reporte: 'multas', ...periodoDe(periodo) }}
+      truncado={(d) => d.truncado}
+      nota={() => 'Son las multas impuestas en el período, con su estado de hoy. Los pagos de multas también salen en «Caja del período».'}
+    >
+      {(d, nombreDe) => {
+        const cols: ColumnaTabla<FilaMultaVista>[] = [
+          { id: 'fecha', titulo: 'Impuesta', valor: (f) => f.fecha, celda: (f) => fechaDe(f.fecha), ordenable: true },
+          { id: 'vendedor', titulo: 'Multada', valor: (f) => nombreDe(f.vendedorUid), encabezadoFila: true, ordenable: true },
+          { id: 'monto', titulo: 'Monto', valor: (f) => f.monto, celda: (f) => con(f.monto, f.moneda), numerica: true, ordenable: true },
+          { id: 'motivo', titulo: 'Motivo', valor: (f) => f.motivo },
+          { id: 'por', titulo: 'La impuso', valor: (f) => nombreDe(f.impuestaPor) },
+          {
+            id: 'estado', titulo: 'Estado', valor: (f) => NOMBRE_ESTADO_MULTA[f.estado],
+            celda: (f) => (f.pagadaEnMs !== null ? `Pagada el ${fechaDe(f.pagadaEnMs)}` : f.anuladaEnMs !== null ? `Anulada el ${fechaDe(f.anuladaEnMs)}` : NOMBRE_ESTADO_MULTA[f.estado]),
+            ordenable: true,
+          },
+        ];
+        const x = (c: { cantidad: number; monto: number }, m: string): string => `${con(c.monto, m)} (${c.cantidad})`;
+        const monedas = [...new Set(d.totales.map((t) => t.moneda))];
+        return (
+          <>
+            <PorMoneda titulo="Multas del período" monedas={monedas} filas={d.filas} clave={(f) => f.multaId} columnas={cols} vacio="No se impuso ninguna multa en este período."
+              totales={(m) => {
+                const de = d.totales.filter((t) => t.moneda === m);
+                const suma = (campo: 'impuestas' | 'pagadas' | 'pendientes' | 'anuladas'): { cantidad: number; monto: number } =>
+                  ({ cantidad: de.reduce((s, t) => s + t[campo].cantidad, 0), monto: de.reduce((s, t) => s + t[campo].monto, 0) });
+                return [
+                  { titulo: 'Impuestas', valor: x(suma('impuestas'), m) }, { titulo: 'Pagadas', valor: x(suma('pagadas'), m) },
+                  { titulo: 'Pendientes', valor: x(suma('pendientes'), m) }, { titulo: 'Anuladas', valor: x(suma('anuladas'), m) },
+                ];
+              }} />
+            {d.totales.length > 0 && (
+              <Tabla
+                titulo="Multas por persona"
+                filas={d.totales}
+                clave={(t) => `${t.vendedorUid}/${t.moneda}`}
+                columnas={[
+                  { id: 'persona', titulo: 'Persona', valor: (t) => nombreDe(t.vendedorUid), encabezadoFila: true, ordenable: true },
+                  { id: 'moneda', titulo: 'Moneda', valor: (t) => nombreMoneda(t.moneda) },
+                  { id: 'impuestas', titulo: 'Impuestas', valor: (t) => t.impuestas.monto, celda: (t) => x(t.impuestas, t.moneda), numerica: true },
+                  { id: 'pagadas', titulo: 'Pagadas', valor: (t) => t.pagadas.monto, celda: (t) => x(t.pagadas, t.moneda), numerica: true },
+                  { id: 'pendientes', titulo: 'Pendientes', valor: (t) => t.pendientes.monto, celda: (t) => x(t.pendientes, t.moneda), numerica: true },
+                  { id: 'anuladas', titulo: 'Anuladas', valor: (t) => t.anuladas.monto, celda: (t) => x(t.anuladas, t.moneda), numerica: true },
+                ]}
+              />
+            )}
+          </>
+        );
+      }}
+    </Marco>
+  );
+}
+
 // ---- Créditos pendientes por antigüedad ----
 
 export function ReporteCreditos({ periodo }: { periodo: Periodo }): JSX.Element | null {
@@ -433,5 +496,6 @@ export const REPORTES_POS: readonly ReporteDef[] = [
   de('descuentos', 'Descuentos', 'Ventas con descuento y quién lo aprobó.', ReporteDescuentos),
   de('cierres-de-turno', 'Cierres de turno', 'Lo esperado y lo contado al cerrar cada turno, con faltantes y sobrantes.', ReporteCierres),
   de('caja-del-periodo', 'Caja del período', 'Ingresos, egresos y cobros de crédito.', ReporteCaja),
+  de('multas-del-periodo', 'Multas', 'Multas impuestas en el período, por persona, con las pagadas, pendientes y anuladas.', ReporteMultas),
   de('creditos-pendientes', 'Créditos pendientes por antigüedad', 'Lo que falta cobrar, agrupado en 0 a 30, 31 a 60, 61 a 90 y más de 90 días.', ReporteCreditos),
 ];

@@ -24,7 +24,7 @@ export const SECCIONES_MENU: readonly { readonly id: string; readonly titulo: st
   { id: 'ventas', titulo: 'Ventas', pantallas: ['venta', 'recibos', 'aprobaciones', 'supervision'] },
   { id: 'inventario', titulo: 'Inventario', pantallas: ['inventario', 'mermas'] },
   { id: 'sitio', titulo: 'Sitio web', pantallas: ['catalogo'] },
-  { id: 'administracion', titulo: 'Administración', pantallas: ['usuarios', 'tipoCambio', 'configuracion', 'registro'] },
+  { id: 'administracion', titulo: 'Administración', pantallas: ['usuarios', 'tipoCambio', 'configuracion', 'registro', 'respaldo'] },
   { id: 'ayuda', titulo: 'Ayuda', pantallas: ['manual'] },
 ];
 
@@ -51,6 +51,7 @@ const ICONOS: Readonly<Record<string, string>> = {
   tipoCambio: 'M7 7h13l-3-3M17 17H4l3 3',
   configuracion: 'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM19 12l2-1-1-3-2 .5-1.5-1.5L17 5l-3-1-1 2h-2L10 4 7 5l.5 2L6 8.5 4 8l-1 3 2 1v0l-2 1 1 3 2-.5L7.5 17 7 19l3 1 1-2h2l1 2 3-1-.5-2 1.5-1.5 2 .5 1-3z',
   registro: 'M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01',
+  respaldo: 'M12 3v12M7 10l5 5 5-5M4 17v3h16v-3',
   manual: 'M4 4h7a2 2 0 0 1 2 2v14a2 2 0 0 0-2-2H4zM20 4h-7a2 2 0 0 0-2 2v14a2 2 0 0 1 2-2h7z',
 };
 const ICONO_GENERICO = 'M4 6h16M4 12h16M4 18h16';
