@@ -92,6 +92,15 @@ const NOMBRES: Readonly<Record<string, string>> = {
   'sistema.respaldo-auditoria': 'Copia de seguridad: registro del sistema descargado',
 };
 
+/**
+ * Códigos que el servidor ya no escribe pero siguen en registros viejos (la consola creaba y editaba productos hasta el
+ * 12/11/2026, #88). Se nombran igual que su equivalente actual y no se ofrecen en el filtro, para no repetir opciones.
+ */
+const HISTORICOS: Readonly<Record<string, string>> = {
+  'producto.crear': 'Producto creado',
+  'producto.editar': 'Producto modificado',
+};
+
 const GRUPOS: Readonly<Record<string, string>> = {
   pos: 'Venta y caja', inventarios: 'Inventario', recibos: 'Recibos', miembro: 'Usuarios', sitio: 'Sitio', ficha: 'Sitio', medio: 'Sitio',
   seccion: 'Sitio', carrusel: 'Sitio', logo: 'Sitio', producto: 'Productos', redondeo: 'Precios', tenant: 'Negocio', panel: 'Panel', sistema: 'Sistema', dominio: 'Sitio',
@@ -117,7 +126,7 @@ export function autorSistema(uid: string): string | undefined {
 }
 
 export function nombreAccion(codigo: string): string {
-  const n = NOMBRES[codigo];
+  const n = NOMBRES[codigo] ?? HISTORICOS[codigo];
   if (n !== undefined) return n;
   const grupo = GRUPOS[codigo.split('.')[0] ?? ''];
   return grupo === undefined ? 'Otra acción' : `${grupo}: otra acción`;

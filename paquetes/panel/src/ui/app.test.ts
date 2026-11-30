@@ -271,6 +271,29 @@ describe('Configuración con las pestañas de los módulos', () => {
   });
 });
 
+describe('ayuda de una pestaña hacia el Manual (con el marco completo)', () => {
+  it('desde Inventario › Traspasos, el enlace abre el Manual con el foco en esa sección, no en el título', async () => {
+    montar();
+    await entrar('adm@ejemplo.test', 'clave-adm-1');
+    await listo();
+    window.location.hash = '#/inventario/traspasos';
+    const u = userEvent.setup();
+    await u.click(await screen.findByRole('button', { name: /^Ayuda: / }));
+    const enlace = screen.getByRole('link', { name: 'Abrir el manual de esta pantalla' });
+    expect(enlace.getAttribute('href')).toBe('#/manual/inventario?pestana=Traspasos');
+    await u.click(enlace);
+    window.location.hash = enlace.getAttribute('href') ?? '';
+    await waitFor(() => expect(document.activeElement?.textContent).toBe('Pestaña «Traspasos»'));
+  });
+  it('al entrar a otra pantalla el foco sigue yendo a su título', async () => {
+    montar();
+    await entrar('adm@ejemplo.test', 'clave-adm-1');
+    await listo();
+    window.location.hash = '#/manual/inventario';
+    await waitFor(() => expect(document.activeElement?.textContent).toBe('Inventario'));
+  });
+});
+
 describe('índice de Reportes sin duplicados', () => {
   it('Traspasos y Mermas aparecen una sola vez: solo como reportes de inventario', () => {
     expect(REPORTES_INVENTARIO.map((r) => r.id)).toEqual(expect.arrayContaining(['inv-traspasos', 'inv-mermas']));
