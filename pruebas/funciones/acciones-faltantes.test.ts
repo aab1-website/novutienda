@@ -291,6 +291,126 @@ describe.skipIf(!hayEmulador)('acciones faltantes del panel (emulador)', () => {
     });
   });
 
+  describe('pos: multas', () => {
+    const TM = 'falt-multas';
+    let admM: Usuario;
+    let supM: Usuario;
+    let sup2M: Usuario;
+    let cajM: Usuario;
+    let caj2M: Usuario;
+    const id = (n: number): string => `00000000-0000-4000-8000-0000000000${String(n).padStart(2, '0')}`;
+    const multa = (uid: string, extra: Obj = {}): Obj => ({ vendedorUid: uid, moneda: 'BOB', monto: 2500, motivo: 'Llegó tarde', ...extra });
+    beforeAll(async () => {
+      await sembrarTenant(h, TM);
+      admM = await crearUsuario(h, { rol: 'adm', tenant: TM });
+      supM = await crearUsuario(h, { rol: 'sup', tenant: TM });
+      sup2M = await crearUsuario(h, { rol: 'sup', tenant: TM });
+      cajM = await crearUsuario(h, { rol: 'caj', tenant: TM });
+      caj2M = await crearUsuario(h, { rol: 'caj', tenant: TM });
+      // El espejo de miembros lo escriben asignarRol y las invitaciones; aquí se siembra igual.
+      for (const [u, rol] of [[admM, 'adm'], [supM, 'sup'], [sup2M, 'sup'], [cajM, 'caj'], [caj2M, 'caj']] as const) await h.firestore.doc(`tenants/${TM}/miembros/${u.uid}`).set({ rol });
+    });
+
+    it('el vendedor no impone ni anula multas', async () => {
+      expect((await accion('pos', 'imponerMulta', { requestId: id(1), multa: multa(caj2M.uid) }, cajM.token, TM)).status).toBe(403);
+      expect((await accion('pos', 'anularMulta', { multaId: id(1), motivo: 'x' }, cajM.token, TM)).status).toBe(403);
+      expect((await accion('pos', 'multas', {}, cajM.token, TM)).status).toBe(403);
+      expect((await accion('pos', 'reporteMultas', { desde: '2026-11-01T04:00:00.000Z', hasta: '2026-12-01T04:00:00.000Z', zona: 'America/La_Paz' }, cajM.token, TM)).status).toBe(403);
+    });
+
+    it('nadie se multa a sí mismo y el supervisor no multa a otro supervisor', async () => {
+      const propia = await accion('pos', 'imponerMulta', { requestId: id(2), multa: multa(supM.uid) }, supM.token, TM);
+      expect(propia.status).toBe(403);
+      expect(propia.error?.details).toMatchObject({ codigo: 'automulta' });
+      expect((await accion('pos', 'imponerMulta', { requestId: id(3), multa: multa(admM.uid) }, admM.token, TM)).error?.details).toMatchObject({ codigo: 'automulta' });
+      expect((await accion('pos', 'imponerMulta', { requestId: id(4), multa: multa(sup2M.uid) }, supM.token, TM)).status).toBe(403);
+      expect((await accion('pos', 'imponerMulta', { requestId: id(5), multa: multa('no-existe') }, supM.token, TM)).status).toBe(400);
+    });
+
+    it('el supervisor multa a un vendedor; el vendedor ve la suya, paga solo la suya y necesita un turno abierto', async () => {
+      const imp = await accion('pos', 'imponerMulta', { requestId: id(10), multa: multa(cajM.uid) }, supM.token, TM);
+      expect(imp.status, JSON.stringify(imp.error)).toBe(200);
+      expect(cuerpo(imp)['multa']).toMatchObject({ multaId: id(10), estado: 'pendiente', impuestaRol: 'sup' });
+      const mias = await accion('pos', 'misMultas', { estado: 'pendiente' }, cajM.token, TM);
+      expect((cuerpo(mias)['multas'] as Obj[]).map((m) => m['multaId'])).toEqual([id(10)]);
+      expect(cuerpo(await accion('pos', 'misMultas', {}, caj2M.token, TM))['multas']).toEqual([]);
+      const ajena = await accion('pos', 'pagarMulta', { requestId: id(11), multaId: id(10) }, caj2M.token, TM);
+      expect(ajena.status).toBe(403);
+      const sinTurno = await accion('pos', 'pagarMulta', { requestId: id(11), multaId: id(10) }, cajM.token, TM);
+      expect(sinTurno.status).toBe(404);
+      expect(sinTurno.error?.details).toMatchObject({ codigo: 'sin-turno' });
+      const inexistente = await accion('pos', 'pagarMulta', { requestId: id(12), multaId: id(99) }, cajM.token, TM);
+      expect(inexistente.error?.details).toMatchObject({ codigo: 'multa-inexistente' });
+    });
+
+    it('paga en su turno: ingreso con el tipo del sistema, multa pagada y ya no se anula ni se paga otra vez', async () => {
+      expect((await accion('pos', 'abrirTurno', { turnoId: id(20), apertura: { BOB: 10_000 } }, cajM.token, TM)).status).toBe(200);
+      const pago = await accion('pos', 'pagarMulta', { requestId: id(21), multaId: id(10) }, cajM.token, TM);
+      expect(pago.status, JSON.stringify(pago.error)).toBe(200);
+      expect(cuerpo(pago)['movimiento']).toMatchObject({ tipo: 'ingreso', categoriaId: 'pago-multa', multaId: id(10), monto: 2500 });
+      expect(cuerpo(pago)['multa']).toMatchObject({ estado: 'pagada' });
+      const otra = await accion('pos', 'pagarMulta', { requestId: id(22), multaId: id(10) }, cajM.token, TM);
+      expect(otra.status).toBe(400);
+      expect(otra.error?.details).toMatchObject({ codigo: 'multa-no-pendiente' });
+      const anular = await accion('pos', 'anularMulta', { multaId: id(10), motivo: 'x' }, admM.token, TM);
+      expect(anular.error?.details).toMatchObject({ codigo: 'multa-no-pendiente' });
+      const lista = await accion('pos', 'multas', { estado: 'pagada' }, supM.token, TM);
+      expect((cuerpo(lista)['multas'] as Obj[]).map((m) => m['multaId'])).toEqual([id(10)]);
+    });
+
+    it('el administrador multa a un supervisor; el multado no la anula y otro sí', async () => {
+      const imp = await accion('pos', 'imponerMulta', { requestId: id(30), multa: multa(supM.uid, { monto: 700 }) }, admM.token, TM);
+      expect(imp.status, JSON.stringify(imp.error)).toBe(200);
+      const propia = await accion('pos', 'anularMulta', { multaId: id(30), motivo: 'x' }, supM.token, TM);
+      expect(propia.status).toBe(403);
+      expect(propia.error?.details).toMatchObject({ codigo: 'multa-propia' });
+      const otra = await accion('pos', 'anularMulta', { multaId: id(30), motivo: 'perdonada' }, admM.token, TM);
+      expect(otra.status, JSON.stringify(otra.error)).toBe(200);
+      expect(cuerpo(otra)['multa']).toMatchObject({ estado: 'anulada' });
+    });
+
+    it('visibilidad: el supervisor ve solo las multas de vendedores; las de supervisores, el administrador y el propio multado', async () => {
+      const periodo = { desde: '2026-11-01T04:00:00.000Z', hasta: '2026-12-31T04:00:00.000Z', zona: 'America/La_Paz' };
+      expect((await accion('pos', 'imponerMulta', { requestId: id(40), multa: multa(supM.uid, { monto: 900 }) }, admM.token, TM)).status).toBe(200);
+      const ids = (r: Parameters<typeof cuerpo>[0], clave: string): unknown[] => (cuerpo(r)[clave] as Obj[]).map((m) => m['multaId'] ?? m['vendedorUid']);
+      const deSup = await accion('pos', 'multas', {}, supM.token, TM);
+      expect(ids(deSup, 'multas')).not.toContain(id(40));
+      expect(ids(deSup, 'multas')).toContain(id(10));
+      expect(ids(await accion('pos', 'multas', {}, admM.token, TM), 'multas')).toEqual(expect.arrayContaining([id(10), id(40)]));
+      const repSup = await accion('pos', 'reporteMultas', periodo, supM.token, TM);
+      const repAdm = await accion('pos', 'reporteMultas', periodo, admM.token, TM);
+      expect((cuerpo(repSup)['filas'] as Obj[]).map((f) => f['multaId'])).not.toContain(id(40));
+      expect((cuerpo(repAdm)['filas'] as Obj[]).map((f) => f['multaId'])).toContain(id(40));
+      const csvSup = await accion('pos', 'exportarReporteCsv', { reporte: 'multas', ...periodo }, supM.token, TM);
+      expect(String(cuerpo(csvSup)['csv'])).not.toContain(id(40));
+      expect(String(cuerpo(csvSup)['csv'])).toContain('Persona multada');
+      expect(String(cuerpo(await accion('pos', 'exportarReporteCsv', { reporte: 'multas', ...periodo }, admM.token, TM))['csv'])).toContain(id(40));
+      // El multado sigue viendo la suya, con su motivo.
+      const mias = await accion('pos', 'misMultas', { estado: 'pendiente' }, supM.token, TM);
+      expect(cuerpo(mias)['multas']).toEqual([expect.objectContaining({ multaId: id(40), motivo: 'Llegó tarde', vendedorRol: 'sup' })]);
+    });
+
+    it('solo anula quien la impuso o un administrador', async () => {
+      expect((await accion('pos', 'anularMulta', { multaId: id(40), motivo: 'x' }, sup2M.token, TM)).error?.details).toMatchObject({ codigo: 'no-autorizado' });
+      expect((await accion('pos', 'imponerMulta', { requestId: id(41), multa: multa(caj2M.uid) }, supM.token, TM)).status).toBe(200);
+      const ajena = await accion('pos', 'anularMulta', { multaId: id(41), motivo: 'x' }, sup2M.token, TM);
+      expect(ajena.status).toBe(403);
+      expect(ajena.error?.details).toMatchObject({ codigo: 'no-autorizado' });
+      expect((await accion('pos', 'anularMulta', { multaId: id(41), motivo: 'la impuse yo' }, supM.token, TM)).status).toBe(200);
+    });
+
+    it('tope: el administrador lo fija; el supervisor no lo supera (failed-precondition) y el administrador sí', async () => {
+      expect((await accion('pos', 'guardarTiposCaja', { egreso: [{ id: 'otro-egreso', nombre: 'Otro egreso', activo: true, exigeComprobante: false }], ingreso: [{ id: 'otro-ingreso', nombre: 'Otro ingreso', activo: true, exigeComprobante: false }], topeMulta: { BOB: 1000 } }, supM.token, TM)).status).toBe(403);
+      const fijar = await accion('pos', 'guardarTiposCaja', { egreso: [{ id: 'otro-egreso', nombre: 'Otro egreso', activo: true, exigeComprobante: false }], ingreso: [{ id: 'otro-ingreso', nombre: 'Otro ingreso', activo: true, exigeComprobante: false }], topeMulta: { BOB: 1000 } }, admM.token, TM);
+      expect(fijar.status, JSON.stringify(fijar.error)).toBe(200);
+      const sobre = await accion('pos', 'imponerMulta', { requestId: id(50), multa: multa(cajM.uid, { monto: 1001 }) }, supM.token, TM);
+      expect(sobre.status).toBe(400);
+      expect(sobre.error?.details).toMatchObject({ codigo: 'multa-supera-tope' });
+      expect((await accion('pos', 'imponerMulta', { requestId: id(51), multa: multa(cajM.uid, { monto: 1000 }) }, supM.token, TM)).status).toBe(200);
+      expect((await accion('pos', 'imponerMulta', { requestId: id(52), multa: multa(cajM.uid, { monto: 99_999 }) }, admM.token, TM)).status).toBe(200);
+    });
+  });
+
   describe('recibos.exportarRespaldo con un documento corrupto', () => {
     it('un comprobante sin total entero no sale en el archivo: error, no una fila con basura', async () => {
       const TC = 'falt-resp-corrupto';

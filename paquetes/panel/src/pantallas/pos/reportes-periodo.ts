@@ -1,6 +1,6 @@
 import type {
   CobroCredito, FilaAnulacionVista, FilaCajaVista, FilaCierreVista, FilaCreditoVista, FilaDescuentoVista, FilaMedioVista, FilaProductoVista, FilaVentasVista, MedioPago, MovimientoCaja,
-  ReporteAnulacionesVista, ReporteCajaVista, ReporteCierresVista, ReporteCreditosVista, ReporteDescuentosVista, TotalCajaVista, TotalCierreVista, TotalCreditoVista, TotalVentasVista,
+  ReporteAnulacionesVista, ReporteCajaVista, ReporteCierresVista, ReporteCreditosVista, ReporteDescuentosVista, EstadoMultaVista, FilaMultaVista, MultaVista, ReporteMultasVista, TotalMultasVendedorVista, TotalCajaVista, TotalCierreVista, TotalCreditoVista, TotalVentasVista,
   TramoCreditoVista, TurnoPos, VentaPos, AgrupacionReporteVista,
 } from '../../api/tipos.js';
 import { MEDIOS_PAGO } from '../../api/tipos.js';
@@ -342,7 +342,7 @@ export function reporteCajaDoble(entrada: { readonly movimientos: readonly Movim
       movimientoId: m.requestId, categoriaId: m.categoriaId ?? 'sin-tipo', categoria: m.categoriaId === undefined ? 'Sin tipo' : (m.categoriaNombre ?? m.categoriaId), banco: m.banco ?? null,
       estado: m.anulacion !== undefined ? 'anulado' : 'vigente',
       anulacion: m.anulacion === undefined ? null : { por: m.anulacion.por, motivo: m.anulacion.motivo, enMs: m.anulacion.enMs, efectoCaja: m.anulacion.efectoCaja },
-      referencia: m.anulaA ?? m.anulacion?.contramovimientoId ?? null,
+      referencia: m.anulaA ?? m.anulacion?.contramovimientoId ?? m.multaId ?? null,
     })),
     ...entrada.cobros.map((c): FilaCajaVista => ({
       fecha: c.creadoEnMs, turnoId: c.turnoId, tipo: 'cobro-credito', moneda: c.moneda, monto: c.monto, medio: c.medio, motivo: '', comprobante: null, registradoPor: c.registradoPor,
@@ -430,5 +430,45 @@ export function csvReporteCreditosDoble(r: { readonly filas: readonly FilaCredit
   return aCsv(
     ['Venta', 'Moneda', 'Monto del crédito', 'Cobrado', 'Saldo', 'Vendedor', 'Otorgado (UTC)', 'Días de antigüedad', 'Tramo (días)'],
     r.filas.map((f) => [f.ventaId, f.moneda, monto(f.monto), monto(f.cobrado), monto(f.saldo), f.cajeroUid ?? '', fechaUtc(f.creadoEnMs), f.diasDeAntiguedad, f.tramo]),
+  );
+}
+
+// ---- Multas (por fecha de imposición, con el estado vigente) ----
+
+export function reporteMultasDoble(multas: readonly MultaVista[], declaradas: readonly string[]): Omit<ReporteMultasVista, 'truncado' | 'periodo'> & { readonly monedas: readonly string[] } {
+  const filas = multas
+    .map((m): FilaMultaVista => ({
+      multaId: m.multaId, fecha: m.creadoEnMs, vendedorUid: m.vendedorUid, moneda: m.moneda, monto: m.monto, motivo: m.motivo, estado: m.estado, impuestaPor: m.impuestaPor,
+      pagadaEnMs: m.pago?.enMs ?? null, anuladaEnMs: m.anulacion?.enMs ?? null,
+    }))
+    .sort((a, b) => a.fecha - b.fecha || textoOrden(a.multaId, b.multaId));
+  const monedas = ordenarMonedas(filas.map((f) => f.moneda), declaradas);
+  const indice = ordenDe(monedas);
+  const vendedores = [...new Set(filas.map((f) => f.vendedorUid))].sort(textoOrden);
+  const totales: TotalMultasVendedorVista[] = [];
+  for (const moneda of monedas) {
+    for (const vendedorUid of vendedores) {
+      const de = filas.filter((f) => f.moneda === moneda && f.vendedorUid === vendedorUid);
+      if (de.length === 0) continue;
+      const suma = (estado?: EstadoMultaVista): { cantidad: number; monto: number } => {
+        const x = estado === undefined ? de : de.filter((f) => f.estado === estado);
+        return { cantidad: x.length, monto: x.reduce((s, f) => s + f.monto, 0) };
+      };
+      totales.push({ vendedorUid, moneda, impuestas: suma(), pagadas: suma('pagada'), pendientes: suma('pendiente'), anuladas: suma('anulada') });
+    }
+  }
+  totales.sort((a, b) => indice(a.moneda) - indice(b.moneda) || textoOrden(a.vendedorUid, b.vendedorUid));
+  return { monedas, filas, totales };
+}
+
+const ROTULO_ESTADO_MULTA: Readonly<Record<EstadoMultaVista, string>> = { pendiente: 'Pendiente', pagada: 'Pagada', anulada: 'Anulada' };
+
+export function csvReporteMultasDoble(r: { readonly filas: readonly FilaMultaVista[] }): string {
+  return aCsv(
+    ['Impuesta (UTC)', 'Multa', 'Persona multada', 'Moneda', 'Monto', 'Estado', 'Motivo', 'Impuesta por', 'Pagada (UTC)', 'Anulada (UTC)'],
+    r.filas.map((f) => [
+      fechaUtc(f.fecha), f.multaId, f.vendedorUid, f.moneda, monto(f.monto), ROTULO_ESTADO_MULTA[f.estado], f.motivo, f.impuestaPor,
+      f.pagadaEnMs === null ? null : fechaUtc(f.pagadaEnMs), f.anuladaEnMs === null ? null : fechaUtc(f.anuladaEnMs),
+    ]),
   );
 }

@@ -391,6 +391,22 @@ export const TRADUCCION: { readonly [N in NombreCallable]: Traduccion<N> } = {
   guardarTiposCaja: directa('pos', 'guardarTiposCaja'),
   registrarDeposito: directa('pos', 'registrarDeposito'),
   anularDeposito: directa('pos', 'anularDeposito'),
+  // Multas a vendedores.
+  imponerMulta: directa('pos', 'imponerMulta'),
+  pagarMulta: directa('pos', 'pagarMulta'),
+  anularMulta: directa('pos', 'anularMulta'),
+  listarMultas: {
+    usa: ['pos.multas'],
+    ejecutar: async (c, e) => lista(await c.llamar('pos', 'multas', sinVacios({ estado: e.estado, limite: 200 })), 'multas') as never,
+  },
+  misMultas: {
+    usa: ['pos.misMultas'],
+    ejecutar: async (c, e) => lista(await c.llamar('pos', 'misMultas', sinVacios({ estado: e.estado })), 'multas') as never,
+  },
+  reporteMultas: {
+    usa: ['pos.reporteMultas'],
+    ejecutar: async (c, e) => (await c.llamar('pos', 'reporteMultas', { desde: e.desde, hasta: e.hasta, zona: e.zona })) as never,
+  },
 
   // ---- Inventarios ----
   // Alta, edición y cambio de precio viven en Inventarios: precios y costo en centavos de USD, sin conversión; `null` vacía
