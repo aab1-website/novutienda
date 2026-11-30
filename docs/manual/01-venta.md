@@ -68,14 +68,17 @@ Sirve para atender a otro cliente sin perder lo que armó.
 
 ### Pestaña «Ing. y Egr. Excepcionales»
 
-Para el dinero que entra o sale de la caja sin ser una venta, por ejemplo cambio que se trae o un gasto menor.
+Para el dinero que entra o sale de la caja sin ser una venta, por ejemplo cambio que se trae, un gasto menor o un depósito en el banco.
 
-1. En «Tipo» elija «Egreso (sale dinero)» o «Ingreso (entra dinero)».
-2. Elija la «Moneda».
-3. Escriba el «Monto» y el «Motivo». «Comprobante (opcional)» es para anotar el número de una factura o recibo.
-4. Debajo ve cuánto efectivo hay disponible en esa moneda.
-5. Pulse «Registrar». Aparecerá «Egreso registrado.» o «Ingreso registrado.»
-6. Abajo, «Movimientos del turno» lista lo que ya registró.
+1. En «Movimiento» elija «Egreso (sale dinero)» o «Ingreso (entra dinero)».
+2. En «Tipo» elija de qué se trata. La lista la define el administrador. Si dice «Sin tipos disponibles», avise al administrador.
+3. Elija la «Moneda».
+4. Escriba el «Monto» y el «Motivo». «Comprobante (opcional)» es para anotar el número de una factura o recibo. Si el tipo lo pide, el campo dice «Comprobante» y es obligatorio; si falta, el botón dice «Este tipo pide el número de comprobante.»
+5. Debajo ve cuánto efectivo hay disponible en esa moneda.
+6. Pulse «Registrar». Aparecerá «Egreso registrado.» o «Ingreso registrado.»
+7. **Depósito en banco.** Es un egreso: elija «Egreso (sale dinero)» y, en «Tipo», el de depósito en banco. El formulario cambia: escriba el «Banco», el «N.º de comprobante» (el número de la boleta) y, si quiere, una «Nota (opcional)». Pulse «Registrar». Aparecerá «Depósito registrado.» Si hubo un error, no lo corrija usted: otra persona (supervisor o administrador) lo anula en «Supervisión», pestaña «Depósitos». Vea [06-supervision.md](06-supervision.md).
+8. **Multas pendientes.** Si un supervisor o el administrador le puso una multa, arriba de «Movimientos del turno» aparece «Multas pendientes», con el monto, la fecha y el motivo. Pulse «Cobrar en caja»: se paga entera, en efectivo y en la misma moneda, y el dinero entra a la caja del turno abierto. Verá «Multa pagada: … entraron a la caja de este turno.»
+9. Abajo, «Movimientos del turno» lista lo que ya registró, con «Hora», «Movimiento», «Tipo», «Motivo», «Estado» y «Monto». En «Estado» dice «Vigente» o «Anulado».
 
 ### Pestaña «Créditos»
 
@@ -146,7 +149,8 @@ Al terminar el día se cuenta el efectivo y se cierra la caja.
 - **«Reintentar»**: vuelve a pedir el recibo.
 
 **Ing. y Egr. Excepcionales**
-- **«Registrar»**: guarda el ingreso o el egreso.
+- **«Registrar»**: guarda el ingreso, el egreso o el depósito.
+- **«Cobrar en caja»**: paga una multa pendiente con el efectivo de su caja.
 
 **Créditos**
 - **«Cobrar»**: abre el formulario de cobro de un crédito.
@@ -184,7 +188,8 @@ Es martes, 9 de la mañana. Ana es vendedora en una tienda de electrodomésticos
 5. Luis, el supervisor, aprueba el descuento. Ana vuelve al primer carrito: ve «Aprobación del supervisor lista». El total es «Bs 650,00».
 6. Pulsa «Cobrar». En «Medio» deja «Efectivo». El cliente entrega un billete de 700. Ana escribe 700 en «Efectivo recibido (para calcular el cambio)». El panel muestra «Cambio a entregar: Bs 50,00».
 7. Ana pulsa «Confirmar cobro». Aparece «La venta se registró correctamente.» Pulsa «Imprimir», entrega el recibo y el cambio, y pulsa «Nueva venta».
-8. A las 7 de la noche, Ana va a «Cierre de turno». Ya no tiene carritos abiertos. El panel dice «Efectivo esperado: Bs 800,00» (150 de apertura más 650 cobrados). Cuenta la caja: hay 800. Escribe 800 en «Efectivo contado en BOB»; dice «Diferencia: Bs 0,00 (cuadra)». Pulsa «Cerrar turno» y «Sí, cerrar turno».
+8. Al mediodía hay mucho efectivo en la caja. Ana va a «Ing. y Egr. Excepcionales», elige «Egreso (sale dinero)», el tipo de depósito en banco, escribe 500 en «Monto», «Banco Ejemplo» en «Banco» y el número de su boleta en «N.º de comprobante». Pulsa «Registrar» y ve «Depósito registrado.»
+9. A las 7 de la noche, Ana va a «Cierre de turno». Ya no tiene carritos abiertos. El panel dice «Efectivo esperado: Bs 300,00» (150 de apertura más 650 cobrados, menos 500 depositados). Cuenta la caja: hay 300. Escribe 300 en «Efectivo contado en BOB»; dice «Diferencia: Bs 0,00 (cuadra)». Pulsa «Cerrar turno» y «Sí, cerrar turno».
 
 ## Si algo falla
 
@@ -217,7 +222,9 @@ Es martes, 9 de la mañana. Ana es vendedora en una tienda de electrodomésticos
 - **«Falta contar el efectivo de una moneda.»** → Escriba el efectivo contado en cada moneda.
 - **«El efectivo esperado cambió (por ejemplo, por una anulación). Revíselo y vuelva a confirmar.»** → Mire los montos nuevos, cuente de nuevo si hace falta y pulse otra vez «Cerrar turno».
 - **«El turno ya se cerró en otra ventana.»** → Ya está cerrado; siga con «Continuar» o abra otro.
-- **«El egreso es mayor que el efectivo disponible en esa moneda.»** → Revise el monto del egreso.
+- **«El egreso es mayor que el efectivo disponible en esa moneda.»** o **«El depósito es mayor que el efectivo disponible en esa moneda.»** → Revise el monto: no hay tanto efectivo en la caja.
+- **«Escriba el banco.»** o **«Escriba el número de la boleta.»** (junto al botón «Registrar») → Complete esos datos del depósito.
+- **«Elija el tipo de movimiento.»** → No hay un tipo para elegir; avise al administrador.
 - **«El monto debe ser mayor a cero.»** o **«El monto «…» no es válido: escriba solo el número, por ejemplo 20 o 20,50.»** → Corrija el monto.
 - **«El cobro es mayor que el saldo del crédito.»** → Baje el monto al saldo que debe el cliente.
 - **«No hay créditos pendientes.»** → No hay nada que cobrar.
