@@ -36,7 +36,7 @@ Sirve para multar a una persona del equipo. La multa rige al imponerse, no neces
 1. En «Persona a multar» elija a la persona.
 2. Elija la «Moneda» (BOB, USD, ARS o la que use su comercio).
 3. Escriba el «Monto (obligatorio)» y el «Motivo (obligatorio)». El motivo admite hasta 400 letras.
-4. Si hay un tope, debajo dice «Tope por multa en …». Un supervisor no puede pasar de ese tope; el administrador no tiene tope.
+4. Si hay un tope, debajo dice «Tope por multa en …». Un supervisor no puede pasar de ese tope; el administrador no tiene tope. El administrador fija el tope en «Configuración», pestaña «Tipos de ingreso y egreso».
 5. Pulse «Imponer multa». Mientras falte algo, al lado dice qué: «Elija a la persona a multar.», «Escriba el monto.» o «Escriba el motivo de la multa.»
 6. Aparece, por ejemplo, «Multa de Bs 20,00 impuesta a … Rige desde ya: la pagará en su caja.»
 

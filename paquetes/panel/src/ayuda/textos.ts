@@ -366,6 +366,34 @@ export const TEXTOS_AYUDA: Readonly<Record<string, TextoAyuda>> = {
     ],
   },
 
+  'configuracion/caja': {
+    titulo: 'Configuración',
+    parrafos: [
+      'La pestaña «Tipos de ingreso y egreso» es solo del administrador. Ahí se arman las listas de tipos que se eligen al registrar un ingreso o un egreso en la caja, para que los reportes muestren en qué se gastó y de dónde entró el dinero. También se fija el «Tope de multa para supervisores».',
+    ],
+    pasos: [
+      'Abra «Configuración» y pulse la pestaña «Tipos de ingreso y egreso».',
+      'Para crear un tipo, pulse «Agregar un tipo» en la lista de egresos o en la de ingresos y escriba el «Nombre del tipo» (obligatorio).',
+      'Deje marcada «Se puede elegir» para que el tipo aparezca en la caja. Marque «Pedir siempre el número de comprobante» si al usarlo la caja debe exigir ese número.',
+      'Un tipo ya guardado no se borra: quite la marca «Se puede elegir» y deja de aparecer en la caja; sus movimientos anteriores se conservan.',
+      'En «Tope de multa para supervisores» escriba el máximo por moneda («Tope en BOB», «Tope en USD», «Tope en ARS»). Vacío significa sin tope; el administrador nunca tiene tope.',
+      'Pulse «Guardar tipos». Aparece «Tipos guardados.»',
+    ],
+    botones: [
+      { nombre: 'Agregar un tipo', que: 'Añade una fila nueva, con «Se puede elegir» marcada, a la lista de egresos o a la de ingresos.' },
+      { nombre: 'Quitar este tipo nuevo', que: 'Descarta una fila que aún no guardó. Los tipos ya guardados no tienen este botón.' },
+      { nombre: 'Guardar tipos', que: 'Guarda las dos listas y el tope de multa.' },
+    ],
+    ejemplo:
+      'La dueña quiere separar lo que gasta en insumos. En la lista de egresos pulsa «Agregar un tipo», escribe «Compra de insumos» en «Nombre del tipo», deja marcada «Se puede elegir» y marca «Pedir siempre el número de comprobante». En «Tope en BOB» escribe 50, para que un supervisor no pueda imponer una multa de más de 50 Bs. Pulsa «Guardar tipos» y ve «Tipos guardados.» Desde ese momento, «Compra de insumos» aparece en la caja y pide el comprobante. «Depósito en banco», «Anulación de depósito» y «Pago de multa» ya están: los pone el sistema y no se cambian.',
+    siFalla: [
+      { problema: '«Cada tipo necesita un nombre de entre 2 y 60 letras.»', solucion: 'Escriba un nombre más largo, o pulse «Quitar este tipo nuevo» si no lo necesita.' },
+      { problema: '«El nombre «…» está repetido.»', solucion: 'Use un nombre distinto; no puede repetir uno de la lista ni uno que pone el sistema, y da igual si cambia mayúsculas o tildes.' },
+      { problema: '«Revise el tope de multa para supervisores.»', solucion: 'Escriba un monto mayor que cero, o deje el campo vacío para no poner tope.' },
+      { problema: 'El botón «Guardar tipos» está apagado.', solucion: 'Corrija el aviso que aparece en la lista o en el tope; entonces se habilita.' },
+    ],
+  },
+
   inicio: {
     titulo: 'Inicio',
     parrafos: [

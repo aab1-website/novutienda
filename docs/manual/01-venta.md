@@ -71,7 +71,7 @@ Sirve para atender a otro cliente sin perder lo que armó.
 Para el dinero que entra o sale de la caja sin ser una venta, por ejemplo cambio que se trae, un gasto menor o un depósito en el banco.
 
 1. En «Movimiento» elija «Egreso (sale dinero)» o «Ingreso (entra dinero)».
-2. En «Tipo» elija de qué se trata. La lista la define el administrador. Si dice «Sin tipos disponibles», avise al administrador.
+2. En «Tipo» elija de qué se trata. La lista la define el administrador en «Configuración», pestaña «Tipos de ingreso y egreso». Si dice «Sin tipos disponibles», avise al administrador.
 3. Elija la «Moneda».
 4. Escriba el «Monto» y el «Motivo». «Comprobante (opcional)» es para anotar el número de una factura o recibo. Si el tipo lo pide, el campo dice «Comprobante» y es obligatorio; si falta, el botón dice «Este tipo pide el número de comprobante.»
 5. Debajo ve cuánto efectivo hay disponible en esa moneda.
