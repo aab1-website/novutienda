@@ -3,6 +3,7 @@ import { useEffect, useState } from 'preact/hooks';
 import type { CatalogoTiposCajaVista, TipoCajaEntrada } from '../../api/tipos.js';
 import { Alerta, Boton, Campo, Casilla, Cargando, ErrorCarga, Seccion } from '../../ui/comun.js';
 import { useApp } from '../../ui/contexto.js';
+import { useCambiosSinGuardar } from '../../ui/guardia.js';
 import { useAccion, useCarga } from '../../ui/hooks.js';
 import { useConfiguracionComercial } from '../../ui/comercial.js';
 import { centavosATexto, textoACentavos } from '../../util/dinero.js';
@@ -112,12 +113,17 @@ export function TiposCaja(): JSX.Element | null {
   const comercial = useConfiguracionComercial();
   const monedas = comercial.estado === 'lista' ? comercial.comercial.monedasCaja : [];
   const [ok, setOk] = useState<string | null>(null);
+  // Lo último cargado o guardado: si el formulario difiere, hay cambios sin guardar y la guardia avisa al salir.
+  const [base, setBase] = useState<string | null>(null);
+  const actual = JSON.stringify([egreso, ingreso, tope]);
+  const { marcarGuardado } = useCambiosSinGuardar(base !== null && actual !== base);
   const nombresSistema = (c: CatalogoTiposCajaVista, l: Lista): string[] => c[l].filter((t) => t.sistema === true).map((t) => t.nombre);
   useEffect(() => {
     if (carga.datos) {
       setEgreso(filasDe(carga.datos, 'egreso'));
       setIngreso(filasDe(carga.datos, 'ingreso'));
       setTope(textosDeTope(carga.datos.topeMulta));
+      setBase(JSON.stringify([filasDe(carga.datos, 'egreso'), filasDe(carga.datos, 'ingreso'), textosDeTope(carga.datos.topeMulta)]));
     }
   }, [carga.datos]);
   if (usuario.rol !== 'adm') return null;
@@ -137,6 +143,8 @@ export function TiposCaja(): JSX.Element | null {
       setEgreso(filasDe(r, 'egreso'));
       setIngreso(filasDe(r, 'ingreso'));
       setTope(textosDeTope(r.topeMulta));
+      setBase(JSON.stringify([filasDe(r, 'egreso'), filasDe(r, 'ingreso'), textosDeTope(r.topeMulta)]));
+      marcarGuardado();
       setOk('Tipos guardados.');
     });
   };
