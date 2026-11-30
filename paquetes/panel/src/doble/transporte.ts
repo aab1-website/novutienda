@@ -8,14 +8,14 @@ import { exportarTotalDoble } from './inventario/exportacion-total.js';
 import { handlersInventario } from './inventario/inventario.js';
 import { reporteDoble } from './inventario/reporte.js';
 import { resumenPeriodoDoble } from './inventario/resumen-periodo.js';
-import { handlersOtros } from './otros.js';
+import { handlersOtros, handlersRespaldo } from './otros.js';
 import { carritosDeSupervision, handlersPos } from './pos/pos.js';
 
 type Obj = Record<string, unknown>;
 type Legado = (c: Contexto, e: never) => unknown;
 type WireHandler = (c: Contexto, d: Obj) => unknown | Promise<unknown>;
 
-const LEGADO = { ...handlersPos, ...handlersInventario, ...handlersOtros } as unknown as Record<string, Legado>;
+const LEGADO = { ...handlersPos, ...handlersInventario, ...handlersOtros, ...handlersRespaldo } as unknown as Record<string, Legado>;
 const legado = (c: Contexto, nombre: string, entrada: object): Promise<unknown> => Promise.resolve((LEGADO[nombre] as Legado)(c, entrada as never));
 
 /** Monedas de venta del comercio, en el orden de sus mercados y sin repetir. */
@@ -76,6 +76,7 @@ const ACCIONES: Readonly<Record<string, WireHandler>> = {
       ...(d['despuesDe'] !== undefined ? { despuesDe: d['despuesDe'] } : {}),
     }),
   'pos.resumenPeriodo': igual('resumenPeriodo'),
+  'pos.exportarRespaldo': igual('exportarRespaldoPos'),
   'pos.reporteVentas': igual('reporteVentas'),
   'pos.reporteAnulaciones': igual('reporteAnulaciones'),
   'pos.reporteDescuentos': igual('reporteDescuentos'),
@@ -176,6 +177,7 @@ const ACCIONES: Readonly<Record<string, WireHandler>> = {
     return { recibo: r };
   },
   'recibos.enviarRecibo': igual('enviarRecibo'),
+  'recibos.exportarRespaldo': igual('exportarRespaldoRecibos'),
   'recibos.referenciarFacturaSuma': ok('referenciarFacturaSuma'),
   'recibos.guardarPlantilla': ok('guardarPlantilla'),
   'recibos.leerPlantilla': async (c) => ({ plantilla: await legado(c, 'leerPlantilla', {}) }),

@@ -278,6 +278,13 @@ export interface ResultadoCierre {
   readonly arqueo: Readonly<Partial<Record<string, ArqueoMoneda>>>;
 }
 
+/** Respaldo de un módulo para la copia de seguridad (D8, solo `adm`): hojas con celdas SIN neutralizar; solo el escritor .xlsx las neutraliza. */
+export interface ResultadoRespaldoModulo {
+  readonly hojas: readonly { readonly nombre: string; readonly filas: readonly (readonly (string | number)[])[] }[];
+  /** Había más datos que el tope del servidor: la parte salió incompleta. */
+  readonly recortado: boolean;
+}
+
 // ---------------------------------------------------------------------------------------------------------------------
 // Inventarios (docs/modulos/inventarios.md)
 // ---------------------------------------------------------------------------------------------------------------------
