@@ -12,3 +12,5 @@ export { buscarComprobantes } from './archivo.js';
 export type { EnviadorRecibo, ResultadoEnvio, SolicitudEnvio } from './envio.js';
 export { EnviadorSimulado, EnviadorWaMe, enviarRecibo, textoMensaje } from './envio.js';
 export { referenciarFacturaSuma } from './factura.js';
+export { armarRespaldoRecibos, fechaHoraRecibo, HOJA_RESPALDO_RECIBOS, MAX_RECIBOS_RESPALDO } from './respaldo.js';
+export type { CeldaRespaldo as CeldaRespaldoRecibos, HojaRespaldo as HojaRespaldoRecibos, ResultadoRespaldoRecibos } from './respaldo.js';

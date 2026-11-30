@@ -426,6 +426,18 @@ export const TRADUCCION: { readonly [N in NombreCallable]: Traduccion<N> } = {
       return { hojas: campo<Salida<'exportarInventarioTotal'>['hojas']>(r, 'hojas'), recortado: campo(r, 'recortado') === true, seriesRecortadas: campo(r, 'seriesRecortadas') === true };
     },
   },
+  resumenPeriodoInventario: {
+    usa: ['inventarios.resumenPeriodo'],
+    ejecutar: async (c, e) => (await c.llamar('inventarios', 'resumenPeriodo', { desde: e.periodo.desde, hasta: e.periodo.hasta, zona: e.periodo.zona })) as unknown as Salida<'resumenPeriodoInventario'>,
+  },
+  reporteInventario: {
+    usa: ['inventarios.reporte'],
+    ejecutar: async (c, e) => (await c.llamar('inventarios', 'reporte', {
+      tipo: e.tipo, desde: e.periodo.desde, hasta: e.periodo.hasta, zona: e.periodo.zona,
+      ...(e.productoId !== undefined ? { productoId: e.productoId } : {}), ...(e.ubicacionId !== undefined ? { ubicacionId: e.ubicacionId } : {}),
+      ...(e.dias !== undefined ? { dias: e.dias } : {}), ...(e.criterio !== undefined ? { criterio: e.criterio } : {}), ...(e.subtipo !== undefined ? { subtipo: e.subtipo } : {}),
+    })) as unknown as Salida<'reporteInventario'>,
+  },
   listarProductos: {
     usa: ['inventarios.listarProductos', 'inventarios.costos'],
     roles: TODOS,
