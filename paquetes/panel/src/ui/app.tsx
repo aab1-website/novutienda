@@ -17,6 +17,7 @@ import { PantallaInicio, type BloqueInicio } from '../pantallas/inicio.js';
 import { InicioPos } from '../pantallas/pos/inicio-pos.js';
 import { PantallaRegistroSistema } from '../pantallas/registro-sistema.js';
 import { PantallaReportes } from '../pantallas/reportes.js';
+import { REPORTES_INVENTARIO } from '../pantallas/inventarios/reportes-inventario.js';
 import { PantallaInventario } from '../pantallas/inventarios/inventario.js';
 import { PantallaManual } from '../pantallas/manual/manual.js';
 import { PantallaMermas } from '../pantallas/inventarios/mermas.js';
@@ -105,7 +106,7 @@ export const BLOQUES_INICIO: readonly BloqueInicio[] = [
 export const COMPONENTES_PANTALLA: Readonly<Record<string, (p: { sub: string }) => JSX.Element>> = {
   inicio: ({ sub }) => <PantallaInicio sub={sub} bloques={BLOQUES_INICIO} />,
   registro: ({ sub }) => <PantallaRegistroSistema sub={sub} />,
-  reportes: ({ sub }) => <PantallaReportes sub={sub} />,
+  reportes: ({ sub }) => <PantallaReportes sub={sub} reportes={[...REPORTES_INVENTARIO]} />,
   venta: ({ sub }) => <PantallaVenta sub={sub} />,
   recibos: () => <PantallaRecibos />,
   inventario: ({ sub }) => <PantallaInventario sub={sub} />,
