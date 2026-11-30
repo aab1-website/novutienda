@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { h } from 'preact';
-import { cleanup, render, screen, within } from '@testing-library/preact';
+import { useEffect } from 'preact/hooks';
+import { cleanup, render, screen, waitFor, within } from '@testing-library/preact';
 import { afterEach, describe, expect, it } from 'vitest';
 import { crearEntorno } from '../../ayuda-pruebas.js';
 import type { Rol } from '../../api/tipos.js';
@@ -26,15 +27,28 @@ describe('página Manual', () => {
     expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Manual');
     expect(within(indice()).getByRole('link', { name: 'Introducción' }).getAttribute('aria-current')).toBe('page');
   });
-  it('con la pestaña de la ayuda abre el capítulo en su sección y le pasa el foco', () => {
+  it('con la pestaña de la ayuda abre el capítulo en su sección y le pasa el foco', async () => {
     ver('adm', `inventario?pestana=${encodeURIComponent('Traspasos')}`);
     expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Inventario');
-    expect(document.activeElement?.textContent).toBe('Pestaña «Traspasos»');
+    await waitFor(() => expect(document.activeElement?.textContent).toBe('Pestaña «Traspasos»'));
   });
-  it('al volver al capítulo o al índice después de una sección, el foco vuelve al título de la página', () => {
+  it('si el marco enfoca el título de la página después, la sección de la pestaña conserva el foco', async () => {
+    function Marco(props: { sub: string }) {
+      const e = crearEntorno('adm');
+      useEffect(() => {
+        document.querySelector('h1')?.focus();
+      }, [props.sub]);
+      return e.envolver(h(PantallaManual, { sub: props.sub }));
+    }
+    render(h(Marco, { sub: 'venta?pestana=Cierre%20de%20turno' }));
+    await waitFor(() => expect(document.activeElement?.textContent).toBe('Pestaña «Cierre de turno»'));
+    await new Promise((r) => setTimeout(r, 20));
+    expect(document.activeElement?.textContent).toBe('Pestaña «Cierre de turno»');
+  });
+  it('al volver al capítulo o al índice después de una sección, el foco vuelve al título de la página', async () => {
     const e = crearEntorno('adm');
     const { rerender } = render(e.envolver(h(PantallaManual, { sub: `inventario?pestana=${encodeURIComponent('Traspasos')}` })));
-    expect(document.activeElement?.textContent).toBe('Pestaña «Traspasos»');
+    await waitFor(() => expect(document.activeElement?.textContent).toBe('Pestaña «Traspasos»'));
     rerender(e.envolver(h(PantallaManual, { sub: 'inventario' })));
     expect(document.activeElement).toBe(screen.getByRole('heading', { level: 1 }));
     rerender(e.envolver(h(PantallaManual, { sub: '' })));

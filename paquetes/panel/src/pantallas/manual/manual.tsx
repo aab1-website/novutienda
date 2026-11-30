@@ -104,9 +104,14 @@ export function PantallaManual({ sub }: { sub: string }): JSX.Element {
   useEffect(() => {
     // Solo si ESTE render encontró la sección: Preact no limpia la ref de un título que sigue en pantalla sin ella.
     if (destino >= 0 && seccion.current !== null) {
-      seccion.current.focus();
-      if (typeof seccion.current.scrollIntoView === 'function') seccion.current.scrollIntoView({ block: 'start' });
-      return;
+      // Diferido: el marco enfoca el título al cambiar de sección y, al venir de otra pantalla, correría después de este efecto.
+      const id = setTimeout(() => {
+        const el = seccion.current;
+        if (el === null) return;
+        el.focus();
+        if (typeof el.scrollIntoView === 'function') el.scrollIntoView({ block: 'start' });
+      }, 0);
+      return () => clearTimeout(id);
     }
     h1.current?.focus();
     if (typeof window.scrollTo === 'function') {
