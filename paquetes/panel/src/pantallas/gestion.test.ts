@@ -375,6 +375,18 @@ describe('usuarios y configuración', () => {
     await screen.findByRole('heading', { name: 'Punto de venta' });
     expect(screen.queryByRole('link', { name: 'Plantilla del recibo' })).toBeNull();
   });
+  it('la pestaña de tipos de caja existe solo si el compositor la aporta, en su orden', async () => {
+    const e = crearEntorno('adm');
+    const Tipos = (): Nodo => h('p', null, 'editor de tipos');
+    ver(e, h(PantallaConfiguracion, { sub: 'caja', tiposCaja: Tipos, plantillaRecibo: PestanaPlantillaRecibo }));
+    expect(await screen.findByText('editor de tipos')).toBeTruthy();
+    const pestanas = screen.getByRole('navigation', { name: 'Configuración' });
+    expect(within(pestanas).getAllByRole('link').map((a) => a.textContent)).toEqual(['Negocio y POS', 'Tipos de ingreso y egreso', 'Plantilla del recibo']);
+    cleanup();
+    ver(crearEntorno('adm'), h(PantallaConfiguracion, { sub: 'caja' }));
+    await screen.findByRole('heading', { name: 'Punto de venta' });
+    expect(screen.queryByRole('link', { name: 'Tipos de ingreso y egreso' })).toBeNull();
+  });
   it('plantilla del recibo', async () => {
     const e = crearEntorno('adm');
     ver(e, h(PantallaConfiguracion, { sub: 'recibo', plantillaRecibo: PestanaPlantillaRecibo }));
