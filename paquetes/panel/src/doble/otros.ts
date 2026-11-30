@@ -561,3 +561,18 @@ export const handlersOtros: {
 };
 
 export { vistaProducto };
+
+/** Respaldo de la copia de seguridad (D8): una hoja con encabezados y las filas del doble. Solo `adm` (el servidor responde 403 al resto). */
+export const handlersRespaldo: { [N in 'exportarRespaldoPos' | 'exportarRespaldoRecibos']: H<N> } = {
+  exportarRespaldoPos(c) {
+    exigirRol(c, ['adm']);
+    return {
+      hojas: [{ nombre: 'Ventas', filas: [['Venta', 'Estado'], ...[...c.e.ventas.values()].map((v): (string | number)[] => [v.ventaId, v.estado])] }],
+      recortado: false,
+    };
+  },
+  exportarRespaldoRecibos(c) {
+    exigirRol(c, ['adm']);
+    return { hojas: [{ nombre: 'Recibos', filas: [['Número', 'Estado'], ...[...c.e.recibos.values()].map((r): (string | number)[] => [r.numero, r.estado])] }], recortado: false };
+  },
+};

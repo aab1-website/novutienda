@@ -350,6 +350,20 @@ export const TRADUCCION: { readonly [N in NombreCallable]: Traduccion<N> } = {
       return { csv: String(campo(r, 'csv')), truncado: campo(r, 'truncado') === true };
     },
   },
+  exportarRespaldoPos: {
+    usa: ['pos.exportarRespaldo'],
+    ejecutar: async (c) => {
+      const r = await c.llamar('pos', 'exportarRespaldo', {});
+      return { hojas: campo<Salida<'exportarRespaldoPos'>['hojas']>(r, 'hojas'), recortado: campo(r, 'recortado') === true };
+    },
+  },
+  exportarRespaldoRecibos: {
+    usa: ['recibos.exportarRespaldo'],
+    ejecutar: async (c) => {
+      const r = await c.llamar('recibos', 'exportarRespaldo', {});
+      return { hojas: campo<Salida<'exportarRespaldoRecibos'>['hojas']>(r, 'hojas'), recortado: campo(r, 'recortado') === true };
+    },
+  },
   listarAuditoria: {
     usa: ['consola.auditoria'],
     ejecutar: async (c, e) => lista(await c.llamar('consola', 'auditoria', sinVacios({ desde: e.desde === undefined ? undefined : msDeFecha(e.desde, false), hasta: e.hasta === undefined ? undefined : msDeFecha(e.hasta, true), accion: e.accion, uid: e.uid, limite: e.limite })), 'entradas') as never,

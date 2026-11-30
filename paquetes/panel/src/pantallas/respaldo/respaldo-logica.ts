@@ -26,14 +26,25 @@ export interface FuenteRespaldo {
 }
 
 /**
- * Registro de fuentes. Para sumar una parte se agrega UNA fila aquí cuando su entrada exista en `api/contrato.ts`:
- *  - Punto de venta: `pos.exportarRespaldo` ({ hojas, recortado }), pantalla `venta`.
- *  - Recibos: `recibos.exportarRespaldo` ({ hojas, recortado }), pantalla `recibos`.
- *  - Registro del sistema: `sistema.exportarRespaldo` (hoja de Auditoría), pantalla `registro`.
- * Cada una es `obtener: async (api) => { const r = await api.llamar('<accion>', {}); return { hojas: r.hojas, recortado: r.recortado }; }`.
+ * Registro de fuentes. Para sumar una parte se agrega UNA fila aquí cuando su entrada exista en `api/contrato.ts`.
+ * Pendiente: Registro del sistema (`sistema.exportarRespaldo`, hoja de Auditoría, pantalla `registro`), con la misma forma `{ hojas, recortado }`.
  * Las celdas llegan SIN neutralizar: el único que las neutraliza es el escritor `util/xlsx.ts`, una sola vez, al armar el libro.
  */
 export const FUENTES_RESPALDO: readonly FuenteRespaldo[] = [
+  {
+    id: 'pos',
+    etiqueta: 'Ventas y caja: ventas, pagos, turnos, movimientos de caja y créditos',
+    prefijo: 'Ventas y caja',
+    pantalla: 'venta',
+    obtener: (api) => api.llamar('exportarRespaldoPos', {}),
+  },
+  {
+    id: 'recibos',
+    etiqueta: 'Recibos: comprobantes emitidos y su envío',
+    prefijo: 'Recibos',
+    pantalla: 'recibos',
+    obtener: (api) => api.llamar('exportarRespaldoRecibos', {}),
+  },
   {
     id: 'inventario',
     etiqueta: 'Inventario: productos, existencias, series, movimientos, y costos y márgenes',

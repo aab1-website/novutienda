@@ -60,8 +60,8 @@ describe('lógica de la copia de seguridad', () => {
   it('nombre del archivo con la fecha', () => {
     expect(nombreArchivoRespaldo('2026-11-29')).toBe('copia-de-seguridad-2026-11-29.xlsx');
   });
-  it('el registro hoy tiene la parte de inventario', () => {
-    expect(FUENTES_RESPALDO.map((f) => f.id)).toEqual(['inventario']);
+  it('el registro tiene inventario, ventas y caja, y recibos', () => {
+    expect(FUENTES_RESPALDO.map((f) => f.id).sort()).toEqual(['inventario', 'pos', 'recibos']);
   });
 });
 
@@ -78,7 +78,34 @@ describe('pantalla Copia de seguridad', () => {
     const libro = await leerLibro(crear);
     const esperadas = (await e.api.llamar('exportarInventarioTotal', {})).hojas.map((x) => x.nombre);
     expect(esperadas.length).toBeGreaterThan(0);
-    for (const hoja of esperadas) expect(libro).toContain(`<sheet name="${hoja}"`);
+    for (const hoja of esperadas) expect(libro).toContain(`<sheet name="${`Inventario - ${hoja}`.slice(0, 31).trim()}`);
+  });
+
+  it('con las tres partes los nombres de hoja llevan el prefijo de su parte y son únicos', async () => {
+    const e = crearEntorno('adm');
+    const { crear } = espiar();
+    render(e.envolver(h(PantallaRespaldo, null)));
+    for (const t of [/Ventas y caja:/, /Recibos:/, /Inventario:/]) expect(screen.getByText(t)).toBeTruthy();
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Descargar copia de seguridad' }));
+    await screen.findByText('La copia de seguridad se descargó.');
+    const libro = await leerLibro(crear);
+    const nombres = [...libro.matchAll(/<sheet name="([^"]*)"/g)].map((m) => m[1] as string);
+    expect(nombres.length).toBeGreaterThan(2);
+    expect(new Set(nombres.map((n) => n.toLowerCase())).size).toBe(nombres.length);
+    for (const n of nombres) expect(n.length).toBeLessThanOrEqual(31);
+    const prefijos = ['Ventas y caja - ', 'Recibos - ', 'Inventario - '];
+    for (const pre of prefijos) expect(nombres.some((n) => n.startsWith(pre))).toBe(true);
+    expect(nombres.every((n) => prefijos.some((pre) => n.startsWith(pre)))).toBe(true);
+  });
+
+  it('caj y sup reciben error de las acciones de respaldo; adm no', async () => {
+    const e = crearEntorno('adm');
+    await expect(e.api.llamar('exportarRespaldoPos', {})).resolves.toHaveProperty('recortado', false);
+    for (const rol of ['caj', 'sup'] as const) {
+      e.como(rol);
+      await expect(e.api.llamar('exportarRespaldoPos', {})).rejects.toThrow();
+      await expect(e.api.llamar('exportarRespaldoRecibos', {})).rejects.toThrow();
+    }
   });
 
   it('las celdas se neutralizan una sola vez (un solo apóstrofe) y los nombres de hoja salen en el libro', async () => {

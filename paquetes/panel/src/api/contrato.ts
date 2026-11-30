@@ -10,7 +10,7 @@ import type {
   ConMarca, ListaConMarca, PagoEntrada, PlantillaRecibo, ProductoPanel, Recibo, Reserva, ResultadoAnulacion, ResultadoCierre, ResultadoEnvio,
   FuenteImportacion, ResultadoImportacion, ResultadoOperacion, ResultadoEstadoSubida, ResultadoPublicacion, ResultadoVenta, Rol, Seccion, Simulacion, SolicitudAprobacion,
   ResumenCarritoSupervision, CursorTurno, CursorVenta, FilaTurnoVista, ResumenTurnoVista, Tablero, TipoMedio, TurnoPos, UbicacionId, UnidadSerie, UsuarioVista, MercadoTipoCambio, IdMercado, VistaRedondeo, ReglaRedondeoVista, VentaPos, EstadoMerma,
-  TipoMovimiento, VistaComercial, RangoPeriodoVista, ResumenInicio, AlertaSistema,
+  TipoMovimiento, VistaComercial, RangoPeriodoVista, ResumenInicio, AlertaSistema, ResultadoRespaldoModulo,
 } from './tipos.js';
 
 type Vacio = Record<string, never>;
@@ -40,6 +40,9 @@ export interface Contrato {
   registrarMovimientoCaja: { entrada: { requestId: string; movimiento: MovimientoCajaEntrada }; salida: { movimiento: MovimientoCaja; repetido: boolean } };
   cobrarCredito: { entrada: { requestId: string; ventaId: string; cobro: CobroCreditoEntrada }; salida: { cobro: CobroCredito; repetido: boolean } };
   guardarConfigPos: { entrada: { config: ConfigPos }; salida: ConfigPos };
+  /** Copia de seguridad (D8, solo `adm`): hojas del POS (`pos.exportarRespaldo`) y de Recibos (`recibos.exportarRespaldo`), sin neutralizar. */
+  exportarRespaldoPos: { entrada: Vacio; salida: ResultadoRespaldoModulo };
+  exportarRespaldoRecibos: { entrada: Vacio; salida: ResultadoRespaldoModulo };
   // ---- Inventarios (cada una lleva `operacionId`, idempotente) ----
   /** Alta: `inventarios.crearProducto` (centavos de USD, un precio por mercado, costo opcional). Solo adm. */
   crearProducto: { entrada: { operacionId: string; producto: EntradaProducto }; salida: ResultadoOperacion };
