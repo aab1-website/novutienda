@@ -12,6 +12,8 @@ import type {
   ResumenCarritoSupervision, CursorTurno, CursorVenta, FilaTurnoVista, ResumenTurnoVista, Tablero, TipoMedio, TurnoPos, UbicacionId, UnidadSerie, UsuarioVista, MercadoTipoCambio, IdMercado, VistaRedondeo, ReglaRedondeoVista, VentaPos, EstadoMerma,
   TipoMovimiento, VistaComercial, RangoPeriodoVista, ResumenInicio,
 } from './tipos.js';
+import type { EntradaReporteInventario, ReporteInventarioVista, ResumenInventarioVista } from './tipos.js';
+import type { RangoPeriodo } from '@novutienda/nucleo';
 
 type Vacio = Record<string, never>;
 type Ok = { readonly ok: true };
@@ -92,6 +94,10 @@ export interface Contrato {
       seriesRecortadas: boolean;
     };
   };
+  /** Resumen del período para el Tablero (sup y adm; el valor a costo de los ingresos solo para adm). */
+  resumenPeriodoInventario: { entrada: { periodo: RangoPeriodo }; salida: ResumenInventarioVista };
+  /** Reportes de Inventarios (sup y adm): kardex, valorización, rotación, sin movimiento, quiebres, operaciones, pedidos y garantías. Costos solo adm. */
+  reporteInventario: { entrada: EntradaReporteInventario; salida: ReporteInventarioVista };
   // ---- Recibos ----
   buscarComprobantes: { entrada: { consulta: ConsultaArchivo }; salida: readonly Recibo[] };
   /** El servidor genera el PDF, lo guarda en una ruta privada y devuelve el enlace `wa.me` (que la persona abre y envía). */
@@ -186,6 +192,19 @@ export interface Contrato {
   listarAuditoria: { entrada: { desde?: string; hasta?: string; accion?: string; uid?: string; limite?: number }; salida: readonly EntradaAuditoriaVista[] };
   /** sup/adm: resumen de ventas y caja de un período `[desde, hasta)` por moneda, sin convertir (`desde`/`hasta` ISO en UTC; `zona` es la del negocio). */
   resumenPeriodo: { entrada: { desde: string; hasta: string; zona: string }; salida: import('./tipos.js').ResumenPeriodoVista };
+  /** sup/adm: reportes de ventas y caja de un período `[desde, hasta)` (mismo `{ desde, hasta, zona }` que `resumenPeriodo`), por moneda y sin convertir. */
+  reporteVentas: { entrada: { desde: string; hasta: string; zona: string; agrupacion: import('./tipos.js').AgrupacionReporteVista }; salida: import('./tipos.js').ReporteVentasVista };
+  reporteAnulaciones: { entrada: { desde: string; hasta: string; zona: string }; salida: import('./tipos.js').ReporteAnulacionesVista };
+  reporteDescuentos: { entrada: { desde: string; hasta: string; zona: string }; salida: import('./tipos.js').ReporteDescuentosVista };
+  reporteCierres: { entrada: { desde: string; hasta: string; zona: string }; salida: import('./tipos.js').ReporteCierresVista };
+  reporteCaja: { entrada: { desde: string; hasta: string; zona: string }; salida: import('./tipos.js').ReporteCajaVista };
+  /** Créditos pendientes de cobro con su antigüedad, a hoy (sin período ni nombre del deudor). */
+  reporteCreditos: { entrada: Vacio; salida: import('./tipos.js').ReporteCreditosVista };
+  /** El CSV de un reporte, armado por el servidor con las mismas filas. `creditos` no lleva período; `ventas` exige `agrupacion`. */
+  exportarReporteCsv: {
+    entrada: { reporte: 'ventas' | 'anulaciones' | 'descuentos' | 'cierres' | 'caja' | 'creditos'; agrupacion?: import('./tipos.js').AgrupacionReporteVista; desde?: string; hasta?: string; zona?: string };
+    salida: { csv: string; truncado: boolean };
+  };
   /** Recibo emitido para una venta (el módulo lo emite al consumir el evento: puede tardar), o `null`. */
   obtenerRecibo: { entrada: { ventaId: string }; salida: Recibo | null };
   listarFichas: { entrada: Vacio; salida: readonly { productoId: string; ficha: FichaWeb }[] };

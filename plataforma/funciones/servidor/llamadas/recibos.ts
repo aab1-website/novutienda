@@ -1,14 +1,47 @@
 // Callable `recibos`: plantilla, archivo de comprobantes, referencia de la factura SUMA, vista, PDF y envío por
 // WhatsApp (enlace `wa.me` que la persona envía; el envío automático se cotiza aparte). El vendedor solo ve y
 // envía los comprobantes de SUS ventas: el comprobante no guarda quién vendió, así que se cruza con la venta.
+import { logger } from 'firebase-functions';
 import { HttpsError } from 'firebase-functions/v2/https';
 import { z } from 'zod';
+import { registrarAuditoria, type LimiteTasa } from '@novutienda/nucleo';
 import {
-  buscarComprobantes, EnviadorWaMe, enviarRecibo, generarPdfRecibo, guardarPlantilla, plantillaVigente, referenciarFacturaSuma,
-  renderizarReciboHtml, rutaPlantilla, rutaRecibo, type LecturaRecibos, type Recibo,
+  armarRespaldoRecibos, MAX_RECIBOS_RESPALDO, buscarComprobantes, EnviadorWaMe, enviarRecibo, generarPdfRecibo, guardarPlantilla, plantillaVigente, referenciarFacturaSuma,
+  renderizarReciboHtml, ReciboCorrupto, rutaPlantilla, rutaRecibo, type LecturaRecibos, type Recibo,
 } from '@novutienda/recibos';
+import { crearLimiteTasa } from '../../../conectores/firebase/index.js';
 import { accion, actorPos, type Contexto, type TablaImplementaciones } from './marco.js';
 import { ID, LIMITE, OBJETO, VACIO, objeto } from './comunes.js';
+
+export const MAXIMO_RESPALDOS_RECIBOS_POR_HORA = 5;
+const VENTANA_RESPALDO_MS = 3_600_000;
+const limitesRespaldo = new WeakMap<object, LimiteTasa>();
+
+/** Tope de respaldos: 5 por hora por usuario de cada comercio (clave `respaldo-recibos:{tenant}:{uid}`), en Firestore y global entre instancias. Misma regla que la descarga total de Inventarios. */
+async function limitarRespaldo(c: Contexto): Promise<void> {
+  let limite = limitesRespaldo.get(c.e.firestore);
+  if (limite === undefined) {
+    limite = crearLimiteTasa(c.e.firestore, { maximo: MAXIMO_RESPALDOS_RECIBOS_POR_HORA, ventanaMs: VENTANA_RESPALDO_MS, sal: 'respaldo-recibos-v1' });
+    limitesRespaldo.set(c.e.firestore, limite);
+  }
+  const r = await limite.intentar(`respaldo-recibos:${c.tenantId}:${c.sesion.uid}`, c.e.ahora());
+  if (!r.permitido) {
+    logger.warn('respaldo de recibos limitado', { alerta: 'respaldo-recibos', tenantId: c.tenantId });
+    throw new HttpsError('resource-exhausted', 'Ya descargó el respaldo de recibos varias veces en esta hora. Intente de nuevo en unos minutos.', { codigo: 'limite-respaldo-recibos', reintentarEnSeg: r.reintentarEnSeg });
+  }
+}
+
+const MONEDA_ISO = /^[A-Z]{3}$/;
+/** Lector mínimo de un comprobante guardado para el respaldo: número legible, moneda ISO y total entero; otra cosa es dato corrupto. */
+function reciboParaRespaldo(id: string, dato: unknown): Recibo {
+  const d = typeof dato === 'object' && dato !== null && !Array.isArray(dato) ? (dato as Record<string, unknown>) : undefined;
+  if (d === undefined) throw new ReciboCorrupto(`Comprobante inválido: ${id}`);
+  if (typeof d['numero'] !== 'string' || d['numero'] === '') throw new ReciboCorrupto(`Comprobante inválido: ${id}: número`);
+  if (typeof d['moneda'] !== 'string' || !MONEDA_ISO.test(d['moneda'])) throw new ReciboCorrupto(`Comprobante inválido: ${id}: moneda`);
+  if (typeof d['total'] !== 'number' || !Number.isSafeInteger(d['total'])) throw new ReciboCorrupto(`Comprobante inválido: ${id}: total`);
+  if (typeof d['emitidoEn'] !== 'string') throw new ReciboCorrupto(`Comprobante inválido: ${id}: emitidoEn`);
+  return d as unknown as Recibo;
+}
 
 const RECIBO_ID = ID;
 const FECHA = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
@@ -94,6 +127,25 @@ export const accionesRecibos: TablaImplementaciones = {
       return enviarRecibo(c.e.ejecutorRecibos, new EnviadorWaMe(d.codigoPais ?? '591'), {
         tenantId: c.tenantId, reciboId: d.reciboId, actor: actorPos(c), enlacePdf, ahora: () => new Date(c.e.ahora()).toISOString(),
       });
+    },
+  }),
+  /**
+   * Respaldo de los comprobantes en una hoja, solo `adm` (el panel escribe el .xlsx): los `MAX_RECIBOS_RESPALDO` más recientes, con los campos de la
+   * pantalla Recibos (`recortado` avisa si había más). Sin datos en la auditoría. 5 por hora por usuario.
+   */
+  exportarRespaldo: accion({
+    esquema: VACIO,
+    ejecutar: async (c) => {
+      if (c.rol !== 'adm') throw new HttpsError('permission-denied', 'Solo el administrador descarga el respaldo de recibos.');
+      await limitarRespaldo(c);
+      const comercial = await c.e.comercialDelTenant(c.tenantId);
+      const snap = await c.e.firestore.collection(`tenants/${c.tenantId}/recibos`).orderBy('emitidoEn', 'desc').limit(MAX_RECIBOS_RESPALDO + 1).get();
+      const resultado = armarRespaldoRecibos({ comercial, recibos: snap.docs.map((d) => reciboParaRespaldo(d.id, d.data())) });
+      await c.e.db.runTransaction((tx) => {
+        registrarAuditoria(tx, { tenantId: c.tenantId, uid: c.sesion.uid, rol: 'adm', accion: 'recibos.respaldo-descargado', ruta: `tenants/${c.tenantId}/recibos` });
+        return Promise.resolve();
+      });
+      return resultado;
     },
   }),
 };

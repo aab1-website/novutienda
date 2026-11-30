@@ -6,6 +6,8 @@ import { esReglaRedondeoValida, type RedondeoPorMoneda } from '@novutienda/nucle
 import { auditar, fechaLaPaz, fallo, marcaDoble, type Contexto } from './estado.js';
 import { exportarTotalDoble } from './inventario/exportacion-total.js';
 import { handlersInventario } from './inventario/inventario.js';
+import { reporteDoble } from './inventario/reporte.js';
+import { resumenPeriodoDoble } from './inventario/resumen-periodo.js';
 import { handlersOtros } from './otros.js';
 import { carritosDeSupervision, handlersPos } from './pos/pos.js';
 
@@ -74,6 +76,13 @@ const ACCIONES: Readonly<Record<string, WireHandler>> = {
       ...(d['despuesDe'] !== undefined ? { despuesDe: d['despuesDe'] } : {}),
     }),
   'pos.resumenPeriodo': igual('resumenPeriodo'),
+  'pos.reporteVentas': igual('reporteVentas'),
+  'pos.reporteAnulaciones': igual('reporteAnulaciones'),
+  'pos.reporteDescuentos': igual('reporteDescuentos'),
+  'pos.reporteCierres': igual('reporteCierres'),
+  'pos.reporteCaja': igual('reporteCaja'),
+  'pos.reporteCreditos': igual('reporteCreditos'),
+  'pos.exportarReporteCsv': igual('exportarReporteCsv'),
   'pos.resumenTurno': async (c, d) => ({ resumen: await legado(c, 'resumenTurno', { ...(d['turnoId'] !== undefined ? { turnoId: d['turnoId'] } : {}), ...(d['cajeroUid'] !== undefined ? { cajeroUid: d['cajeroUid'] } : {}) }) }),
   'pos.misTurnos': (c, d) =>
     legado(c, 'misTurnos', {
@@ -149,6 +158,8 @@ const ACCIONES: Readonly<Record<string, WireHandler>> = {
   'inventarios.exportarCsv': (c, d) => legado({ ...c, rol: d['conCostos'] === true ? 'adm' : 'sup' }, 'exportarProductosCsv', {}),
   // Descarga total: las mismas cinco hojas que arma el servidor, con el estado del doble (`inventario/exportacion-total.ts`).
   'inventarios.exportarTotal': (c) => exportarTotalDoble(c),
+  'inventarios.resumenPeriodo': (c, d) => resumenPeriodoDoble(c, d),
+  'inventarios.reporte': (c, d) => reporteDoble(c, d),
   // recibos
   'recibos.buscarComprobantes': async (c, d) => ({ recibos: await legado(c, 'buscarComprobantes', { consulta: d }) }),
   'recibos.leerRecibo': (c, d) => {

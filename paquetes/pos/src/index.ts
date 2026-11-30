@@ -36,3 +36,14 @@ export { agregarVentas, FILAS_POR_PAGINA, filaTurno, leerAnulacion, MAX_DOCS_RES
 export type { AgregadoVentasMoneda, AnulacionReporte, FilaTurno, MontosPorMedio, ResumenMoneda, ResumenTurno } from './reporte.js';
 export { leerAnulacionPeriodo, leerCobroCredito, leerMovimientoCaja, MAX_DOCS_PERIODO, resumirPeriodo } from './resumen-periodo.js';
 export type { AnulacionPeriodo, CantidadMonto, EntradaResumenPeriodo, ResumenPeriodo, ResumenPeriodoMoneda, VentasYNeto } from './resumen-periodo.js';
+export {
+  AGRUPACIONES_REPORTE, csvReporteAgrupado, csvReporteAnulaciones, csvReporteCaja, csvReporteCierres, csvReporteCreditos, csvReporteDescuentos, csvReporteMedios, csvReporteProductos, csvReporteVentas,
+  importesDeVenta, leerAnulacionDetalle, leerCreditoReporte, leerTurnoCerrado, NOTA_CATEGORIA_VIGENTE, repartirEnCentavos, reporteAgrupado, reporteAnulaciones, reporteCaja, reporteCierres, reporteCreditos,
+  reporteDescuentos, reporteMedios, reporteProductos, reporteVentas, SIN_CATEGORIA, SIN_MARCA, TRAMOS_CREDITO, tramoDe,
+} from './reportes.js';
+export type {
+  AgrupacionProductos, AgrupacionReporte, AgrupacionVentas, AnulacionDetalle, CatalogoReporte, CreditoReporte, FilaAnulacion, FilaCaja, FilaCierre, FilaCredito, FilaDescuento, FilaMedio, FilaProducto, FilaVentas,
+  ReporteAgrupado, ReporteAnulaciones, ReporteCaja, ReporteCierres, ReporteCreditos, ReporteDescuentos, ReporteMedios, ReporteProductos, ReporteVentas, TipoMovimientoReporte, TotalCaja, TotalCierre, TotalVentas, TramoCredito, TurnoCerrado,
+} from './reportes.js';
+export { armarRespaldoPos, fechaHoraDeMs, HOJAS_RESPALDO_POS, MAX_DOCS_RESPALDO, MAX_FILAS_DERIVADAS_RESPALDO, zonaDeFechas } from './respaldo.js';
+export type { CeldaRespaldo, DocRespaldo, EntradaRespaldoPos, HojaRespaldo, ResultadoRespaldo } from './respaldo.js';

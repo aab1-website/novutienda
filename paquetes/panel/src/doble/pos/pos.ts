@@ -5,7 +5,11 @@ import type {
 import { MEDIOS_PAGO } from '../../api/tipos.js';
 import { cotizacionDeMercado, diferenciaPorMoneda, efectivoEsperado, monedasDeCobro, monedasDelTurno, precioDeCobro, proyectarTurno, sumarTotales, TOTALES_VACIOS } from '../../pantallas/pos/arqueo.js';
 import { filaTurnoDe, resumirTurnoDoble } from '../../pantallas/pos/resumen-turno.js';
-import { resumirPeriodoDoble } from '../../pantallas/pos/resumen-periodo.js';
+import { resumirPeriodoDoble, type EntradaResumenPeriodoDoble } from '../../pantallas/pos/resumen-periodo.js';
+import {
+  csvReporteAgrupadoDoble, csvReporteAnulacionesDoble, csvReporteCajaDoble, csvReporteCierresDoble, csvReporteCreditosDoble, csvReporteDescuentosDoble, reporteAgrupadoDoble, reporteAnulacionesDoble, reporteCajaDoble, reporteCierresDoble,
+  reporteCreditosDoble, reporteDescuentosDoble,
+} from '../../pantallas/pos/reportes-periodo.js';
 import { validarRangoPeriodo, zonaPrincipal } from '@novutienda/nucleo';
 import { aCsv } from '../../util/csv.js';
 import type { CursorTurno, CursorVenta, ResumenTurnoVista } from '../../api/tipos.js';
@@ -58,6 +62,11 @@ interface AnulacionDoble {
   /** Venta anulada e instante de la anulación (el resumen de un período filtra por él). */
   readonly ventaId: string;
   readonly creadoEnMs: number;
+  /** Quién pidió la anulación y quién la aprobó, con el motivo de cada uno (el reporte de anulaciones los muestra). */
+  readonly motivo: string;
+  readonly motivoAprobador: string;
+  readonly solicitadoPor: string;
+  readonly aprobadoPor: string;
 }
 const ANULACIONES = new WeakMap<EstadoDoble, AnulacionDoble[]>();
 function anulacionesDe(c: Contexto): AnulacionDoble[] {
@@ -232,8 +241,49 @@ function validarPagos(c: Contexto, pagos: readonly { medio: string; moneda: stri
   return salida;
 }
 
+const periodoDe = (e: { desde: string; hasta: string; zona: string }): { desde: string; hasta: string; zona: string } => ({ desde: e.desde, hasta: e.hasta, zona: e.zona });
+
+/** Valida el período como el servidor (núcleo) y contrasta la zona con la del negocio. */
+function rangoDoble(c: Contexto, e: { desde: string; hasta: string; zona: string }): { desdeMs: number; hastaMs: number } {
+  const rango = validarRangoPeriodo(e);
+  if (!rango.ok) throw fallo('entrada-invalida', rango.error);
+  const { desdeMs, hastaMs, zona } = rango.valor;
+  const zonaDelNegocio = zonaPrincipal(c.e.comercial);
+  if (zonaDelNegocio !== undefined && zona !== zonaDelNegocio) throw fallo('entrada-invalida', 'La zona horaria del período no coincide con la del negocio');
+  return { desdeMs, hastaMs };
+}
+
+/** Lo que alimenta el resumen y todos los reportes del período: las mismas lecturas, las mismas definiciones. */
+function periodoDoble(c: Contexto, e: { desde: string; hasta: string; zona: string }): { entrada: EntradaResumenPeriodoDoble; desdeMs: number; hastaMs: number } {
+  const { desdeMs, hastaMs } = rangoDoble(c, periodoDe(e));
+  const dentro = (ms: number): boolean => ms >= desdeMs && ms < hastaMs;
+  const anulaciones = anulacionesDe(c).filter((a) => dentro(a.creadoEnMs));
+  const anuladas = new Set(anulaciones.map((a) => a.ventaId));
+  const entrada: EntradaResumenPeriodoDoble = {
+    ventasCreadas: [...c.e.ventas.values()].filter((v) => dentro(v.creadoEnMs)),
+    ventasAnuladas: [...c.e.ventas.values()].filter((v) => v.estado === 'anulada' && anuladas.has(v.ventaId)),
+    anulaciones,
+    cobros: [...c.e.cobros.values()].filter((x) => dentro(x.creadoEnMs)),
+    movimientos: [...c.e.movCaja.values()].filter((m) => dentro(m.creadoEnMs)),
+    truncado: false,
+    declaradas: c.e.comercial.monedasCaja,
+  };
+  return { entrada, desdeMs, hastaMs };
+}
+
+function anulacionesPeriodo(c: Contexto, e: { desde: string; hasta: string; zona: string }): Parameters<typeof reporteAnulacionesDoble>[0] {
+  const { entrada } = periodoDoble(c, e);
+  return { anulaciones: entrada.anulaciones as readonly AnulacionDoble[], ventasAnuladas: entrada.ventasAnuladas, declaradas: entrada.declaradas };
+}
+
+const cierresPeriodo = (c: Contexto, desdeMs: number, hastaMs: number): TurnoPos[] =>
+  [...c.e.turnos.values()].filter((t) => t.estado !== 'abierto' && t.cerradoEnMs !== undefined && t.cerradoEnMs >= desdeMs && t.cerradoEnMs < hastaMs);
+
+const creditosPendientes = (c: Contexto): Parameters<typeof reporteCreditosDoble>[0] =>
+  [...c.e.creditos.values()].map((x) => ({ ventaId: x.ventaId, estado: x.estado, moneda: x.moneda, monto: x.monto, cobrado: x.cobrado, saldo: x.saldo, cajeroUid: c.e.ventas.get(x.ventaId)?.cajeroUid ?? null, creadoEnMs: x.creadoEnMs }));
+
 export const handlersPos: {
-  [N in 'abrirTurno' | 'cerrarTurno' | 'cerrarTurnoForzado' | 'confirmarVenta' | 'crearCarrito' | 'guardarCarrito' | 'cancelarCarrito' | 'misCarritos' | 'solicitarAprobacion' | 'resolverAprobacion' | 'solicitarAnulacion' | 'aprobarAnulacion' | 'registrarMovimientoCaja' | 'cobrarCredito' | 'guardarConfigPos' | 'leerConfigPos' | 'turnoActual' | 'resumenTurno' | 'misTurnos' | 'misVentas' | 'listarTurnos' | 'listarVentas' | 'listarAprobaciones' | 'listarMovimientosCaja' | 'listarCreditos' | 'listarAuditoria' | 'exportarVentasCsv' | 'resumenPeriodo']: H<N>;
+  [N in 'abrirTurno' | 'cerrarTurno' | 'cerrarTurnoForzado' | 'confirmarVenta' | 'crearCarrito' | 'guardarCarrito' | 'cancelarCarrito' | 'misCarritos' | 'solicitarAprobacion' | 'resolverAprobacion' | 'solicitarAnulacion' | 'aprobarAnulacion' | 'registrarMovimientoCaja' | 'cobrarCredito' | 'guardarConfigPos' | 'leerConfigPos' | 'turnoActual' | 'resumenTurno' | 'misTurnos' | 'misVentas' | 'listarTurnos' | 'listarVentas' | 'listarAprobaciones' | 'listarMovimientosCaja' | 'listarCreditos' | 'listarAuditoria' | 'exportarVentasCsv' | 'resumenPeriodo' | 'reporteVentas' | 'reporteAnulaciones' | 'reporteDescuentos' | 'reporteCierres' | 'reporteCaja' | 'reporteCreditos' | 'exportarReporteCsv']: H<N>;
 } = {
   abrirTurno(c, e) {
     const id = exigirUuid(e.turnoId, 'turnoId');
@@ -541,7 +591,7 @@ export const handlersPos: {
       c.e.creditos.set(v.ventaId, { ...cred, estado: 'anulado' });
     }
     c.e.turnos.set(nt.turnoId, nt);
-    anulacionesDe(c).push({ turnoIdReembolso: turno.turnoId, moneda: v.moneda, reembolsos, creditoCancelado: cred?.monto ?? 0, ventaId: v.ventaId, creadoEnMs: c.ahora });
+    anulacionesDe(c).push({ turnoIdReembolso: turno.turnoId, moneda: v.moneda, reembolsos, creditoCancelado: cred?.monto ?? 0, ventaId: v.ventaId, creadoEnMs: c.ahora, motivo: v.solicitudAnulacion.motivo, motivoAprobador: e.motivo.trim(), solicitadoPor: v.solicitudAnulacion.por, aprobadoPor: c.uid });
     c.e.ventas.set(v.ventaId, { ...v, estado: 'anulada' });
     // Revierte stock y series.
     for (const l of v.lineas) {
@@ -679,30 +729,56 @@ export const handlersPos: {
       .filter((v) => (e.conSolicitudAnulacion === true ? v.solicitudAnulacion !== undefined && v.estado === 'confirmada' : true))
       .sort((a, b) => b.creadoEnMs - a.creadoEnMs),
   resumenPeriodo: (c, e) => {
-    const rango = validarRangoPeriodo(e);
-    if (!rango.ok) throw fallo('entrada-invalida', rango.error);
-    const { desdeMs, hastaMs, zona } = rango.valor;
-    const zonaDelNegocio = zonaPrincipal(c.e.comercial);
-    if (zonaDelNegocio !== undefined && zona !== zonaDelNegocio) throw fallo('entrada-invalida', 'La zona horaria del período no coincide con la del negocio');
-    const dentro = (ms: number): boolean => ms >= desdeMs && ms < hastaMs;
-    const anulaciones = anulacionesDe(c).filter((a) => dentro(a.creadoEnMs));
-    const anuladas = new Set(anulaciones.map((a) => a.ventaId));
-    const monedas = c.e.comercial.monedasCaja;
-    const resumen = resumirPeriodoDoble({
-      ventasCreadas: [...c.e.ventas.values()].filter((v) => dentro(v.creadoEnMs)),
-      ventasAnuladas: [...c.e.ventas.values()].filter((v) => v.estado === 'anulada' && anuladas.has(v.ventaId)),
-      anulaciones,
-      cobros: [...c.e.cobros.values()].filter((x) => dentro(x.creadoEnMs)),
-      movimientos: [...c.e.movCaja.values()].filter((m) => dentro(m.creadoEnMs)),
-      truncado: false,
-      declaradas: monedas,
-    });
+    const { entrada, desdeMs } = periodoDoble(c, e);
     const t = turnoAbierto(c);
     return {
-      resumen,
-      turnoAbierto: t === undefined ? null : { turnoId: t.turnoId, cajaId: t.cajaId, cajeroUid: t.cajeroUid, abiertoEnMs: t.abiertoEnMs, proyeccion: proyectarTurno(t, monedas), abiertoAntesDelPeriodo: t.abiertoEnMs < desdeMs },
+      resumen: resumirPeriodoDoble(entrada),
+      turnoAbierto: t === undefined ? null : { turnoId: t.turnoId, cajaId: t.cajaId, cajeroUid: t.cajeroUid, abiertoEnMs: t.abiertoEnMs, proyeccion: proyectarTurno(t, c.e.comercial.monedasCaja), abiertoAntesDelPeriodo: t.abiertoEnMs < desdeMs },
       periodo: { desde: e.desde, hasta: e.hasta, zona: e.zona },
     };
+  },
+  reporteVentas: (c, e) => {
+    const { entrada } = periodoDoble(c, e);
+    // Como el servidor hoy: sin catálogo, así que categoría y marca caen en «Sin categoría» y «Sin marca».
+    const r = reporteAgrupadoDoble(entrada, e.agrupacion);
+    return { filas: r.filas, totales: r.totales, resumen: resumirPeriodoDoble(entrada), truncado: false, ...('nota' in r && r.nota !== undefined ? { nota: r.nota } : {}), periodo: periodoDe(e) } as never;
+  },
+  reporteAnulaciones: (c, e) => {
+    const r = reporteAnulacionesDoble(anulacionesPeriodo(c, e));
+    return { filas: r.filas, totales: r.totales, truncado: false, periodo: periodoDe(e) };
+  },
+  reporteDescuentos: (c, e) => {
+    const { entrada } = periodoDoble(c, e);
+    const r = reporteDescuentosDoble(entrada.ventasCreadas, entrada.declaradas);
+    return { filas: r.filas, totales: r.totales, truncado: false, periodo: periodoDe(e) };
+  },
+  reporteCierres: (c, e) => {
+    const { desdeMs, hastaMs } = rangoDoble(c, e);
+    const r = reporteCierresDoble(cierresPeriodo(c, desdeMs, hastaMs), c.e.comercial.monedasCaja);
+    return { filas: r.filas, totales: r.totales, truncado: false, periodo: periodoDe(e) };
+  },
+  reporteCaja: (c, e) => {
+    const { entrada } = periodoDoble(c, e);
+    const r = reporteCajaDoble(entrada);
+    return { filas: r.filas, totales: r.totales, truncado: false, periodo: periodoDe(e) };
+  },
+  reporteCreditos: (c) => {
+    const r = reporteCreditosDoble(creditosPendientes(c), c.ahora, c.e.comercial.monedasCaja);
+    return { filas: r.filas, totales: r.totales, truncado: false };
+  },
+  exportarReporteCsv: (c, e) => {
+    if (e.reporte === 'ventas' && e.agrupacion === undefined) throw fallo('entrada-invalida', 'Falta la agrupación del reporte de ventas.');
+    if (e.reporte === 'creditos') return { csv: csvReporteCreditosDoble(reporteCreditosDoble(creditosPendientes(c), c.ahora, c.e.comercial.monedasCaja)), truncado: false };
+    if (e.desde === undefined || e.hasta === undefined || e.zona === undefined) throw fallo('entrada-invalida', 'Faltan el inicio, el fin o la zona del período.');
+    const p = { desde: e.desde, hasta: e.hasta, zona: e.zona };
+    const { entrada, desdeMs, hastaMs } = periodoDoble(c, p);
+    switch (e.reporte) {
+      case 'ventas': return { csv: csvReporteAgrupadoDoble(reporteAgrupadoDoble(entrada, e.agrupacion ?? 'moneda')), truncado: false };
+      case 'anulaciones': return { csv: csvReporteAnulacionesDoble(reporteAnulacionesDoble(anulacionesPeriodo(c, p))), truncado: false };
+      case 'descuentos': return { csv: csvReporteDescuentosDoble(reporteDescuentosDoble(entrada.ventasCreadas, entrada.declaradas)), truncado: false };
+      case 'cierres': return { csv: csvReporteCierresDoble(reporteCierresDoble(cierresPeriodo(c, desdeMs, hastaMs), c.e.comercial.monedasCaja)), truncado: false };
+      default: return { csv: csvReporteCajaDoble(reporteCajaDoble(entrada)), truncado: false };
+    }
   },
   listarAprobaciones: (c, e) =>
     [...c.e.aprobaciones.values()]

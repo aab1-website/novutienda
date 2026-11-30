@@ -5,6 +5,11 @@ import { Timestamp } from 'firebase-admin/firestore';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { accion, crearUsuario, hayEmulador, herramientas, sembrarTenant, unico, TENANT_TODO_ENCENDIDO, type Herramientas, type Usuario } from './ayudas.js';
 
+// La pieza que escribe el .xlsx vive en el panel: la prueba la carga por ruta, sin importación profunda estática.
+const RUTA_ESCRITOR = '../../paquetes/panel/src/pantallas/inventarios/escritor-xlsx.ts';
+type Escritor = typeof import('../../paquetes/panel/src/pantallas/inventarios/escritor-xlsx.js');
+const { neutralizarCeldaXlsx } = (await import(/* @vite-ignore */ RUTA_ESCRITOR)) as Escritor;
+
 vi.setConfig({ testTimeout: 90_000, hookTimeout: 90_000 });
 
 const A = 'falt-a';
@@ -142,6 +147,109 @@ describe.skipIf(!hayEmulador)('acciones faltantes del panel (emulador)', () => {
       const ok = cuerpo(await accion('pos', 'resumenPeriodo', periodo, sup.token, A));
       expect(ok['periodo']).toEqual(periodo);
       expect((ok['resumen'] as Obj)['truncado']).toBe(false);
+    });
+  });
+
+  describe('pos.reportes del período', () => {
+    const periodo = { desde: '2026-11-01T04:00:00.000Z', hasta: '2026-11-02T04:00:00.000Z', zona: 'America/La_Paz' };
+    it('niegan al vendedor, validan la agrupación y devuelven reportes vacíos con sup', async () => {
+      for (const a of ['reporteVentas', 'reporteAnulaciones', 'reporteDescuentos', 'reporteCierres', 'reporteCaja']) {
+        expect((await accion('pos', a, { ...periodo, agrupacion: 'moneda' }, caj.token, A)).status).toBe(403);
+      }
+      expect((await accion('pos', 'reporteCreditos', {}, caj.token, A)).status).toBe(403);
+      expect((await accion('pos', 'exportarReporteCsv', { reporte: 'caja', ...periodo }, caj.token, A)).status).toBe(403);
+      expect((await accion('pos', 'reporteVentas', { ...periodo, agrupacion: 'cliente' }, sup.token, A)).status).toBe(400);
+      expect((await accion('pos', 'reporteVentas', periodo, sup.token, A)).status).toBe(400);
+      expect((await accion('pos', 'exportarReporteCsv', { reporte: 'ventas', ...periodo }, sup.token, A)).status).toBe(400);
+      expect((await accion('pos', 'exportarReporteCsv', { reporte: 'caja' }, sup.token, A)).status).toBe(400);
+      const ok = cuerpo(await accion('pos', 'reporteVentas', { ...periodo, agrupacion: 'vendedor' }, sup.token, A));
+      expect(ok['filas']).toEqual([]);
+      expect(ok['truncado']).toBe(false);
+      expect(cuerpo(await accion('pos', 'reporteCreditos', {}, sup.token, A))['filas']).toEqual([]);
+      expect(cuerpo(await accion('pos', 'exportarReporteCsv', { reporte: 'cierres', ...periodo }, sup.token, A))['csv']).toContain('Turno');
+    });
+  });
+
+  describe.each([['pos', 'respaldo de ventas y caja', 'pos.respaldo-descargado'], ['recibos', 'respaldo de recibos', 'recibos.respaldo-descargado']] as const)('%s.exportarRespaldo', (modulo, _texto, auditoria) => {
+    const T = `falt-resp-${modulo}`;
+    let admR: Usuario;
+    beforeAll(async () => {
+      await sembrarTenant(h, T);
+      admR = await crearUsuario(h, { rol: 'adm', tenant: T });
+      await h.firestore.doc(`tenants/${T}/ventas/v-1`).set({
+        ventaId: 'v-1', turnoId: 't-1', cajaId: 'caja-1', cajeroUid: 'u-1', estado: 'confirmada', moneda: 'BOB', serie: 'A', receiptNo: 1, creadoEnMs: Date.parse('2026-11-10T03:30:00.000Z'),
+        subtotal: 10_000, total: 10_000, lineas: [{ productoId: 'p', nombre: 'Lápiz', cantidad: 1, precioUnitario: 10_000, almacenId: 'tienda', series: [] }], pagos: [{ medio: 'efectivo', moneda: 'BOB', monto: 10_000 }],
+        cliente: { nombre: '=HYPERLINK("http://malo","x")' },
+      });
+      await h.firestore.doc(`tenants/${T}/recibos/recibo-v-1`).set({
+        reciboId: 'recibo-v-1', tenantId: T, ventaId: 'v-1', numero: 'A-000001', estado: 'EMITIDO', fecha: '2026-11-09', emitidoEn: '2026-11-10T03:30:00.000Z', moneda: 'BOB', total: 10_000,
+        cotizacion: null, lineas: [], pagos: [], plantilla: { negocio: { nombre: 'Tienda' } }, envioWhatsapp: { estado: 'no_enviado' },
+      });
+    });
+
+    it('el vendedor y el supervisor reciben 403; sin sesión, 401', async () => {
+      const cajT = await crearUsuario(h, { rol: 'caj', tenant: T });
+      const supT = await crearUsuario(h, { rol: 'sup', tenant: T });
+      for (const u of [cajT, supT]) {
+        const r = await accion(modulo, 'exportarRespaldo', {}, u.token, T);
+        expect(r.status).toBe(403);
+        expect(r.error?.status).toBe('PERMISSION_DENIED');
+      }
+      expect((await accion(modulo, 'exportarRespaldo', {}, undefined, T)).status).toBe(401);
+    });
+
+    it('el administrador recibe las hojas con los datos del comercio y queda auditado sin datos', async () => {
+      const r = await accion(modulo, 'exportarRespaldo', {}, admR.token, T);
+      expect(r.status, JSON.stringify(r.error)).toBe(200);
+      const hojas = cuerpo(r)['hojas'] as { nombre: string; filas: (string | number)[][] }[];
+      expect(cuerpo(r)['recortado']).toBe(false);
+      if (modulo === 'pos') {
+        expect(hojas.map((x) => x.nombre)).toEqual(['Ventas', 'Líneas de venta', 'Pagos', 'Anulaciones', 'Turnos', 'Movimientos de caja', 'Créditos', 'Cobros de crédito']);
+        expect(hojas[0]?.filas[1]?.slice(0, 2)).toEqual(['A-000001', '2026-11-09 23:30']);
+        expect(hojas[0]?.filas[1]?.[8]).toBe(100);
+        // Las hojas llevan el texto tal cual; el escritor del .xlsx lo neutraliza una sola vez.
+        expect(hojas[0]?.filas[1]?.[13]).toBe('=HYPERLINK("http://malo","x")');
+        expect(neutralizarCeldaXlsx(String(hojas[0]?.filas[1]?.[13]))).toBe(`'=HYPERLINK("http://malo","x")`);
+      } else {
+        expect(hojas.map((x) => x.nombre)).toEqual(['Recibos']);
+        expect(hojas[0]?.filas[1]).toEqual(['A-000001', '2026-11-09 23:30', '', 'BOB', 100, 'Emitido', '', 'Sin enviar']);
+      }
+      const aud = (await h.firestore.collection(`tenants/${T}/auditoria`).where('accion', '==', auditoria).get()).docs.map((d) => d.data());
+      expect(aud.length).toBeGreaterThanOrEqual(1);
+      expect(aud[0]?.['uid']).toBe(admR.uid);
+      expect(aud[0]?.['rol']).toBe('adm');
+      expect(aud[0]?.['resumenAntes']).toBeUndefined();
+      expect(aud[0]?.['resumenDespues']).toBeUndefined();
+    });
+
+    it('el propietario de la plataforma sin rol en el comercio recibe denegado', async () => {
+      const op = await crearUsuario(h, { roles: {}, propietario: true });
+      const r = await accion(modulo, 'exportarRespaldo', {}, op.token, T);
+      expect([403]).toContain(r.status);
+      expect(r.error?.status).toBe('PERMISSION_DENIED');
+    });
+
+    it('limita los respaldos: el sexto en una hora se rechaza y no afecta a otro usuario', async () => {
+      const otro = await crearUsuario(h, { rol: 'adm', tenant: T });
+      for (let i = 0; i < 5; i++) expect((await accion(modulo, 'exportarRespaldo', {}, otro.token, T)).status).toBe(200);
+      const sexta = await accion(modulo, 'exportarRespaldo', {}, otro.token, T);
+      expect(sexta.status).toBe(429);
+      expect(sexta.error?.status).toBe('RESOURCE_EXHAUSTED');
+      expect(sexta.error?.message).toMatch(/descargó el respaldo/);
+      expect((await accion(modulo, 'exportarRespaldo', {}, admR.token, T)).status).toBe(200);
+    });
+  });
+
+  describe('recibos.exportarRespaldo con un documento corrupto', () => {
+    it('un comprobante sin total entero no sale en el archivo: error, no una fila con basura', async () => {
+      const TC = 'falt-resp-corrupto';
+      await sembrarTenant(h, TC);
+      const adm = await crearUsuario(h, { rol: 'adm', tenant: TC });
+      await h.firestore.doc(`tenants/${TC}/recibos/recibo-x`).set({ reciboId: 'recibo-x', numero: 'A-000009', moneda: 'BOB', total: 'mucho', emitidoEn: '2026-11-10T03:30:00.000Z' });
+      const r = await accion('recibos', 'exportarRespaldo', {}, adm.token, TC);
+      // El error del módulo (dato corrupto) sale como rechazo, nunca como archivo con filas.
+      expect(r.status).toBe(400);
+      expect(r.resultado).toBeUndefined();
     });
   });
 
