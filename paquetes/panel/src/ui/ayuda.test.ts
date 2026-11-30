@@ -6,7 +6,9 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { TEXTOS_AYUDA, type TextoAyuda } from '../ayuda/textos.js';
 import { crearEntorno } from '../ayuda-pruebas.js';
 import { CAPITULOS } from '../pantallas/manual/capitulos.js';
-import { BotonAyuda, textoAyudaDe } from './ayuda.js';
+import { indiceSeccion } from '../pantallas/manual/manual.js';
+import { Pestanas } from './comun.js';
+import { BotonAyuda, enlaceManual, pestanaActiva, textoAyudaDe } from './ayuda.js';
 
 afterEach(() => {
   cleanup();
@@ -63,6 +65,38 @@ describe('BotonAyuda', () => {
     expect(enlace.getAttribute('href')).toBe('#/manual/venta');
     await u.click(enlace);
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  });
+  it('desde una pestaña, lleva a la sección de esa pestaña en el Manual', async () => {
+    const u = userEvent.setup();
+    const items = [{ id: 'productos', titulo: 'Productos y existencias' }, { id: 'traspasos', titulo: 'Traspasos' }];
+    render(
+      crearEntorno('adm').envolver(
+        h('div', null, h(Pestanas, { etiqueta: 'Inventario', base: 'inventario', actual: 'traspasos', items }), h(BotonAyuda, { pantalla: 'venta', sub: 'cierre?x=1', textos: TEXTOS })),
+      ),
+    );
+    await u.click(screen.getByRole('button', { name: 'Ayuda: Cierre de turno' }));
+    expect(screen.getByRole('link', { name: 'Abrir el manual de esta pantalla' }).getAttribute('href')).toBe('#/manual/venta?pestana=Traspasos');
+  });
+  it('el selector de período de Inicio no cuenta como pestaña', () => {
+    document.body.innerHTML = '<div class="inicio-periodo"><nav class="pestanas"><a aria-current="page">Hoy</a></nav></div>';
+    expect(pestanaActiva()).toBeNull();
+    document.body.innerHTML += '<nav class="pestanas"><a aria-current="page">Acciones</a></nav>';
+    expect(pestanaActiva()).toBe('Acciones');
+    document.body.innerHTML = '';
+  });
+  it('el enlace codifica el nombre de la pestaña tal como se ve', () => {
+    expect(enlaceManual('registro', '¿Todo cuadra?')).toBe(`#/manual/registro?pestana=${encodeURIComponent('¿Todo cuadra?')}`);
+    expect(enlaceManual('inicio', null)).toBe('#/manual/inicio');
+  });
+  it('las pestañas con sección en el manual la encuentran por su nombre en pantalla', () => {
+    const cap = (id: string) => CAPITULOS.find((c) => c.id === id)?.bloques ?? [];
+    for (const [id, pestanas] of [
+      ['inventario', ['Traspasos', 'Conteo ciego', 'Registro de acciones']],
+      ['registro', ['Acciones', 'Inicios de sesión', 'Alertas', '¿Todo cuadra?']],
+      ['venta', ['Terminal', 'Créditos', 'Cierre de turno']],
+    ] as const) {
+      for (const p of pestanas) expect(indiceSeccion(cap(id), p), `${id} › ${p}`).toBeGreaterThan(0);
+    }
   });
   it('cada pantalla con texto de ayuda tiene su capítulo en el Manual (el enlace no cae en la introducción)', () => {
     const capitulos = new Set(CAPITULOS.map((c) => c.id));

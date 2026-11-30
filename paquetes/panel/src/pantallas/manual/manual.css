@@ -27,3 +27,5 @@
   .manual { grid-template-columns: 260px minmax(0, 1fr); }
   .manual-indice { position: sticky; top: 12px; }
 }
+/* Sección de una pestaña abierta desde la ayuda: la barra superior no la tapa al llegar. */
+.manual-destino { scroll-margin-top: 72px; }

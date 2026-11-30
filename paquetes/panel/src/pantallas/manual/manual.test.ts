@@ -26,6 +26,24 @@ describe('página Manual', () => {
     expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Manual');
     expect(within(indice()).getByRole('link', { name: 'Introducción' }).getAttribute('aria-current')).toBe('page');
   });
+  it('con la pestaña de la ayuda abre el capítulo en su sección y le pasa el foco', () => {
+    ver('adm', `inventario?pestana=${encodeURIComponent('Traspasos')}`);
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Inventario');
+    expect(document.activeElement?.textContent).toBe('Pestaña «Traspasos»');
+  });
+  it('al volver al capítulo o al índice después de una sección, el foco vuelve al título de la página', () => {
+    const e = crearEntorno('adm');
+    const { rerender } = render(e.envolver(h(PantallaManual, { sub: `inventario?pestana=${encodeURIComponent('Traspasos')}` })));
+    expect(document.activeElement?.textContent).toBe('Pestaña «Traspasos»');
+    rerender(e.envolver(h(PantallaManual, { sub: 'inventario' })));
+    expect(document.activeElement).toBe(screen.getByRole('heading', { level: 1 }));
+    rerender(e.envolver(h(PantallaManual, { sub: '' })));
+    expect(document.activeElement).toBe(screen.getByRole('heading', { level: 1 }));
+  });
+  it('una pestaña sin sección abre el capítulo desde arriba', () => {
+    ver('adm', 'inventario?pestana=No%20existe');
+    expect(document.activeElement).toBe(screen.getByRole('heading', { level: 1 }));
+  });
   it('un id desconocido muestra la introducción sin error', () => {
     ver('adm', 'no-existe');
     expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Manual');
