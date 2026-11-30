@@ -707,6 +707,33 @@ export const TRADUCCION: { readonly [N in NombreCallable]: Traduccion<N> } = {
     ejecutar: async (c, e) =>
       lista(await c.llamar('consola', 'alertas', sinVacios({ limite: e.limite })), 'alertas').map((a) => ({ id: texto(a['id']), tipo: texto(a['tipo']), mercado: texto(a['mercado']), fecha: texto(a['fecha']) })),
   },
+  exportarRespaldoAuditoria: {
+    usa: ['consola.exportarRespaldo'],
+    ejecutar: async (c) => {
+      const r = (await c.llamar('consola', 'exportarRespaldo', {})) as Obj;
+      const hojas = lista(r, 'hojas').map((h) => ({
+        nombre: texto(h['nombre']),
+        filas: (Array.isArray(h['filas']) ? h['filas'] : []).map((f) => (Array.isArray(f) ? f.map((x) => (typeof x === 'string' || typeof x === 'number' ? String(x) : '')) : [])),
+      }));
+      return { hojas, recortado: r['recortado'] === true };
+    },
+  },
+  conciliar: {
+    usa: ['consola.conciliar'],
+    ejecutar: async (c) => {
+      const r = (await c.llamar('consola', 'conciliar', {})) as Obj;
+      const rev = (r['revisados'] ?? {}) as Obj;
+      const n = (x: unknown): number => (typeof x === 'number' && Number.isFinite(x) ? x : 0);
+      return {
+        completo: r['completo'] === true,
+        total: n(r['total']),
+        diferencias: lista(r, 'diferencias')
+          .filter((d) => d['invariante'] === 'I1' || d['invariante'] === 'I2' || d['invariante'] === 'I3' || d['invariante'] === 'I4')
+          .map((d) => ({ invariante: d['invariante'] as 'I1', objeto: texto(d['objeto']), detalle: texto(d['detalle']) })),
+        revisados: { ventas: n(rev['ventas']), turnos: n(rev['turnos']), movimientos: n(rev['movimientos']), productos: n(rev['productos']) },
+      };
+    },
+  },
   registrarInicioSesion: {
     usa: ['consola.registrarInicioSesion'],
     ejecutar: async (c) => {

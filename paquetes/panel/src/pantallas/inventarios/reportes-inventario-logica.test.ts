@@ -67,7 +67,7 @@ describe('tablas de los reportes de Inventarios', () => {
       for (const f of t.filas) expect(f).toHaveLength(t.encabezados.length);
     }
     expect(tablaReporteInventario(vistas[2] as ReporteInventarioVista).filas[0]).toContain('No se repuso en el período');
-    expect(tablaReporteInventario(vistas[4] as ReporteInventarioVista).filas.map((f) => [f[2], f[4]])).toEqual([['Rechazado por falta de stock', ''], ['Confirmado', 'Bs 5,00 (parcial)']]);
+    expect(tablaReporteInventario(vistas[4] as ReporteInventarioVista).filas.map((f) => [f[2], f[4]])).toEqual([['Rechazado por falta de existencia', ''], ['Confirmado', 'Bs 5,00 (parcial)']]);
     expect(tablaReporteInventario(vistas[1] as ReporteInventarioVista).filas[0]).toContain('Nunca tuvo');
   });
 

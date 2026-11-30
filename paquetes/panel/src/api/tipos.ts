@@ -1272,6 +1272,21 @@ export interface ResumenPeriodoVista {
   readonly periodo: { readonly desde: string; readonly hasta: string; readonly zona: string };
 }
 
+/** Una diferencia del diagnóstico de conciliación (ids, nunca datos de clientes). */
+export interface DiferenciaConciliacion {
+  readonly invariante: 'I1' | 'I2' | 'I3' | 'I4';
+  readonly objeto: string;
+  readonly detalle: string;
+}
+
+export interface ResultadoConciliacion {
+  /** `false` si alguna colección tenía más documentos de los que se revisan. */
+  readonly completo: boolean;
+  readonly total: number;
+  readonly diferencias: readonly DiferenciaConciliacion[];
+  readonly revisados: { readonly ventas: number; readonly turnos: number; readonly movimientos: number; readonly productos: number };
+}
+
 // Reportes de ventas y caja de un período: forma de `pos.reporteVentas`, `reporteAnulaciones`, `reporteDescuentos`, `reporteCierres`,
 // `reporteCaja`, `reporteCreditos` y `exportarReporteCsv` (paquetes/pos/src/reportes.ts). Montos en centavos, siempre por moneda.
 

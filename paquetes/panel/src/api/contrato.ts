@@ -10,7 +10,7 @@ import type {
   ConMarca, ListaConMarca, PagoEntrada, PlantillaRecibo, ProductoPanel, Recibo, Reserva, ResultadoAnulacion, ResultadoCierre, ResultadoEnvio,
   FuenteImportacion, ResultadoImportacion, ResultadoOperacion, ResultadoEstadoSubida, ResultadoPublicacion, ResultadoVenta, Rol, Seccion, Simulacion, SolicitudAprobacion,
   ResumenCarritoSupervision, CursorTurno, CursorVenta, FilaTurnoVista, ResumenTurnoVista, Tablero, TipoMedio, TurnoPos, UbicacionId, UnidadSerie, UsuarioVista, MercadoTipoCambio, IdMercado, VistaRedondeo, ReglaRedondeoVista, VentaPos, EstadoMerma,
-  TipoMovimiento, VistaComercial, RangoPeriodoVista, ResumenInicio, AlertaSistema, ResultadoRespaldoModulo,
+  TipoMovimiento, VistaComercial, RangoPeriodoVista, ResumenInicio, AlertaSistema, ResultadoConciliacion, ResultadoRespaldoModulo,
 } from './tipos.js';
 import type { EntradaReporteInventario, ReporteInventarioVista, ResumenInventarioVista } from './tipos.js';
 import type { RangoPeriodo } from '@novutienda/nucleo';
@@ -252,6 +252,10 @@ export interface Contrato {
   alertasSistema: { entrada: { limite?: number }; salida: readonly AlertaSistema[] };
   /** Deja en la auditoría el inicio de sesión (D9). */
   registrarInicioSesion: { entrada: Vacio; salida: Ok };
+  /** Copia de seguridad completa (D8): hoja «Auditoría» (solo administrador), misma forma que las de los módulos. */
+  exportarRespaldoAuditoria: { entrada: Vacio; salida: { hojas: readonly { nombre: string; filas: readonly (readonly string[])[] }[]; recortado: boolean } };
+  /** Diagnóstico de conciliación en vivo (solo administrador): ¿cuadran ventas, pedidos, inventario y caja? */
+  conciliar: { entrada: Vacio; salida: ResultadoConciliacion };
 }
 
 export type NombreCallable = keyof Contrato;

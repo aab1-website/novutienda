@@ -266,6 +266,14 @@ const ACCIONES: Readonly<Record<string, WireHandler>> = {
     return { entradas: todas.slice(0, limite), truncado: todas.length > limite };
   },
   'consola.alertas': () => ({ alertas: [] }),
+  'consola.exportarRespaldo': (c) => {
+    if (c.rol !== 'adm') throw fallo('sin-permiso', 'Solo el administrador descarga la copia de seguridad.');
+    auditar(c, 'sistema.respaldo-auditoria', 'auditoria');
+    const filas = [...c.e.auditoria].reverse().map((a) => [a.fecha, a.uid, a.rol, a.accion, a.ruta, a.motivo ?? '']);
+    return { hojas: [{ nombre: 'Auditoría', filas: [['Fecha', 'Persona (id)', 'Rol', 'Acción', 'Ruta', 'Motivo'], ...filas] }], recortado: false };
+  },
+  // El doble no guarda operaciones ni movimientos por id como el servidor: el diagnóstico responde que todo cuadra.
+  'consola.conciliar': (c) => ({ completo: true, total: 0, diferencias: [], revisados: { ventas: c.e.ventas.size, turnos: c.e.turnos.size, movimientos: c.e.movimientos.length, productos: c.e.productos.size } }),
   'consola.registrarInicioSesion': (c) => {
     auditar(c, 'panel.inicio-sesion', 'panel');
     return { ok: true };
