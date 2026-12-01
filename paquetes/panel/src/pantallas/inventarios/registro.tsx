@@ -6,7 +6,7 @@ import { Boton, Campo, ConCarga, Selector, Seccion, Vacio, fechaHora } from '../
 import { useApp } from '../../ui/contexto.js';
 import { useCarga } from '../../ui/hooks.js';
 import { Tabla } from '../../ui/tabla.js';
-import { autorSistema } from '../../util/acciones-auditoria.js';
+import { autorSistema, textoRol } from '../../util/acciones-auditoria.js';
 import { aCsv, descargarTexto } from '../../util/csv.js';
 import { nombreAlmacen, nombreTipo, OPCIONES_ALMACEN, NOMBRE_TIPO } from './nombres.js';
 import { useProductos } from './usar-productos.js';
@@ -17,14 +17,14 @@ const mensajeCortada = (n: number): string => `Se muestran los primeros ${String
 
 /**
  * Quien hizo el movimiento: el nombre del autor de sistema sin rol («NovuChat (WhatsApp)», «NovuTienda (operador)»); si es
- * una persona, su correo y rol; si no se puede saber (ya no es miembro, o el rol no lista usuarios), su uid y rol.
+ * una persona, su correo y rol en palabras («Administrador», «Supervisor», «Vendedor»); si no se puede saber (ya no es miembro, o el rol no lista usuarios), su uid y rol.
  */
 export function quienFue(m: Pick<MovimientoVista, 'por' | 'rol'>, usuarios: readonly UsuarioVista[]): string {
   const sistema = autorSistema(m.por);
   if (sistema !== undefined) return sistema;
   const u = usuarios.find((x) => x.uid === m.por);
   const nombre = u?.correo ?? null;
-  return nombre !== null && nombre !== '' ? `${nombre} (${m.rol})` : `${m.por} (${m.rol})`;
+  return nombre !== null && nombre !== '' ? `${nombre} (${textoRol(m.rol)})` : `${m.por} (${textoRol(m.rol)})`;
 }
 
 /**

@@ -125,6 +125,11 @@ export function autorSistema(uid: string): string | undefined {
   return uid === 'operador' || uid.startsWith('operador:') ? 'NovuTienda (operador)' : undefined;
 }
 
+/** Rol en palabras, igual en el Registro del sistema y en el Registro de acciones de Inventario. Un rol desconocido sale tal cual. */
+export const ROL_TEXTO: Readonly<Record<string, string>> = { caj: 'Vendedor', sup: 'Supervisor', adm: 'Administrador', propietario: 'Operador de NovuTienda' };
+
+export const textoRol = (rol: string): string => ROL_TEXTO[rol] ?? rol;
+
 export function nombreAccion(codigo: string): string {
   const n = NOMBRES[codigo] ?? HISTORICOS[codigo];
   if (n !== undefined) return n;
