@@ -80,6 +80,7 @@ export const ROLES_ACCION: Readonly<Record<string, readonly Rol[]>> = {
   'pos.multas': ['sup', 'adm'],
   'pos.misMultas': ['caj', 'sup', 'adm'],
   'pos.reporteMultas': ['sup', 'adm'],
+  'pos.reporteMargen': ['adm'],
   'recibos.leerPlantilla': ['caj', 'sup', 'adm'],
   'recibos.guardarPlantilla': ['sup', 'adm'],
   'recibos.buscarComprobantes': ['caj', 'sup', 'adm'],

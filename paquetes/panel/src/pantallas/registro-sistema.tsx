@@ -11,11 +11,14 @@ import { useAccion, useCarga } from '../ui/hooks.js';
 import { SelectorPeriodo, textoPeriodo, usePeriodo, useTipoPeriodoGuardado } from '../ui/periodo.js';
 import { Tabla } from '../ui/tabla.js';
 import { ACCIONES_REGISTRO, autorSistema, nombreAccion } from '../util/acciones-auditoria.js';
+import { borrarPreferencia, guardarPreferencia, leerPreferencia } from '../util/preferencias.js';
 import { textoAlerta } from './inicio.js';
 
 /** Entradas por consulta (el servidor acepta hasta 200 y avisa si hay más). */
 export const TOPE_REGISTRO = 200;
 const ROL_TEXTO: Readonly<Record<string, string>> = { caj: 'Vendedor', sup: 'Supervisor', adm: 'Administrador', propietario: 'Operador de NovuTienda' };
+
+const esTexto = (x: unknown): x is string => typeof x === 'string' && x.length <= 200;
 
 const PESTANAS = [
   { id: 'acciones', titulo: 'Acciones' },
@@ -41,24 +44,42 @@ function quien(a: EntradaAuditoriaVista, usuarios: readonly UsuarioVista[] | und
 }
 
 function Entradas({ soloSesiones }: { soloSesiones: boolean }): JSX.Element {
-  const { api } = useApp();
+  const { api, usuario } = useApp();
   const [tipo, setTipo] = useTipoPeriodoGuardado('registro', 'semana');
   const control = usePeriodo(tipo);
-  const [accion, setAccion] = useState('');
-  const [uid, setUid] = useState('');
+  // Filtros recordados en el navegador (D10), por persona y por comercio. Lo guardado se valida al usarlo: una acción que ya
+  // no existe se ignora; una persona se valida cuando llega la lista (mientras carga se conserva, sin borrar nada).
+  const [accionGuardada, setAccionGuardada] = useState(() => leerPreferencia(usuario.tenantId, usuario.uid, 'registro.accion', esTexto) ?? '');
+  const [personaGuardada, setPersonaGuardada] = useState(() => (soloSesiones ? '' : (leerPreferencia(usuario.tenantId, usuario.uid, 'registro.persona', esTexto) ?? '')));
   const usuarios = useCarga(() => api.llamar('listarUsuarios', {}), [api]);
+  const accion = ACCIONES_REGISTRO.some((a) => a.codigo === accionGuardada) ? accionGuardada : '';
+  const uid = personaGuardada === '' || usuarios.error !== null ? '' : usuarios.datos === undefined ? personaGuardada : usuarios.datos.some((u) => u.uid === personaGuardada && u.estado !== 'invitado') ? personaGuardada : '';
+  const setAccion = (v: string): void => {
+    setAccionGuardada(v);
+    if (v === '') borrarPreferencia(usuario.tenantId, usuario.uid, 'registro.accion');
+    else guardarPreferencia(usuario.tenantId, usuario.uid, 'registro.accion', v);
+  };
+  const setUid = (v: string): void => {
+    setPersonaGuardada(v);
+    // En «Inicios de sesión» el filtro vive solo en memoria: no toca lo guardado de Acciones.
+    if (soloSesiones) return;
+    if (v === '') borrarPreferencia(usuario.tenantId, usuario.uid, 'registro.persona');
+    else guardarPreferencia(usuario.tenantId, usuario.uid, 'registro.persona', v);
+  };
   const p = control.resultado.estado === 'listo' ? control.resultado.periodo : null;
   const filtroAccion = soloSesiones ? 'panel.inicio-sesion' : accion;
+  // Con una persona guardada, la consulta espera a la lista de usuarios para no pedir con una persona que ya no existe.
+  const esperaLista = personaGuardada !== '' && usuarios.datos === undefined && usuarios.error === null;
   const carga = useCarga(
     () =>
-      p === null
+      p === null || esperaLista
         ? Promise.resolve(null)
         : api.llamar('registroAuditoria', {
             desdeMs: p.desdeMs, hastaMs: p.hastaMs, limite: TOPE_REGISTRO,
             // El servidor filtra por acción O por usuario: si hay ambos, la acción va al servidor y el usuario se filtra aquí.
             ...(filtroAccion !== '' ? { accion: filtroAccion } : uid !== '' ? { uid } : {}),
           }),
-    [api, p?.desdeMs, p?.hastaMs, filtroAccion, uid],
+    [api, p?.desdeMs, p?.hastaMs, filtroAccion, uid, esperaLista],
   );
   const filas = (carga.datos?.entradas ?? []).filter((a) => uid === '' || a.uid === uid);
   const opcionesUsuario = [{ valor: '', texto: 'Todas las personas' }, ...(usuarios.datos ?? []).filter((u) => u.estado !== 'invitado').map((u) => ({ valor: u.uid, texto: u.correo || u.uid }))];
