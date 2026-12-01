@@ -18,6 +18,8 @@ export interface ReporteDef {
   readonly pantalla: string;
   readonly destino?: string;
   readonly Componente?: (p: { periodo: Periodo }) => JSX.Element | null;
+  /** Otra pantalla que también debe poder verse (por ejemplo, la del módulo cuando `pantalla` es una de Central). */
+  readonly tambien?: string;
 }
 
 /** Orden de los grupos en el índice; un grupo nuevo va al final. */
@@ -36,8 +38,11 @@ export const REPORTES_EXISTENTES: readonly ReporteDef[] = [
 ];
 
 /** Reportes visibles agrupados en el orden fijo; dentro de cada grupo, los que se abren aquí primero. */
+/** El rol ve la pantalla del reporte y, si la hay, también la otra que exige. */
+export const reporteVisible = (r: ReporteDef, puedeVer: (s: string) => boolean): boolean => puedeVer(r.pantalla) && (r.tambien === undefined || puedeVer(r.tambien));
+
 export function agruparReportes(reportes: readonly ReporteDef[], puedeVer: (s: string) => boolean): { grupo: string; reportes: ReporteDef[] }[] {
-  const visibles = reportes.filter((r) => puedeVer(r.pantalla) && (r.Componente !== undefined || r.destino !== undefined));
+  const visibles = reportes.filter((r) => reporteVisible(r, puedeVer) && (r.Componente !== undefined || r.destino !== undefined));
   const grupos = [...new Set([...ORDEN_GRUPOS, ...visibles.map((r) => r.grupo)])];
   return grupos
     .map((grupo) => ({ grupo, reportes: visibles.filter((r) => r.grupo === grupo).sort((a, b) => Number(a.Componente === undefined) - Number(b.Componente === undefined)) }))
@@ -98,7 +103,7 @@ function Reporte({ r }: { r: ReporteDef & { Componente: NonNullable<ReporteDef['
 export function PantallaReportes({ sub, reportes = [] }: { sub: string; reportes?: readonly ReporteDef[] }): JSX.Element {
   const { puedeVer } = useApp();
   const todos = [...reportes, ...REPORTES_EXISTENTES];
-  const elegido = todos.find((r) => r.id === sub && r.Componente !== undefined && puedeVer(r.pantalla));
+  const elegido = todos.find((r) => r.id === sub && r.Componente !== undefined && reporteVisible(r, puedeVer));
   return (
     <div>
       <h1>Reportes</h1>

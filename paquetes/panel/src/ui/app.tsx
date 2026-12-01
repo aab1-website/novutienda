@@ -145,7 +145,9 @@ export const BLOQUES_INICIO: readonly BloqueInicio[] = [
  * Reportes que aportan los módulos a la página Reportes (PR-7). Cada uno se muestra solo si el rol ve su pantalla y el módulo
  * está encendido (lo decide `PantallaReportes`). Un módulo que no está aquí no aparece en Reportes.
  */
-export const REPORTES_MODULOS: readonly ReporteDef[] = [...REPORTES_POS, ...REPORTES_INVENTARIO];
+// Todo reporte de pos exige además la pantalla Supervisión, que solo existe con pos encendido: «Margen y utilidad» usa la
+// pantalla Configuración (solo adm), que es de Central y no se apaga.
+export const REPORTES_MODULOS: readonly ReporteDef[] = [...REPORTES_POS.map((r) => ({ ...r, tambien: 'supervision' })), ...REPORTES_INVENTARIO];
 
 /** Mapa id de pantalla del registro → componente (L2-4); una prueba exige que sus claves sean las del registro. */
 export const COMPONENTES_PANTALLA: Readonly<Record<string, (p: { sub: string }) => JSX.Element>> = {

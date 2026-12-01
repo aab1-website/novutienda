@@ -305,9 +305,11 @@ describe('índice de Reportes sin duplicados', () => {
 
 describe('índice de Reportes con los reportes de ventas y caja', () => {
   it('la página Reportes recibe los reportes de pos y de inventarios, sin ids repetidos', () => {
-    for (const r of [...REPORTES_POS, ...REPORTES_INVENTARIO]) expect(REPORTES_MODULOS).toContain(r);
-    const ids = [...REPORTES_MODULOS, ...REPORTES_EXISTENTES].map((r) => r.id);
-    expect(new Set(ids).size).toBe(ids.length);
+    const ids = (l: readonly { id: string }[]): string[] => l.map((r) => r.id);
+    expect(ids(REPORTES_MODULOS)).toEqual([...ids(REPORTES_POS), ...ids(REPORTES_INVENTARIO)]);
+    expect(REPORTES_MODULOS.filter((r) => ids(REPORTES_POS).includes(r.id)).every((r) => r.tambien === 'supervision')).toBe(true);
+    const todos = ids([...REPORTES_MODULOS, ...REPORTES_EXISTENTES]);
+    expect(new Set(todos).size).toBe(todos.length);
   });
   it('el administrador ve los reportes de ventas y caja, con «Margen y utilidad»', async () => {
     montar();
@@ -334,6 +336,7 @@ describe('índice de Reportes con los reportes de ventas y caja', () => {
     window.location.hash = '#/reportes';
     expect(await screen.findByRole('link', { name: /Kardex de un producto/ })).toBeTruthy();
     expect(screen.queryByRole('link', { name: /Ventas por vendedor/ })).toBeNull();
+    expect(screen.queryByRole('link', { name: /Margen y utilidad/ })).toBeNull();
   });
 });
 
