@@ -10,16 +10,9 @@ export interface OpcionesError {
   silencioso?: boolean;
 }
 
-export interface OpcionesInfo {
-  /** Enlace que va después del texto (por ejemplo, a la pantalla donde se completa lo que el aviso pide). */
-  enlace?: { readonly href: string; readonly texto: string };
-  /** No se va solo a los 6 s: queda hasta que la persona lo cierra o sigue el enlace. */
-  fijo?: boolean;
-}
-
 export interface Avisos {
   ok(texto: string): number;
-  info(texto: string, opciones?: OpcionesInfo): number;
+  info(texto: string): number;
   error(texto: string, opciones?: OpcionesError): number;
   cerrar(id: number): void;
 }
@@ -30,8 +23,6 @@ interface AvisoActivo {
   readonly texto: string;
   readonly reintentar?: (() => void) | undefined;
   readonly silencioso?: boolean | undefined;
-  readonly enlace?: { readonly href: string; readonly texto: string } | undefined;
-  readonly fijo?: boolean | undefined;
 }
 
 export const MS_AVISO = 6000;
@@ -54,10 +45,10 @@ function AvisoVista({ aviso, cerrar }: { aviso: AvisoActivo; cerrar: (id: number
   // Quién tenía el foco antes de entrar al aviso, para devolvérselo al cerrarlo con el teclado.
   const previo = useRef<HTMLElement | null>(null);
   useEffect(() => {
-    if (aviso.tipo === 'error' || aviso.fijo === true || pausado) return undefined;
+    if (aviso.tipo === 'error' || pausado) return undefined;
     const t = setTimeout(() => cerrar(aviso.id), MS_AVISO);
     return () => clearTimeout(t);
-  }, [aviso.id, aviso.tipo, aviso.fijo, pausado, cerrar]);
+  }, [aviso.id, aviso.tipo, pausado, cerrar]);
   const reintentar = aviso.reintentar;
   return (
     <div
@@ -74,17 +65,7 @@ function AvisoVista({ aviso, cerrar }: { aviso: AvisoActivo; cerrar: (id: number
         if (!(destino instanceof Node) || !e.currentTarget.contains(destino)) setFoco(false);
       }}
     >
-      <p class="aviso-texto">
-        {aviso.texto}
-        {aviso.enlace !== undefined && (
-          <>
-            {' '}
-            <a href={aviso.enlace.href} onClick={() => cerrar(aviso.id)}>
-              {aviso.enlace.texto}
-            </a>
-          </>
-        )}
-      </p>
+      <p class="aviso-texto">{aviso.texto}</p>
       <div class="aviso-acciones">
         {reintentar !== undefined && (
           <button
@@ -131,13 +112,13 @@ export function ProveedorAvisos({ children, reiniciarCon }: { children?: Compone
   }, [reiniciarCon]);
 
   const cerrar = useCallback((id: number) => setLista((l) => l.filter((a) => a.id !== id)), []);
-  const agregar = useCallback((tipo: AvisoActivo['tipo'], texto: string, reintentar?: () => void, silencioso?: boolean, info?: OpcionesInfo): number => {
+  const agregar = useCallback((tipo: AvisoActivo['tipo'], texto: string, reintentar?: () => void, silencioso?: boolean): number => {
     contador.current += 1;
     const id = contador.current;
     setLista((l) => {
       // El mismo aviso repetido reemplaza al anterior; pasado el máximo se descarta el más viejo (primero éxito/info).
       const sinRepetido = l.filter((a) => !(a.tipo === tipo && a.texto === texto));
-      const siguiente = [...sinRepetido, { id, tipo, texto, reintentar, silencioso, enlace: info?.enlace, fijo: info?.fijo }];
+      const siguiente = [...sinRepetido, { id, tipo, texto, reintentar, silencioso }];
       while (siguiente.length > MAXIMO_AVISOS) {
         const i = siguiente.findIndex((a) => a.tipo !== 'error');
         siguiente.splice(i === -1 ? 0 : i, 1);
@@ -150,7 +131,7 @@ export function ProveedorAvisos({ children, reiniciarCon }: { children?: Compone
   const api = useMemo<Avisos>(
     () => ({
       ok: (t) => agregar('ok', t),
-      info: (t, o) => agregar('info', t, undefined, undefined, o),
+      info: (t) => agregar('info', t),
       error: (t, o) => agregar('error', t, o?.reintentar, o?.silencioso),
       cerrar,
     }),
