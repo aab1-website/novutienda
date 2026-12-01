@@ -4,9 +4,10 @@
 // lleva a su detalle. Mermas por aprobar, conteos abiertos y pedidos rechazados por falta de stock NO van aquí: los muestra la
 // tarjeta «Pendientes» de Inicio (Central).
 import type { JSX } from 'preact';
-import type { Periodo } from '@novutienda/nucleo';
+import { periodoAnterior, rangoDe, type Periodo } from '@novutienda/nucleo';
 import type { ResumenInventarioVista } from '../../api/tipos.js';
 import { Alerta, ConCarga } from '../../ui/comun.js';
+import { Comparativo } from '../../ui/comparativo.js';
 import { useApp } from '../../ui/contexto.js';
 import { useCarga } from '../../ui/hooks.js';
 import { formatearMonto } from '../../util/dinero.js';
@@ -47,26 +48,45 @@ function Tarjeta(p: { id: string; titulo: string; enlace: string; textoEnlace: s
   );
 }
 
-function Fila(p: { etiqueta: string; valor: string | number; enlace?: string; prueba?: string }): JSX.Element {
+/** Comparación con el período anterior de una cifra: el panel no suma, solo pone lado a lado lo que devolvió el servidor. */
+interface Comp {
+  readonly actual: number;
+  readonly anterior: number | null;
+  readonly periodo: Pick<Periodo, 'tipo'>;
+}
+
+function Fila(p: { etiqueta: string; valor: string | number; enlace?: string; prueba?: string; comp?: Comp | undefined }): JSX.Element {
   const contenido = (
     <>
       <span>{p.etiqueta}</span>
-      <strong data-prueba={p.prueba}>{p.valor}</strong>
+      {p.comp === undefined ? (
+        <strong data-prueba={p.prueba}>{p.valor}</strong>
+      ) : (
+        <span class="inicio-cifra">
+          <strong data-prueba={p.prueba}>{p.valor}</strong>
+          <Comparativo actual={p.comp.actual} anterior={p.comp.anterior} periodo={p.comp.periodo} />
+        </span>
+      )}
     </>
   );
   return <li>{p.enlace === undefined ? <span class="inicio-fila">{contenido}</span> : <a class="inicio-fila" href={p.enlace}>{contenido}</a>}</li>;
 }
 
-function PedidosWhatsapp({ r }: { r: ResumenInventarioVista }): JSX.Element {
+type Anterior = ResumenInventarioVista | null | undefined;
+const comp = (actual: number, anterior: number | undefined, a: Anterior, periodo: Pick<Periodo, 'tipo'>): Comp | undefined =>
+  a === null || a === undefined ? undefined : { actual, anterior: anterior ?? null, periodo };
+
+function PedidosWhatsapp({ r, a, periodo }: { r: ResumenInventarioVista; a: Anterior; periodo: Pick<Periodo, 'tipo'> }): JSX.Element {
   const w = r.pedidosWhatsapp;
+  const wa = a?.pedidosWhatsapp;
   return (
     <Tarjeta id="inicio-inv-whatsapp" titulo="Pedidos de WhatsApp" enlace="#/inventario/registro" textoEnlace="Ver el registro de acciones">
       <ul class="inicio-lista">
-        <Fila etiqueta="Pedidos confirmados" valor={w.confirmados} prueba="wa-confirmados" />
+        <Fila etiqueta="Pedidos confirmados" valor={w.confirmados} prueba="wa-confirmados" comp={comp(w.confirmados, wa?.confirmados, a, periodo)} />
         <Fila etiqueta="Pedidos anulados" valor={w.anulados} />
-        <Fila etiqueta="Unidades descontadas por pedidos" valor={w.unidadesNetas} prueba="wa-unidades" />
+        <Fila etiqueta="Unidades descontadas por pedidos" valor={w.unidadesNetas} prueba="wa-unidades" comp={comp(w.unidadesNetas, wa?.unidadesNetas, a, periodo)} />
         {w.aPrecioLista.map((m) => (
-          <Fila key={m.moneda} etiqueta={`A precio de lista (${m.moneda})`} valor={formatearMonto(m.netoCentavos, m.moneda)} prueba={`wa-monto-${m.moneda}`} />
+          <Fila key={m.moneda} etiqueta={`A precio de lista (${m.moneda})`} valor={formatearMonto(m.netoCentavos, m.moneda)} prueba={`wa-monto-${m.moneda}`} comp={comp(m.netoCentavos, wa?.aPrecioLista.find((x) => x.moneda === m.moneda)?.netoCentavos, a, periodo)} />
         ))}
       </ul>
       <p class="texto-suave">
@@ -78,7 +98,7 @@ function PedidosWhatsapp({ r }: { r: ResumenInventarioVista }): JSX.Element {
   );
 }
 
-function Movimientos({ r }: { r: ResumenInventarioVista }): JSX.Element {
+function Movimientos({ r, a, periodo }: { r: ResumenInventarioVista; a: Anterior; periodo: Pick<Periodo, 'tipo'> }): JSX.Element {
   const filas = filasMovimientos(r);
   return (
     <Tarjeta id="inicio-inv-movimientos" titulo="Movimientos de inventario" enlace="#/inventario/registro" textoEnlace="Ver el registro de acciones">
@@ -87,7 +107,7 @@ function Movimientos({ r }: { r: ResumenInventarioVista }): JSX.Element {
       ) : (
         <ul class="inicio-lista">
           {filas.map((f) => (
-            <Fila key={f.tipo} etiqueta={f.nombre} valor={`${plural(f.unidades, 'unidad', 'unidades')} en ${plural(f.movimientos, 'movimiento', 'movimientos')}`} prueba={`mov-${f.tipo}`} />
+            <Fila key={f.tipo} etiqueta={f.nombre} valor={`${plural(f.unidades, 'unidad', 'unidades')} en ${plural(f.movimientos, 'movimiento', 'movimientos')}`} prueba={`mov-${f.tipo}`} comp={comp(f.unidades, a?.movimientosPorTipo[f.tipo]?.unidades ?? 0, a, periodo)} />
           ))}
         </ul>
       )}
@@ -95,13 +115,14 @@ function Movimientos({ r }: { r: ResumenInventarioVista }): JSX.Element {
   );
 }
 
-function Ingresos({ r }: { r: ResumenInventarioVista }): JSX.Element {
+function Ingresos({ r, a, periodo }: { r: ResumenInventarioVista; a: Anterior; periodo: Pick<Periodo, 'tipo'> }): JSX.Element {
   const i = r.ingresosMercaderia;
+  const ia = a?.ingresosMercaderia;
   return (
     <Tarjeta id="inicio-inv-ingresos" titulo="Ingresos de mercadería" enlace="#/inventario/ingreso" textoEnlace="Registrar o ver ingresos">
       <ul class="inicio-lista">
-        <Fila etiqueta="Ingresos" valor={i.ingresos} prueba="ingresos-cantidad" />
-        <Fila etiqueta="Unidades que entraron" valor={i.unidades} />
+        <Fila etiqueta="Ingresos" valor={i.ingresos} prueba="ingresos-cantidad" comp={comp(i.ingresos, ia?.ingresos, a, periodo)} />
+        <Fila etiqueta="Unidades que entraron" valor={i.unidades} comp={comp(i.unidades, ia?.unidades, a, periodo)} />
         {i.valorCosto !== undefined && <Fila etiqueta="Valor a costo vigente" valor={formatearMonto(i.valorCosto.centavos, i.valorCosto.moneda)} prueba="ingresos-valor" />}
       </ul>
       <p class="texto-suave">
@@ -142,16 +163,19 @@ function Alertas({ r }: { r: ResumenInventarioVista }): JSX.Element {
 }
 
 /** Contenido ya cargado: separado para probarlo sin red. */
-export function ResumenInventario({ r }: { r: ResumenInventarioVista }): JSX.Element {
+export function ResumenInventario({ r, anterior, periodo }: { r: ResumenInventarioVista; anterior?: ResumenInventarioVista | null; periodo?: Pick<Periodo, 'tipo'> }): JSX.Element {
+  // Sin período no hay con qué nombrar el anterior: no se compara.
+  const a = periodo === undefined ? null : anterior;
+  const tipo = periodo ?? { tipo: 'entre' as const };
   return (
     <div class="inicio-rejilla" data-prueba="inicio-inventarios">
       {r.truncado && (
         <Alerta tipo="info">Hubo más movimientos de los que se pueden resumir de una vez: las cifras de inventario de estas fechas están incompletas. Elija un período más corto.</Alerta>
       )}
       <Alertas r={r} />
-      <PedidosWhatsapp r={r} />
-      <Movimientos r={r} />
-      <Ingresos r={r} />
+      <PedidosWhatsapp r={r} a={a} periodo={tipo} />
+      <Movimientos r={r} a={a} periodo={tipo} />
+      <Ingresos r={r} a={a} periodo={tipo} />
     </div>
   );
 }
@@ -165,5 +189,9 @@ export function InicioInventarios({ periodo }: { periodo: Periodo }): JSX.Elemen
     undefined,
     { alVolver: true },
   );
-  return <ConCarga carga={carga}>{(r) => <ResumenInventario r={r} />}</ConCarga>;
+  // El período anterior es accesorio: si falla o tarda, las tarjetas se ven igual, sin comparación y sin error.
+  const previo = useCarga(() => api.llamar('resumenPeriodoInventario', { periodo: rangoDe(periodoAnterior(periodo)) }), [periodo.desde, periodo.hasta, periodo.zona, periodo.tipo], undefined, { alVolver: true });
+  // Sin comparar contra cifras incompletas: si el servidor recortó el anterior, no se compara.
+  const anterior = previo.error !== null || previo.cargando || previo.datos?.truncado === true ? null : (previo.datos ?? null);
+  return <ConCarga carga={carga}>{(r) => <ResumenInventario r={r} anterior={anterior} periodo={periodo} />}</ConCarga>;
 }
