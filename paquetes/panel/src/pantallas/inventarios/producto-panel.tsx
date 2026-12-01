@@ -39,7 +39,7 @@ function margen(precio: number | null, costo: number | null, monedaPrecio: strin
   return `${(((precio - costo) / precio) * 100).toFixed(1).replace('.', ',')} %`;
 }
 
-const TEXTO_PUBLICAR = 'Para que aparezca en el sitio, toque Publicar el sitio.';
+const TEXTO_PUBLICAR = 'Para que aparezca en el sitio, toque «Publicar el sitio».';
 
 export interface PropsProductoPanel {
   /** `null` = producto nuevo. */
@@ -82,6 +82,7 @@ export function ProductoPanelLateral({ producto, cot, comercial, existentes, alC
   /** Se guardó un producto que ahora está activo y aún no está en el sitio: el panel queda abierto con el aviso hasta que la persona toque «Listo». */
   const [avisoSitio, setAvisoSitio] = useState(false);
   const cuerpo = useRef<HTMLDivElement>(null);
+  const botonListo = useRef<HTMLButtonElement>(null);
   /** El panel sigue en pantalla: si la llamada termina con el panel ya desmontado, el resultado se avisa por el aviso fijo. */
   const montado = useRef(true);
   useEffect(() => {
@@ -111,6 +112,11 @@ export function ProductoPanelLateral({ producto, cot, comercial, existentes, alC
   const sugerencia = sugerirCategoria(f.categoria);
   const muestraSugerencia = sugerencia !== '' && sugerencia !== f.categoria && !soloLectura;
   const edicion = producto === null ? null : cambiosDeEdicion(f, producto, esAdm, mercados);
+
+  // «Crear producto» se desmonta al mostrar el aviso: el foco pasa a «Listo» (que además lee el aviso como su descripción).
+  useEffect(() => {
+    if (avisoSitio) botonListo.current?.focus();
+  }, [avisoSitio]);
 
   useEffect(() => {
     if (pideFoco > 0 && cuerpo.current !== null) enfocarPrimerError(cuerpo.current);
@@ -228,7 +234,7 @@ export function ProductoPanelLateral({ producto, cot, comercial, existentes, alC
       pie={
         <>
           {!avisoSitio && <Boton variante="secundario" deshabilitado={accion.ocupado} onClick={() => confirmarSalida(cerrar)}>{soloLectura ? 'Cerrar' : 'Cancelar'}</Boton>}
-          {avisoSitio && <Boton onClick={cerrar}>Listo</Boton>}
+          {avisoSitio && <button ref={botonListo} type="button" class="boton boton-cta" aria-describedby="inv-aviso-sitio" onClick={cerrar}>Listo</button>}
           {esAdm && !avisoSitio && <Boton onClick={guardar} ocupado={accion.ocupado && !confirmando}>{nuevo ? 'Crear producto' : 'Guardar cambios'}</Boton>}
         </>
       }
@@ -236,7 +242,7 @@ export function ProductoPanelLateral({ producto, cot, comercial, existentes, alC
       <div ref={cuerpo} class="inv-cuerpo">
         {avisoSitio && (
           <Alerta tipo="info">
-            <span data-prueba="aviso-publicar-sitio">
+            <span id="inv-aviso-sitio" data-prueba="aviso-publicar-sitio">
               Para que aparezca en el sitio, toque «Publicar el sitio»
               {puedeVer('catalogo') ? <> en <a href="#/catalogo/tablero">Catálogo y sitio, pestaña Tablero</a>.</> : '.'}
             </span>

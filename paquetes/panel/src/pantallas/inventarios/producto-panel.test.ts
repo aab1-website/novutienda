@@ -588,6 +588,30 @@ describe('aviso «Publicar el sitio» al guardar un producto activo', () => {
     await u.click(screen.getByRole('button', { name: 'Listo' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
   });
+  it('el foco pasa a «Listo» y Enter cierra el panel', async () => {
+    const e = crearEntorno('adm');
+    ver(e);
+    const u = userEvent.setup();
+    await nuevoProducto(u);
+    await completarAlta(u);
+    await u.click(screen.getByRole('button', { name: 'Crear producto' }));
+    const listo = await screen.findByRole('button', { name: 'Listo' });
+    await waitFor(() => expect(document.activeElement).toBe(listo));
+    expect(listo.getAttribute('aria-describedby')).toBe('inv-aviso-sitio');
+    await u.keyboard('{Enter}');
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  });
+  it('Escape cierra el panel con el aviso', async () => {
+    const e = crearEntorno('adm');
+    ver(e);
+    const u = userEvent.setup();
+    await nuevoProducto(u);
+    await completarAlta(u);
+    await u.click(screen.getByRole('button', { name: 'Crear producto' }));
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Listo' })));
+    await u.keyboard('{Escape}');
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  });
   it('sin acceso a la pantalla de catálogo muestra el texto sin enlace', async () => {
     const e = crearEntorno('adm');
     e.modulos = (e.modulos ?? []).filter((m) => m !== 'consola');
