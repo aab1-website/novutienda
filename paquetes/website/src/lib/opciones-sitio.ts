@@ -1,8 +1,9 @@
 import type { ConfigSitio } from '../contenido/tipos.js';
 
 /**
- * Número de WhatsApp de la página Contacto (formulario y botón «Escribir por WhatsApp»): el de atención humana si el comercio lo
- * configuró; si no, el del asistente de pedidos, como antes. El carrito y el botón flotante usan siempre `whatsappNovuchat`.
+ * Número de WhatsApp de la página Contacto (formulario y botón «Escribir por WhatsApp») y del enlace «Escribir por WhatsApp» de
+ * «Contacto directo» en el pie: el de atención humana si el comercio lo configuró; si no, el del asistente de pedidos, como antes.
+ * El carrito, el botón flotante y la portada usan siempre `whatsappNovuchat`.
  */
 export function whatsappDeContacto(config: Pick<ConfigSitio, 'whatsappNovuchat' | 'whatsappContacto'>): string | null {
   return config.whatsappContacto ?? config.whatsappNovuchat;

@@ -165,8 +165,9 @@ export interface ConfigSitio {
   /** Número del asistente de NovuChat (solo dígitos, con código de país), o null si no está configurado. */
   readonly whatsappNovuchat: string | null;
   /**
-   * WhatsApp de atención humana para la página Contacto (formulario «Enviar por WhatsApp» y botón «Escribir por WhatsApp»).
-   * Ausente = esa página usa `whatsappNovuchat`. El carrito y el botón flotante siguen yendo siempre a `whatsappNovuchat`.
+   * WhatsApp de atención humana para la página Contacto (formulario «Enviar por WhatsApp» y botón «Escribir por WhatsApp») y
+   * para «Escribir por WhatsApp» de «Contacto directo» en el pie. Ausente = esas piezas usan `whatsappNovuchat`. El carrito,
+   * el botón flotante y la portada siguen yendo siempre a `whatsappNovuchat`.
    */
   readonly whatsappContacto?: string;
   /** Muestra el convertidor de precios en el pie («Información útil»). Ausente = se muestra. */
