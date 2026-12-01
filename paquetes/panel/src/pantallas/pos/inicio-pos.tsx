@@ -1,7 +1,8 @@
 import type { JSX } from 'preact';
-import type { Periodo } from '@novutienda/nucleo';
+import { periodoAnterior, rangoDe, type Periodo } from '@novutienda/nucleo';
 import type { ProyeccionMonedaVista, ResumenPeriodoMonedaVista, ResumenPeriodoVista, UsuarioVista } from '../../api/tipos.js';
 import { Alerta, Cargando, Dato, ErrorCarga, fechaHora } from '../../ui/comun.js';
+import { Comparativo } from '../../ui/comparativo.js';
 import { useApp } from '../../ui/contexto.js';
 import { useCarga } from '../../ui/hooks.js';
 import { useIdUnico } from '../../ui/ids.js';
@@ -54,7 +55,7 @@ function PorMoneda({ monedas, children }: { monedas: readonly string[]; children
   );
 }
 
-function Vendido({ r, m }: { r: ResumenPeriodoMonedaVista; m: string }): JSX.Element {
+function Vendido({ r, m, antes, periodo }: { r: ResumenPeriodoMonedaVista; m: string; antes: ResumenPeriodoMonedaVista | null; periodo: Periodo }): JSX.Element {
   const f = (c: number): string => formatearMonto(c, m);
   return (
     <>
@@ -64,6 +65,8 @@ function Vendido({ r, m }: { r: ResumenPeriodoMonedaVista; m: string }): JSX.Ele
       <Dato etiqueta="Anulado en el período">{f(r.anulado.monto)}</Dato>
       <Dato etiqueta="Neto"><strong>{f(r.neto)}</strong></Dato>
     </dl>
+    {/* Cada moneda se compara con su propio período anterior, en centavos y sin convertir. */}
+    <Comparativo actual={r.neto} anterior={antes?.neto ?? null} periodo={periodo} />
     {r.luegoAnuladas.cantidad > 0 && <p class="texto-suave">De estas ventas, {veces(r.luegoAnuladas.cantidad, 'ya está anulada', 'ya están anuladas')}.</p>}
     </>
   );
@@ -73,7 +76,7 @@ function efectivoDeTurno(p: Readonly<Partial<Record<string, ProyeccionMonedaVist
   return Object.entries(p).flatMap(([m, x]) => (x === undefined ? [] : [[m, x.efectivoEsperado] as [string, number]]));
 }
 
-function Contenido({ datos, nombreDe }: { datos: ResumenPeriodoVista; nombreDe: (uid: string) => string }): JSX.Element {
+function Contenido({ datos, anterior, periodo, nombreDe }: { datos: ResumenPeriodoVista; anterior: ResumenPeriodoVista | null; periodo: Periodo; nombreDe: (uid: string) => string }): JSX.Element {
   const { resumen, turnoAbierto } = datos;
   const monedas = resumen.monedas;
   const sinMovimientos = monedas.length === 0;
@@ -92,7 +95,7 @@ function Contenido({ datos, nombreDe }: { datos: ResumenPeriodoVista; nombreDe: 
       {resumen.truncado && <Alerta tipo="info">Hay más movimientos de los que se pueden sumar aquí: las cifras son parciales; acorte el período.</Alerta>}
       <div class="inicio-rejilla">
         <Tarjeta titulo="Vendido en caja" enlaces={[{ href: DESTINO_VENTAS, texto: 'Ver ventas' }]}>
-          {sinMovimientos ? vacio : <PorMoneda monedas={monedas}>{(m) => <Vendido r={resumen.porMoneda[m] as ResumenPeriodoMonedaVista} m={m} />}</PorMoneda>}
+          {sinMovimientos ? vacio : <PorMoneda monedas={monedas}>{(m) => <Vendido r={resumen.porMoneda[m] as ResumenPeriodoMonedaVista} m={m} antes={anterior?.resumen.porMoneda[m] ?? null} periodo={periodo} />}</PorMoneda>}
         </Tarjeta>
         <Tarjeta titulo="Cobrado por medio de pago" enlaces={[{ href: DESTINO_VENTAS, texto: 'Ver ventas' }]}>
           {sinMovimientos ? vacio : (
@@ -211,11 +214,21 @@ export function InicioPos({ periodo }: { periodo: Periodo }): JSX.Element | null
     () => (veTodo ? api.llamar('resumenPeriodo', { desde: periodo.desde, hasta: periodo.hasta, zona: periodo.zona }) : Promise.resolve(null)),
     [veTodo, periodo.desde, periodo.hasta, periodo.zona],
   );
+  // Período anterior (hoy → ayer, semana → la pasada…). Si falla o viene truncado, la tarjeta se ve igual, sin comparar.
+  const previo = useCarga(
+    () => {
+      if (!veTodo) return Promise.resolve(null);
+      const r = rangoDe(periodoAnterior(periodo));
+      return api.llamar('resumenPeriodo', { desde: r.desde, hasta: r.hasta, zona: r.zona }).catch(() => null);
+    },
+    [veTodo, periodo.tipo, periodo.desde, periodo.hasta, periodo.zona],
+  );
   const usuarios = useCarga(() => (veTodo ? api.llamar('listarUsuarios', {}).catch((): readonly UsuarioVista[] => []) : Promise.resolve<readonly UsuarioVista[]>([])), [veTodo]);
   if (!veTodo) return null;
   // Igual que en el resto de pantallas del POS: el nombre visible de una persona es su correo; si no se conoce, no se inventa.
   const nombreDe = (uid: string): string => usuarios.datos?.find((u) => u.uid === uid)?.correo || 'usuario no identificado';
   if (carga.error) return <ErrorCarga error={carga.error} reintentar={carga.recargar} />;
   if (carga.cargando || carga.datos === undefined || carga.datos === null) return <Cargando />;
-  return <Contenido datos={carga.datos} nombreDe={nombreDe} />;
+  const anterior = !previo.cargando && previo.datos !== undefined && previo.datos !== null && !previo.datos.resumen.truncado && !carga.datos.resumen.truncado ? previo.datos : null;
+  return <Contenido datos={carga.datos} anterior={anterior} periodo={periodo} nombreDe={nombreDe} />;
 }
