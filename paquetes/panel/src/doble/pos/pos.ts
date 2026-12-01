@@ -9,7 +9,7 @@ import { filaTurnoDe, resumirTurnoDoble } from '../../pantallas/pos/resumen-turn
 import { resumirPeriodoDoble, type EntradaResumenPeriodoDoble } from '../../pantallas/pos/resumen-periodo.js';
 import {
   csvReporteAgrupadoDoble, csvReporteAnulacionesDoble, csvReporteCajaDoble, csvReporteCierresDoble, csvReporteCreditosDoble, csvReporteDescuentosDoble, reporteAgrupadoDoble, reporteAnulacionesDoble, reporteCajaDoble, reporteCierresDoble,
-  reporteCreditosDoble, reporteDescuentosDoble, csvReporteMultasDoble, reporteMultasDoble,
+  reporteCreditosDoble, reporteDescuentosDoble, csvReporteMultasDoble, reporteMultasDoble, csvReporteMargenDoble, reporteMargenDoble, type CostoVentaDoble,
 } from '../../pantallas/pos/reportes-periodo.js';
 import { validarRangoPeriodo, zonaPrincipal } from '@novutienda/nucleo';
 import { aCsv } from '../../util/csv.js';
@@ -306,6 +306,32 @@ function anulacionesPeriodo(c: Contexto, e: { desde: string; hasta: string; zona
   return { anulaciones: entrada.anulaciones as readonly AnulacionDoble[], ventasAnuladas: entrada.ventasAnuladas, declaradas: entrada.declaradas };
 }
 
+/** Categoría y marca VIGENTES de cada producto (como el puerto `datosReporteProductos` del servidor); un producto que ya no existe no figura. */
+const catalogoProductosDoble = (c: Contexto): Record<string, { categoria: string | null; marca: string | null }> =>
+  Object.fromEntries([...c.e.productos.values()].map((p) => [p.id, { categoria: p.categoria.trim() === '' ? null : p.categoria, marca: (p.marca ?? '').trim() === '' ? null : (p.marca ?? null) }]));
+
+/** Moneda de costo del comercio del doble (USD si no declara otra, como el núcleo). */
+const monedaCostoDoble = (c: Contexto): string => c.e.comercial.monedaCosto ?? 'USD';
+
+/**
+ * Costo de lo vendido de cada venta del período: el doble no guarda el costo del momento, así que usa el costo vigente de cada producto
+ * (`costoUSD` por unidad, en la moneda de costo). Un producto sin costo cargado (0) o que ya no existe cuenta sus unidades en `sinCosto`.
+ */
+function costosDoble(c: Contexto, entrada: EntradaResumenPeriodoDoble): Record<string, CostoVentaDoble> {
+  const salida: Record<string, CostoVentaDoble> = {};
+  for (const v of [...entrada.ventasCreadas, ...entrada.ventasAnuladas]) {
+    let costo = 0;
+    let sinCosto = 0;
+    for (const l of v.lineas) {
+      const unit = c.e.productos.get(l.productoId)?.costoUSD ?? 0;
+      if (unit > 0) costo += l.cantidad * unit;
+      else sinCosto += l.cantidad;
+    }
+    salida[v.ventaId] = { monedaCosto: monedaCostoDoble(c), costo, sinCosto };
+  }
+  return salida;
+}
+
 const cierresPeriodo = (c: Contexto, desdeMs: number, hastaMs: number): TurnoPos[] =>
   [...c.e.turnos.values()].filter((t) => t.estado !== 'abierto' && t.cerradoEnMs !== undefined && t.cerradoEnMs >= desdeMs && t.cerradoEnMs < hastaMs);
 
@@ -313,7 +339,7 @@ const creditosPendientes = (c: Contexto): Parameters<typeof reporteCreditosDoble
   [...c.e.creditos.values()].map((x) => ({ ventaId: x.ventaId, estado: x.estado, moneda: x.moneda, monto: x.monto, cobrado: x.cobrado, saldo: x.saldo, cajeroUid: c.e.ventas.get(x.ventaId)?.cajeroUid ?? null, creadoEnMs: x.creadoEnMs }));
 
 export const handlersPos: {
-  [N in 'abrirTurno' | 'cerrarTurno' | 'cerrarTurnoForzado' | 'confirmarVenta' | 'crearCarrito' | 'guardarCarrito' | 'cancelarCarrito' | 'misCarritos' | 'solicitarAprobacion' | 'resolverAprobacion' | 'solicitarAnulacion' | 'aprobarAnulacion' | 'registrarMovimientoCaja' | 'cobrarCredito' | 'guardarConfigPos' | 'leerConfigPos' | 'turnoActual' | 'resumenTurno' | 'misTurnos' | 'misVentas' | 'listarTurnos' | 'listarVentas' | 'listarAprobaciones' | 'listarMovimientosCaja' | 'listarCreditos' | 'listarAuditoria' | 'exportarVentasCsv' | 'resumenPeriodo' | 'reporteVentas' | 'reporteAnulaciones' | 'reporteDescuentos' | 'reporteCierres' | 'reporteCaja' | 'reporteCreditos' | 'exportarReporteCsv' | 'leerTiposCaja' | 'guardarTiposCaja' | 'registrarDeposito' | 'anularDeposito' | 'imponerMulta' | 'pagarMulta' | 'anularMulta' | 'listarMultas' | 'misMultas' | 'reporteMultas']: H<N>;
+  [N in 'abrirTurno' | 'cerrarTurno' | 'cerrarTurnoForzado' | 'confirmarVenta' | 'crearCarrito' | 'guardarCarrito' | 'cancelarCarrito' | 'misCarritos' | 'solicitarAprobacion' | 'resolverAprobacion' | 'solicitarAnulacion' | 'aprobarAnulacion' | 'registrarMovimientoCaja' | 'cobrarCredito' | 'guardarConfigPos' | 'leerConfigPos' | 'turnoActual' | 'resumenTurno' | 'misTurnos' | 'misVentas' | 'listarTurnos' | 'listarVentas' | 'listarAprobaciones' | 'listarMovimientosCaja' | 'listarCreditos' | 'listarAuditoria' | 'exportarVentasCsv' | 'resumenPeriodo' | 'reporteVentas' | 'reporteAnulaciones' | 'reporteDescuentos' | 'reporteCierres' | 'reporteCaja' | 'reporteCreditos' | 'exportarReporteCsv' | 'leerTiposCaja' | 'guardarTiposCaja' | 'registrarDeposito' | 'anularDeposito' | 'imponerMulta' | 'pagarMulta' | 'anularMulta' | 'listarMultas' | 'misMultas' | 'reporteMultas' | 'reporteMargen']: H<N>;
 } = {
   abrirTurno(c, e) {
     const id = exigirUuid(e.turnoId, 'turnoId');
@@ -823,6 +849,13 @@ export const handlersPos: {
     return { filas: r.filas, totales: r.totales, truncado: false, periodo: periodoDe(e) };
   },
 
+  reporteMargen: (c, e) => {
+    exigirRolDoble(c, ['adm'], 'ver el margen y la utilidad');
+    const { entrada } = periodoDoble(c, e);
+    const r = reporteMargenDoble(entrada, costosDoble(c, entrada), monedaCostoDoble(c));
+    return { ...r, truncado: false, periodo: periodoDe(e) };
+  },
+
   cobrarCredito(c, e) {
     const id = exigirUuid(e.requestId, 'requestId');
     const previo = c.e.cobros.get(id);
@@ -927,8 +960,7 @@ export const handlersPos: {
   },
   reporteVentas: (c, e) => {
     const { entrada } = periodoDoble(c, e);
-    // Como el servidor hoy: sin catálogo, así que categoría y marca caen en «Sin categoría» y «Sin marca».
-    const r = reporteAgrupadoDoble(entrada, e.agrupacion);
+    const r = reporteAgrupadoDoble(entrada, e.agrupacion, catalogoProductosDoble(c));
     return { filas: r.filas, totales: r.totales, resumen: resumirPeriodoDoble(entrada), truncado: false, ...('nota' in r && r.nota !== undefined ? { nota: r.nota } : {}), periodo: periodoDe(e) } as never;
   },
   reporteAnulaciones: (c, e) => {
@@ -955,15 +987,17 @@ export const handlersPos: {
     return { filas: r.filas, totales: r.totales, truncado: false };
   },
   exportarReporteCsv: (c, e) => {
+    if (e.reporte === 'margen') exigirRolDoble(c, ['adm'], 'descargar el margen y la utilidad');
     if (e.reporte === 'ventas' && e.agrupacion === undefined) throw fallo('entrada-invalida', 'Falta la agrupación del reporte de ventas.');
     if (e.reporte === 'creditos') return { csv: csvReporteCreditosDoble(reporteCreditosDoble(creditosPendientes(c), c.ahora, c.e.comercial.monedasCaja)), truncado: false };
     if (e.desde === undefined || e.hasta === undefined || e.zona === undefined) throw fallo('entrada-invalida', 'Faltan el inicio, el fin o la zona del período.');
     const p = { desde: e.desde, hasta: e.hasta, zona: e.zona };
     const { entrada, desdeMs, hastaMs } = periodoDoble(c, p);
     switch (e.reporte) {
-      case 'ventas': return { csv: csvReporteAgrupadoDoble(reporteAgrupadoDoble(entrada, e.agrupacion ?? 'moneda')), truncado: false };
+      case 'ventas': return { csv: csvReporteAgrupadoDoble(reporteAgrupadoDoble(entrada, e.agrupacion ?? 'moneda', catalogoProductosDoble(c))), truncado: false };
       case 'anulaciones': return { csv: csvReporteAnulacionesDoble(reporteAnulacionesDoble(anulacionesPeriodo(c, p))), truncado: false };
       case 'descuentos': return { csv: csvReporteDescuentosDoble(reporteDescuentosDoble(entrada.ventasCreadas, entrada.declaradas)), truncado: false };
+      case 'margen': return { csv: csvReporteMargenDoble(reporteMargenDoble(entrada, costosDoble(c, entrada), monedaCostoDoble(c))), truncado: false };
       case 'multas': return { csv: csvReporteMultasDoble(reporteMultasDoble([...multasDe(c).values()].filter((m) => visibleDoble(m, c.rol) && m.creadoEnMs >= desdeMs && m.creadoEnMs < hastaMs), c.e.comercial.monedasCaja)), truncado: false };
       case 'cierres': return { csv: csvReporteCierresDoble(reporteCierresDoble(cierresPeriodo(c, desdeMs, hastaMs), c.e.comercial.monedasCaja)), truncado: false };
       default: return { csv: csvReporteCajaDoble(reporteCajaDoble(entrada)), truncado: false };

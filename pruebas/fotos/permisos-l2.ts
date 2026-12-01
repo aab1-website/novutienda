@@ -59,6 +59,7 @@ export const FOTO_PERMISOS_L2: readonly AccionFoto[] = [
   f('pos', 'multas', ['sup', 'adm']),
   f('pos', 'misMultas', ['caj', 'sup', 'adm']),
   f('pos', 'reporteMultas', ['sup', 'adm']),
+  f('pos', 'reporteMargen', ['adm']),
   f('inventarios', 'ingresar', ['sup', 'adm']),
   f('inventarios', 'traspasar', ['sup', 'adm']),
   f('inventarios', 'ajustar', ['adm']),
