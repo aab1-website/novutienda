@@ -8,6 +8,7 @@ import { seccionesEnMenu } from '../contenido/consultas';
 import { rutaSeccion } from '../lib/seo';
 import { enlaceWhatsApp } from '../lib/whatsapp';
 import { hrefCorreo } from '../lib/correo';
+import { muestraConvertidor } from '../lib/opciones-sitio';
 
 const { config, secciones } = contenido;
 const wa = enlaceWhatsApp(config.whatsappNovuchat, 'Hola, tengo una consulta.');
@@ -34,7 +35,7 @@ const anio = new Date().getFullYear();
     <div>
       <h2>Información útil</h2>
       <ul>
-        <li><Convertidor client:idle /></li>
+        {muestraConvertidor(config) && <li><Convertidor client:idle /></li>}
         <li><p>Los pedidos se coordinan por WhatsApp con asesoramiento personalizado.</p></li>
       </ul>
     </div>

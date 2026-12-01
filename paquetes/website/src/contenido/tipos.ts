@@ -164,6 +164,13 @@ export interface ConfigSitio {
   readonly plantilla: IdPlantilla;
   /** Número del asistente de NovuChat (solo dígitos, con código de país), o null si no está configurado. */
   readonly whatsappNovuchat: string | null;
+  /**
+   * WhatsApp de atención humana para la página Contacto (formulario «Enviar por WhatsApp» y botón «Escribir por WhatsApp»).
+   * Ausente = esa página usa `whatsappNovuchat`. El carrito y el botón flotante siguen yendo siempre a `whatsappNovuchat`.
+   */
+  readonly whatsappContacto?: string;
+  /** Muestra el convertidor de precios en el pie («Información útil»). Ausente = se muestra. */
+  readonly mostrarConvertidor?: boolean;
   /** Sin uso en el sitio: todas las piezas usan `whatsappNovuchat`. Se retira tras el humo (decisión P5). */
   readonly whatsappTienda: string | null;
   readonly telefono: string | null;

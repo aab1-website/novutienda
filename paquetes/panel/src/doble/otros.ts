@@ -399,10 +399,16 @@ export const handlersOtros: {
   guardarConfigSitio(c, e) {
     if (!PLANTILLAS_SITIO.includes(e.config.plantillaActiva)) throw fallo('entrada-invalida', 'Plantilla inválida');
     if (!/^[1-9]\d{7,14}$/.test(e.config.whatsappNovuchat)) throw fallo('entrada-invalida', 'whatsappNovuchat: solo dígitos, con código de país (8 a 15 dígitos)');
+    const waContacto = e.config.whatsappContacto;
+    if (waContacto !== undefined && waContacto !== '' && !/^[1-9]\d{7,14}$/.test(waContacto)) throw fallo('entrada-invalida', 'whatsappContacto: solo dígitos, con código de país (8 a 15 dígitos)');
+    if (e.config.mostrarConvertidor !== undefined && typeof e.config.mostrarConvertidor !== 'boolean') throw fallo('entrada-invalida', 'mostrarConvertidor: debe ser verdadero o falso');
     const m = e.config.medicion;
     if (m.ga4 !== undefined && !/^G-[A-Z0-9]{4,12}$/.test(m.ga4)) throw fallo('entrada-invalida', 'ga4: formato G-XXXXXXXX');
     if (m.metaPixel !== undefined && !/^\d{8,20}$/.test(m.metaPixel)) throw fallo('entrada-invalida', 'metaPixel: solo dígitos');
-    c.e.configSitio = e.config;
+    // Como el servidor: un WhatsApp de contacto vacío no se guarda (la página Contacto usa el del asistente).
+    const { whatsappContacto: _wc, ...resto } = e.config;
+    void _wc;
+    c.e.configSitio = waContacto === undefined || waContacto === '' ? resto : { ...resto, whatsappContacto: waContacto };
     anotarCambio(c);
     auditar(c, 'sitio.config', 'sitio/config');
     return { ok: true };

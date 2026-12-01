@@ -236,6 +236,9 @@ function leerRegla(l: Lector, v: unknown, ruta: string): Contenido['config']['re
   return v as Contenido['config']['redondeo']['BOB'];
 }
 
+/** Clave opcional solo si hay valor: así la config queda idéntica a la de antes cuando no se usa. */
+const conTexto = <K extends string>(k: K, v: string | null): Partial<Record<K, string>> => (v === null ? {} : ({ [k]: v } as Record<K, string>));
+
 function leerConfig(l: Lector, v: unknown): Contenido['config'] {
   const o = l.obj(v, 'config');
   const wa = (k: string): string | null => {
@@ -296,6 +299,8 @@ function leerConfig(l: Lector, v: unknown): Contenido['config'] {
     origen: typeof o['origen'] === 'string' ? o['origen'] : '',
     plantilla: plantilla ?? 'cielo',
     whatsappNovuchat: wa('whatsappNovuchat'),
+    ...(o['whatsappContacto'] === undefined || o['whatsappContacto'] === null ? {} : conTexto('whatsappContacto', wa('whatsappContacto'))),
+    ...(o['mostrarConvertidor'] === undefined ? {} : { mostrarConvertidor: l.bool(o['mostrarConvertidor'], 'config.mostrarConvertidor') }),
     whatsappTienda: wa('whatsappTienda'),
     telefono: o['telefono'] === null ? null : l.texto(o['telefono'], 'config.telefono', 6, 30),
     correo: o['correo'] === null ? null : l.texto(o['correo'], 'config.correo', 5, 120),
