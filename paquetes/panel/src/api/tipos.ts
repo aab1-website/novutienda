@@ -1612,3 +1612,33 @@ export interface ReporteMultasVista extends BaseReportePeriodoVista {
   readonly filas: readonly FilaMultaVista[];
   readonly totales: readonly TotalMultasVendedorVista[];
 }
+
+// Margen y utilidad de un período (solo administrador): forma de `pos.reporteMargen` (paquetes/pos/src/margen.ts). Neto convertido,
+// costo y margen van en `monedaCosto`; el neto de cada fila, además, en su moneda de venta. Montos en centavos.
+export interface FilaMargenVista {
+  readonly moneda: string;
+  readonly ventas: number;
+  readonly neto: number;
+  readonly netoConvertido: number;
+  readonly costo: number;
+  readonly margen: number;
+  readonly porcentaje: number;
+}
+
+export interface TotalMargenVista {
+  readonly ventas: number;
+  readonly netoConvertido: number;
+  readonly costo: number;
+  readonly margen: number;
+  readonly porcentaje: number;
+}
+
+export interface ReporteMargenVista extends BaseReportePeriodoVista {
+  readonly monedaCosto: string;
+  readonly filas: readonly FilaMargenVista[];
+  readonly totales: TotalMargenVista;
+  /** Unidades vendidas sin costo cargado: si es mayor que 0, el margen es incompleto. */
+  readonly sinCosto: number;
+  readonly ventasSinConversion: number;
+  readonly avisos: readonly string[];
+}
