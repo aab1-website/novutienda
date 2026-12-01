@@ -8,10 +8,11 @@ import { seccionesEnMenu } from '../contenido/consultas';
 import { rutaSeccion } from '../lib/seo';
 import { enlaceWhatsApp } from '../lib/whatsapp';
 import { hrefCorreo } from '../lib/correo';
-import { muestraConvertidor } from '../lib/opciones-sitio';
+import { muestraConvertidor, whatsappDeContacto } from '../lib/opciones-sitio';
 
 const { config, secciones } = contenido;
-const wa = enlaceWhatsApp(config.whatsappNovuchat, 'Hola, tengo una consulta.');
+// «Contacto directo» va al WhatsApp de atención, como la página Contacto (respaldo: el del asistente).
+const wa = enlaceWhatsApp(whatsappDeContacto(config), 'Hola, tengo una consulta.');
 const hrefMail = config.correo === null ? null : hrefCorreo(config.correo);
 const anio = new Date().getFullYear();
 ---
