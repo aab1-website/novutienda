@@ -561,9 +561,9 @@ describe('configuración comercial con error', () => {
 describe('aviso «Publicar el sitio» al guardar un producto activo', () => {
   const AVISO = /Para que aparezca en el sitio, toque «Publicar el sitio»/;
   const aviso = async (): Promise<HTMLElement> => waitFor(() => {
-    const el = [...document.querySelectorAll<HTMLElement>('[data-region="avisos-estado"] .aviso')].find((x) => /Para que aparezca en el sitio/.test(x.textContent ?? ''));
+    const el = [...document.querySelectorAll<HTMLElement>('[data-prueba="aviso-publicar-sitio"]')].find((x) => /Para que aparezca en el sitio/.test(x.textContent ?? ''));
     if (el === undefined) throw new Error('sin aviso');
-    return el;
+    return el.parentElement as HTMLElement;
   });
   const guardarEdicion = async (u: ReturnType<typeof userEvent.setup>, d: HTMLElement): Promise<void> => {
     await u.click(within(d).getByRole('button', { name: 'Guardar cambios' }));
@@ -587,6 +587,18 @@ describe('aviso «Publicar el sitio» al guardar un producto activo', () => {
     const el = await aviso();
     expect(el.textContent).toContain('Para que aparezca en el sitio, ábralo en Catálogo › Fichas, márquelo «Visible en el sitio» y toque «Publicar el sitio».');
     expect(within(el).getByRole('link', { name: 'Ir a Fichas' }).getAttribute('href')).toBe('#/catalogo/fichas');
+  });
+  it('«Cerrar» quita el aviso de arriba de la tabla', async () => {
+    const e = crearEntorno('adm');
+    ver(e);
+    const u = userEvent.setup();
+    await nuevoProducto(u);
+    await completarAlta(u);
+    await u.click(screen.getByRole('button', { name: 'Crear producto' }));
+    const el = await aviso();
+    expect(el.compareDocumentPosition(screen.getByRole('table')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    await u.click(within(el).getByRole('button', { name: 'Cerrar' }));
+    expect(document.querySelector('[data-prueba="aviso-publicar-sitio"]')).toBeNull();
   });
   it('sin acceso a la pantalla de catálogo muestra el texto sin enlace', async () => {
     const e = crearEntorno('adm');
@@ -622,7 +634,7 @@ describe('aviso «Publicar el sitio» al guardar un producto activo', () => {
     await guardarEdicion(u, d);
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     expect(screen.queryByText(AVISO)).toBeNull();
-    expect(document.querySelector('.aviso a')).toBeNull();
+    expect(document.querySelector('[data-prueba="aviso-publicar-sitio"]')).toBeNull();
   });
   it('desactivar un producto no avisa', async () => {
     const e = crearEntorno('adm');
@@ -630,6 +642,6 @@ describe('aviso «Publicar el sitio» al guardar un producto activo', () => {
     const u = userEvent.setup();
     await desactivar(u);
     expect(screen.queryByText(AVISO)).toBeNull();
-    expect(document.querySelector('.aviso a')).toBeNull();
+    expect(document.querySelector('[data-prueba="aviso-publicar-sitio"]')).toBeNull();
   });
 });
