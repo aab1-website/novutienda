@@ -557,3 +557,91 @@ describe('configuración comercial con error', () => {
     expect(screen.queryByRole('dialog')).toBeNull();
   });
 });
+
+describe('aviso «Publicar el sitio» al guardar un producto activo', () => {
+  const AVISO = /Para que aparezca en el sitio, toque «Publicar el sitio»/;
+  const aviso = async (): Promise<HTMLElement> => waitFor(() => {
+    const el = [...document.querySelectorAll<HTMLElement>('[data-prueba="aviso-publicar-sitio"]')].find((x) => /Para que aparezca en el sitio/.test(x.textContent ?? ''));
+    if (el === undefined) throw new Error('sin aviso');
+    return el.parentElement as HTMLElement;
+  });
+  const guardarEdicion = async (u: ReturnType<typeof userEvent.setup>, d: HTMLElement): Promise<void> => {
+    await u.click(within(d).getByRole('button', { name: 'Guardar cambios' }));
+  };
+  const desactivar = async (u: ReturnType<typeof userEvent.setup>): Promise<void> => {
+    const d = await editar(u);
+    await u.click(within(d).getByLabelText('Activo'));
+    await guardarEdicion(u, d);
+    await u.click(within(await screen.findByRole('dialog', { name: '¿Guardar estos cambios?' })).getByRole('button', { name: 'Sí, guardar' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  };
+
+  it('crear un producto activo cierra el panel y deja el aviso fijo con enlace a Fichas', async () => {
+    const e = crearEntorno('adm');
+    ver(e);
+    const u = userEvent.setup();
+    await nuevoProducto(u);
+    await completarAlta(u);
+    await u.click(screen.getByRole('button', { name: 'Crear producto' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    const el = await aviso();
+    expect(el.textContent).toContain('Para que aparezca en el sitio, ábralo en Catálogo › Fichas, márquelo «Visible en el sitio» y toque «Publicar el sitio».');
+    expect(within(el).getByRole('link', { name: 'Ir a Fichas' }).getAttribute('href')).toBe('#/catalogo/fichas');
+  });
+  it('«Cerrar» quita el aviso de arriba de la tabla', async () => {
+    const e = crearEntorno('adm');
+    ver(e);
+    const u = userEvent.setup();
+    await nuevoProducto(u);
+    await completarAlta(u);
+    await u.click(screen.getByRole('button', { name: 'Crear producto' }));
+    const el = await aviso();
+    expect(el.compareDocumentPosition(screen.getByRole('table')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    await u.click(within(el).getByRole('button', { name: 'Cerrar' }));
+    expect(document.querySelector('[data-prueba="aviso-publicar-sitio"]')).toBeNull();
+  });
+  it('sin acceso a la pantalla de catálogo muestra el texto sin enlace', async () => {
+    const e = crearEntorno('adm');
+    e.modulos = (e.modulos ?? []).filter((m) => m !== 'consola');
+    ver(e);
+    const u = userEvent.setup();
+    await nuevoProducto(u);
+    await completarAlta(u);
+    await u.click(screen.getByRole('button', { name: 'Crear producto' }));
+    const el = await aviso();
+    expect(el.textContent).toMatch(/ábralo en Catálogo › Fichas/);
+    expect(within(el).queryByRole('link')).toBeNull();
+  });
+  it('reactivar un producto inactivo avisa con enlace al Tablero', async () => {
+    const e = crearEntorno('adm');
+    ver(e);
+    const u = userEvent.setup();
+    await desactivar(u);
+    const d = await editar(u);
+    await u.click(within(d).getByLabelText('Activo'));
+    await guardarEdicion(u, d);
+    const el = await aviso();
+    expect(el.textContent).toContain('Para que aparezca en el sitio, toque «Publicar el sitio» en Catálogo y sitio, pestaña Tablero.');
+    expect(within(el).getByRole('link', { name: 'Ir al Tablero' }).getAttribute('href')).toBe('#/catalogo/tablero');
+  });
+  it('editar un producto activo que sigue activo no avisa', async () => {
+    const e = crearEntorno('adm');
+    ver(e);
+    const u = userEvent.setup();
+    const d = await editar(u);
+    await u.clear(within(d).getByLabelText(/^Bolivia \(USD\)/));
+    await u.type(within(d).getByLabelText(/^Bolivia \(USD\)/), '10,50');
+    await guardarEdicion(u, d);
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(screen.queryByText(AVISO)).toBeNull();
+    expect(document.querySelector('[data-prueba="aviso-publicar-sitio"]')).toBeNull();
+  });
+  it('desactivar un producto no avisa', async () => {
+    const e = crearEntorno('adm');
+    ver(e);
+    const u = userEvent.setup();
+    await desactivar(u);
+    expect(screen.queryByText(AVISO)).toBeNull();
+    expect(document.querySelector('[data-prueba="aviso-publicar-sitio"]')).toBeNull();
+  });
+});

@@ -551,7 +551,7 @@ describe('catálogo: aviso del sitio incompleto', () => {
     await e.api.llamar('actualizarProducto', { operacionId: uuid(), productoId: 'cable-hdmi', cambios: { nombre: 'Cable HDMI 3 m' } });
     render(e.envolver(h(PantallaCatalogo, { sub: 'tablero' })));
     await u.click(await screen.findByRole('button', { name: 'Publicar el sitio' }));
-    expect(await screen.findByText(/normalmente en pocos minutos; si no, en un rato/)).toBeTruthy();
+    expect(await screen.findByText(/El sitio se actualiza en unos 3 minutos\./)).toBeTruthy();
     expect(screen.queryByText('No hay cambios sin publicar.')).toBeNull();
   });
 });

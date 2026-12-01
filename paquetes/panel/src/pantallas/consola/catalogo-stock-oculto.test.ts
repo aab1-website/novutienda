@@ -12,7 +12,7 @@ const SUBS: Record<string, RegExp> = {
   tablero: /^Sitio$/,
   apariencia: /^Plantilla de color$/,
   fichas: /^Páginas de producto en el sitio$/,
-  secciones: /^Secciones del menú/,
+  secciones: /^Páginas extra del menú/,
 };
 
 describe('catálogo: no muestra existencias ni disponibilidad', () => {

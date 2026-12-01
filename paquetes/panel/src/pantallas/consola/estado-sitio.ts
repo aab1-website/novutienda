@@ -39,7 +39,7 @@ export function textoUltimaReconstruccion(
       ? `Última publicación: versión ${versionPublicada}. El estado del sitio aparecerá tras la próxima actualización.`
       : 'Todavía no se publicó el sitio.';
   }
-  if (u.enCurso) return `Publicando la versión ${versionPublicada ?? u.version}: el sitio se actualiza en unos minutos.`;
+  if (u.enCurso) return `Publicando la versión ${versionPublicada ?? u.version}: el sitio se actualiza en unos 3 minutos.`;
   if (u.estado === 'completada') {
     if (cambiosSinPublicar > 0) return 'Hay cambios sin publicar: se verán en el sitio al publicar.';
     return `El sitio está al día (versión ${u.version}).`;

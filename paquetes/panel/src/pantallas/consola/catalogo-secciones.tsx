@@ -63,8 +63,8 @@ function errorDeTexto(b: BloqueLocal, n: number): string | undefined {
 
 /** Primera razón por la que la sección aún no se puede guardar (con el siguiente paso), o `undefined`. */
 function motivoSinGuardar(s: SeccionLocal): string | undefined {
-  if (s.titulo.trim() === '') return 'Escriba el nombre de la sección.';
-  if (s.bloques.length === 0) return 'Agregue al menos un bloque a la sección.';
+  if (s.titulo.trim() === '') return 'Escriba el nombre de la página.';
+  if (s.bloques.length === 0) return 'Agregue al menos un bloque a la página.';
   for (const [i, b] of s.bloques.entries()) {
     const t = errorDeTexto(b, i + 1);
     if (t !== undefined) return t;
@@ -180,7 +180,7 @@ function EditorSeccion({ inicial, alTerminar }: { inicial: SeccionWeb; alTermina
   const formulario = useRef<HTMLFormElement>(null);
   const [intento, setIntento] = useState(0);
   const sinNombre = intento > 0 && s.titulo.trim() === '';
-  // El aviso de «Guardar sección» lleva el foco al campo que falta.
+  // El aviso de «Guardar página» lleva el foco al campo que falta.
   useEffect(() => {
     if (intento > 0 && formulario.current !== null && !enfocarPrimerError(formulario.current)) formulario.current.querySelector<HTMLElement>('fieldset input, fieldset textarea, fieldset button')?.focus();
   }, [intento]);
@@ -193,16 +193,16 @@ function EditorSeccion({ inicial, alTerminar }: { inicial: SeccionWeb; alTermina
       marcarGuardado();
       borrador.descartar();
       alTerminar(true);
-    }, { error: 'ambos', exito: 'Sección guardada. Falta publicar el sitio.' });
+    }, { error: 'ambos', exito: 'Página guardada. Falta publicar el sitio.' });
   };
   const nuevoBloque = (tipo: Bloque['tipo']): BloqueLocal => {
     const uid = nuevoUid();
     return tipo === 'texto' ? { uid, tipo, titulo: '', parrafos: [] } : tipo === 'imagen' ? { uid, tipo, medioId: '', alt: '' } : { uid, tipo, items: [] };
   };
   return (
-    <Seccion titulo={nueva ? 'Nueva sección' : `Sección: ${inicial.titulo}`} acciones={<Boton chico variante="secundario" onClick={() => confirmarSalida(() => { borrador.descartar(); alTerminar(false); })}>Cancelar</Boton>}>
+    <Seccion titulo={nueva ? 'Nueva página extra' : `Página: ${inicial.titulo}`} acciones={<Boton chico variante="secundario" onClick={() => confirmarSalida(() => { borrador.descartar(); alTerminar(false); })}>Cancelar</Boton>}>
       <form ref={formulario} class="formulario" onSubmit={guardar} noValidate>
-        <Campo etiqueta="Nombre de la sección (aparece en el menú)" valor={s.titulo} onInput={(v) => setS({ ...s, titulo: v })} requerido error={sinNombre ? 'Falta el nombre.' : undefined} />
+        <Campo etiqueta="Nombre de la página (aparece en el menú)" valor={s.titulo} onInput={(v) => setS({ ...s, titulo: v })} requerido error={sinNombre ? 'Falta el nombre.' : undefined} />
         <Casilla etiqueta="Visible en el menú" marcado={s.visible} onCambio={(v) => setS({ ...s, visible: v })} />
         {s.bloques.map((b, i) => (
           <EditorBloque key={b.uid} b={b} n={i + 1} set={(nb) => setS({ ...s, bloques: s.bloques.map((x) => (x.uid === b.uid ? nb : x)) })} quitar={() => setS({ ...s, bloques: s.bloques.filter((x) => x.uid !== b.uid) })} verErrores={intento > 0} />
@@ -217,7 +217,7 @@ function EditorSeccion({ inicial, alTerminar }: { inicial: SeccionWeb; alTermina
           </div>
         )}
         {accion.error && <Alerta>{accion.error}</Alerta>}
-        <Boton tipo="submit" ocupado={accion.ocupado} motivo={motivo} onIntento={() => setIntento((n) => n + 1)}>Guardar sección</Boton>
+        <Boton tipo="submit" ocupado={accion.ocupado} motivo={motivo} onIntento={() => setIntento((n) => n + 1)}>Guardar página</Boton>
       </form>
     </Seccion>
   );
@@ -245,9 +245,9 @@ export function PantallaSecciones(): JSX.Element {
     });
   };
   return (
-    <Seccion titulo={`Secciones del menú (${secciones.length} de ${LIMITES_PANEL.seccionesMax})`} acciones={<Boton chico onClick={() => setEditando({ id: '', titulo: '', visible: true, bloques: [{ tipo: 'texto', titulo: '', parrafos: [] }] })} motivo={secciones.length >= LIMITES_PANEL.seccionesMax ? `Ya hay ${String(LIMITES_PANEL.seccionesMax)} secciones: elimine una para crear otra.` : undefined}>Nueva sección</Boton>}>
-      <p class="texto-suave">Cada sección se arma con bloques tipados (texto, imagen, carrusel y enlaces); nunca con HTML libre.</p>
-      {secciones.length === 0 && <Vacio titulo="Todavía no hay secciones" />}
+    <Seccion titulo={`Páginas extra del menú (opcionales): ${String(secciones.length)} de ${String(LIMITES_PANEL.seccionesMax)}`} acciones={<Boton chico onClick={() => setEditando({ id: '', titulo: '', visible: true, bloques: [{ tipo: 'texto', titulo: '', parrafos: [] }] })} motivo={secciones.length >= LIMITES_PANEL.seccionesMax ? `Ya tiene ${String(LIMITES_PANEL.seccionesMax)} páginas extra: elimine una para crear otra.` : undefined}>Nueva página extra</Boton>}>
+      <p class="texto-suave">Páginas que puede agregar al menú de su sitio, como Garantías o Formas de pago. Cada una se arma con bloques de texto, imagen, carrusel y enlaces.</p>
+      {secciones.length === 0 && <Vacio titulo="No agregó páginas extra. Su sitio funciona igual: Inicio, Productos, Nosotros y Contacto no dependen de esto." />}
       {accion.error && <Alerta>{accion.error}</Alerta>}
       <ol class="lista-simple">
         {secciones.map((s, i) => (
@@ -257,7 +257,7 @@ export function PantallaSecciones(): JSX.Element {
               <Boton chico variante="secundario" onClick={() => mover(i, -1)} deshabilitado={i === 0} etiqueta={`Subir ${s.titulo}`}>Subir</Boton>
               <Boton chico variante="secundario" onClick={() => mover(i, 1)} deshabilitado={i === secciones.length - 1} etiqueta={`Bajar ${s.titulo}`}>Bajar</Boton>
               <Boton chico variante="secundario" onClick={() => setEditando(s)} etiqueta={`Editar ${s.titulo}`}>Editar</Boton>
-              <BotonConfirmado chico peligro texto="Eliminar" pregunta={`¿Eliminar la sección «${s.titulo}»?`} textoConfirmar="Sí, eliminar" onConfirmar={() => void accion.ejecutar(async () => { await api.llamar('eliminarSeccion', { seccionId: s.id }); lista.recargar(); })} />
+              <BotonConfirmado chico peligro texto="Eliminar" pregunta={`¿Eliminar la página «${s.titulo}»?`} textoConfirmar="Sí, eliminar" onConfirmar={() => void accion.ejecutar(async () => { await api.llamar('eliminarSeccion', { seccionId: s.id }); lista.recargar(); })} />
             </span>
           </li>
         ))}

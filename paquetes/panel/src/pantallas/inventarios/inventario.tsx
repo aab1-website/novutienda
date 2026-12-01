@@ -17,7 +17,7 @@ import { Registro } from './registro.js';
 import { Series } from './series.js';
 import { useConteosAbiertos } from './usar-conteos-abiertos.js';
 import { NOMBRE_ALMACEN, nombreAlmacen } from './nombres.js';
-import { ProductoPanelLateral } from './producto-panel.js';
+import { ProductoPanelLateral, TEXTO_PUBLICAR_NUEVO, TEXTO_PUBLICAR_REACTIVADO, type AvisoSitio } from './producto-panel.js';
 import './inventario.css';
 
 const PESTANAS = [
@@ -56,6 +56,8 @@ function Productos({ mostrarInicial = '' }: { mostrarInicial?: Mostrar }): JSX.E
   const [mostrar, setMostrar] = useState<Mostrar>(mostrarInicial);
   const [abierto, setAbierto] = useState<{ producto: ProductoPanel | null; etiqueta: string } | null>(null);
   // Tras guardar, la lista se vuelve a leer: hasta que llegue, la fila muestra datos viejos y abrirla ofrecería editar sobre ellos.
+  /** Aviso de «Publicar el sitio» tras guardar un producto activo; queda hasta cerrarlo, reemplazarlo o cambiar de pantalla. */
+  const [avisoSitio, setAvisoSitio] = useState<AvisoSitio | null>(null);
   const [releyendo, setReleyendo] = useState<unknown>(null);
   const releyendoAhora = releyendo !== null && releyendo === carga.datos && carga.error === null;
   const raiz = useRef<HTMLDivElement>(null);
@@ -83,6 +85,13 @@ function Productos({ mostrarInicial = '' }: { mostrarInicial?: Mostrar }): JSX.E
                 <Alerta tipo="info">
                   <span data-prueba="linea-minimo">{plural(bajos, 'producto bajo el mínimo', 'productos bajo el mínimo')} · </span>
                   <Boton chico variante="secundario" onClick={() => setMostrar(modo === 'bajo' ? '' : 'bajo')}>{modo === 'bajo' ? 'Ver todos' : 'Ver'}</Boton>
+                </Alerta>
+              )}
+              {avisoSitio !== null && (
+                <Alerta tipo="info">
+                  <span data-prueba="aviso-publicar-sitio">{avisoSitio === 'nuevo' ? TEXTO_PUBLICAR_NUEVO : TEXTO_PUBLICAR_REACTIVADO}</span>
+                  {puedeVer('catalogo') && <> <a href={avisoSitio === 'nuevo' ? '#/catalogo/fichas' : '#/catalogo/tablero'}>{avisoSitio === 'nuevo' ? 'Ir a Fichas' : 'Ir al Tablero'}</a></>}
+                  {' '}<Boton chico variante="secundario" onClick={() => setAvisoSitio(null)}>Cerrar</Boton>
                 </Alerta>
               )}
               <Seccion titulo="Productos" acciones={esAdm && comercial.estado === 'lista' ? <Boton chico deshabilitado={releyendoAhora} onClick={() => setAbierto({ producto: null, etiqueta: 'Nuevo producto' })}>Nuevo producto</Boton> : undefined}>
@@ -125,9 +134,10 @@ function Productos({ mostrarInicial = '' }: { mostrarInicial?: Mostrar }): JSX.E
                   comercial={comercial.comercial}
                   existentes={productos.map((p) => ({ id: p.id, sku: p.sku, categoria: p.categoria }))}
                   alCerrarEnfocar={volverAlBoton}
-                  alCerrar={(guardado) => {
+                  alCerrar={(guardado, aviso) => {
                     setAbierto(null);
                     if (guardado) {
+                      setAvisoSitio(aviso ?? null);
                       setReleyendo(carga.datos);
                       carga.recargar();
                     }
