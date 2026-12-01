@@ -155,6 +155,25 @@ describe('ProveedorAvisos', () => {
     expect(screen.getAllByText('Igual')).toHaveLength(1);
   });
 
+  it('info con enlace y fijo: el enlace va tras el texto, no se va a los 6 s y seguir el enlace lo cierra', () => {
+    const { avisos } = montar();
+    act(() => void avisos().info('Para que aparezca en el sitio, ábralo en', { enlace: { href: '#/catalogo/fichas', texto: 'Catálogo › Fichas' }, fijo: true }));
+    const enlace = screen.getByRole('link', { name: 'Catálogo › Fichas' });
+    expect(enlace.getAttribute('href')).toBe('#/catalogo/fichas');
+    expect(region('estado').textContent).toContain('Para que aparezca en el sitio, ábralo en Catálogo › Fichas');
+    avanzar(60_000);
+    expect(screen.getByRole('link', { name: 'Catálogo › Fichas' })).toBeTruthy();
+    fireEvent.click(enlace);
+    expect(screen.queryByRole('link', { name: 'Catálogo › Fichas' })).toBeNull();
+  });
+
+  it('info sin opciones se sigue yendo a los 6 s', () => {
+    const { avisos } = montar();
+    act(() => void avisos().info('Dato', { enlace: { href: '#/x', texto: 'ir' } }));
+    avanzar(MS_AVISO);
+    expect(screen.queryByText(/Dato/)).toBeNull();
+  });
+
   it('cerrar(id) quita el aviso', () => {
     const { avisos } = montar();
     let id = 0;
