@@ -24,7 +24,7 @@ import { textoUltimaReconstruccion } from './estado-sitio.js';
 import './apariencia.css';
 
 const TODAS = [
-  { id: 'tablero', titulo: 'Tablero' }, { id: 'fichas', titulo: 'Fichas, fotos y video' }, { id: 'secciones', titulo: 'Secciones' },
+  { id: 'tablero', titulo: 'Tablero' }, { id: 'fichas', titulo: 'Fichas, fotos y video' }, { id: 'secciones', titulo: 'Páginas extra' },
   { id: 'apariencia', titulo: 'Apariencia' }, { id: 'textos', titulo: 'Textos del sitio' }, { id: 'categorias', titulo: 'Categorías' },
 ];
 
@@ -79,7 +79,7 @@ function Tablero(): JSX.Element {
           </Alerta>
         )}
         {usuario.rol === 'adm' ? (
-          <><BotonConfirmado texto="Publicar el sitio" pregunta="¿Publicar los cambios? El sitio se actualiza normalmente en pocos minutos; si no, en un rato (puede tardar hasta unas horas)." textoConfirmar="Sí, publicar" deshabilitado={accion.ocupado || d.cambiosSinPublicar === 0} onConfirmar={() => void accion.ejecutar(async () => { const r = await api.llamar('publicarSitio', {}); setMsg(`Publicación enviada (versión ${r.version}, ${r.productos} productos): el sitio se actualiza en unos minutos.${r.advertencias.length ? ` Avisos: ${r.advertencias.join(' ')}` : ''}`); t.recargar(); })} />
+          <><BotonConfirmado texto="Publicar el sitio" pregunta="¿Publicar los cambios? El sitio se actualiza en unos 3 minutos." textoConfirmar="Sí, publicar" deshabilitado={accion.ocupado || d.cambiosSinPublicar === 0} onConfirmar={() => void accion.ejecutar(async () => { const r = await api.llamar('publicarSitio', {}); setMsg(`Publicación enviada (versión ${r.version}, ${r.productos} productos): el sitio se actualiza en unos 3 minutos.${r.advertencias.length ? ` Avisos: ${r.advertencias.join(' ')}` : ''}`); t.recargar(); })} />
             {d.cambiosSinPublicar === 0 && <p class="texto-suave" data-prueba="motivo-publicar">No hay cambios sin publicar.</p>}
           </>
         ) : (

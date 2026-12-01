@@ -238,12 +238,12 @@ export const TEXTOS_AYUDA: Readonly<Record<string, TextoAyuda>> = {
     ],
     pasos: [
       'En «Tablero» mire «Cambios sin publicar», «Último cambio» y «Uso del plan».',
-      'Para publicar (solo administrador), pulse «Publicar el sitio» y confirme con «Sí, publicar». Los cambios se ven normalmente en pocos minutos.',
+      'Para publicar (solo administrador), pulse «Publicar el sitio» y confirme con «Sí, publicar». El sitio se actualiza en unos 3 minutos.',
       'En «Fichas, fotos y video» busque el producto y pulse «Editar página» (o «Mostrar en el sitio»). Se abre un panel a la derecha.',
       'En «En el sitio» elija «Visible en el sitio» y escriba la «Descripción del producto»: sin descripción no se puede publicar.',
       'En «Fotos y video» pulse «Elegir fotos» o «Elegir video» (hasta 5 fotos y 1 video). La primera foto es la portada. Escriba la descripción de cada foto.',
       'Pulse «Guardar». Aparece «Página guardada. Falta publicar el sitio (lo hace el administrador).»',
-      'El administrador también tiene «Secciones» (páginas extra del menú), «Apariencia» (logo, color, WhatsApp, carrusel), «Textos del sitio» y «Categorías».',
+      'El administrador también tiene «Páginas extra» (opcionales, para el menú), «Apariencia» (logo, color, WhatsApp, carrusel), «Textos del sitio» y «Categorías».',
     ],
     botones: [
       { nombre: 'Publicar el sitio', que: 'Envía los cambios guardados a la página web (administrador). Se confirma con «Sí, publicar».' },

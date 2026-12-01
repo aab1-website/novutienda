@@ -13,7 +13,7 @@ Dos ideas que ayudan:
 Qué ve cada cargo:
 
 - **Supervisor:** dos pestañas, «Tablero» (solo para mirar) y «Fichas, fotos y video».
-- **Administrador:** seis pestañas: «Tablero», «Fichas, fotos y video», «Secciones», «Apariencia», «Textos del sitio» y «Categorías».
+- **Administrador:** seis pestañas: «Tablero», «Fichas, fotos y video», «Páginas extra», «Apariencia», «Textos del sitio» y «Categorías».
 
 Arriba, un texto gris dice los límites del plan: cuántos productos y cuántas fotos por producto (más un video).
 
@@ -23,7 +23,7 @@ Arriba, un texto gris dice los límites del plan: cuántos productos y cuántas 
 
 1. **«Sitio»**: muestra «Cambios sin publicar», «Último cambio» y «Última publicación del sitio». Si el cambio se publicó solo (por ejemplo, al cambiar el redondeo o el logo), lo dice.
 2. Si el sitio quedó sin productos o sin fotos, aparece un aviso con un enlace para arreglarlo: «Ir a Inventario» o «Agregar fotos a un producto».
-3. **Publicar (solo administrador).** Pulse «Publicar el sitio». El panel pregunta «¿Publicar los cambios? El sitio se actualiza normalmente en pocos minutos; si no, en un rato (puede tardar hasta unas horas).» Pulse «Sí, publicar». Si no hay nada que publicar, el botón está apagado y dice «No hay cambios sin publicar.» El supervisor ve «Solo el administrador publica.»
+3. **Publicar (solo administrador).** Pulse «Publicar el sitio». El panel pregunta «¿Publicar los cambios? El sitio se actualiza en unos 3 minutos.» Pulse «Sí, publicar». Si no hay nada que publicar, el botón está apagado y dice «No hay cambios sin publicar.» El supervisor ve «Solo el administrador publica.»
 4. Verá «Publicación enviada…» y debajo una línea que cuenta cómo va la última actualización del sitio.
 5. **«Cotización vigente»**: el tipo de cambio que usa cada lista de precios, con la fuente y la fecha.
 6. **«Uso del plan»**: barras con cuántos «Productos», «Usuarios» y espacio de fotos y videos lleva usado, contra lo que permite su plan.
@@ -43,19 +43,19 @@ La ficha es la página de un producto en el sitio.
    - **«Textos de la página»**: «Dirección de la página» (minúsculas, números y guiones, por ejemplo televisor-55), «Garantía (texto)», «Características destacadas» (frases cortas en lista, con «Agregar una característica»), «Descripción del producto», «Título para buscadores» y «Descripción para buscadores».
 5. Pulse «Guardar». Aparece «Página guardada. Falta publicar el sitio (lo hace el administrador).» «Cancelar» cierra sin guardar (pregunta «¿Salir sin guardar?» si había cambios).
 
-### Pestaña «Secciones» (solo administrador)
+### Pestaña «Páginas extra» (solo administrador)
 
-Las secciones son páginas extra del menú del sitio, por ejemplo «Garantías» o «Cómo comprar». Hay un máximo, que dice el título: «Secciones del menú (… de 5)».
+Son páginas opcionales que puede agregar al menú del sitio, por ejemplo «Garantías» o «Formas de pago». Si no agrega ninguna, el sitio funciona igual: Inicio, Productos, Nosotros y Contacto no dependen de esto. Hay un máximo, que dice el título: «Páginas extra del menú (opcionales): … de 5».
 
-1. Pulse «Nueva sección».
-2. Escriba el «Nombre de la sección (aparece en el menú)». Marque «Visible en el menú» si quiere que se vea.
-3. Arme la sección con bloques. Pulse «Agregar un párrafo de texto», «Agregar una imagen», «Agregar un carrusel de fotos» o «Agregar una lista de enlaces».
+1. Pulse «Nueva página extra».
+2. Escriba el «Nombre de la página (aparece en el menú)». Marque «Visible en el menú» si quiere que se vea.
+3. Arme la página con bloques. Pulse «Agregar un párrafo de texto», «Agregar una imagen», «Agregar un carrusel de fotos» o «Agregar una lista de enlaces».
    - Texto: un «Subtítulo del texto (opcional)» y los «Párrafos», separados por una línea en blanco (hasta 6 párrafos).
    - Imagen: elija el producto y luego la foto, y escriba el «Texto alternativo».
    - Carrusel: agregue fotos con «Agregar foto al carrusel» (hasta 8).
    - Enlaces: uno por línea, «texto | dirección». Solo direcciones que empiecen con https o rutas del propio sitio.
    - «Quitar bloque» elimina un bloque (pide confirmar).
-4. Pulse «Guardar sección». Aparece «Sección guardada. Falta publicar el sitio.»
+4. Pulse «Guardar página». Aparece «Página guardada. Falta publicar el sitio.»
 5. En la lista, use «Subir» y «Bajar» para el orden del menú, «Editar» y «Eliminar» (pide confirmar con «Sí, eliminar»).
 
 ### Pestaña «Apariencia» (solo administrador)
@@ -97,7 +97,7 @@ Las categorías agrupan los productos en la página.
 - **«Borrar archivo»**: borra el archivo para siempre (pide confirmar).
 - **«Agregar a la página»**: pone una foto ya subida en la ficha.
 - **«Guardar» / «Cancelar»**: guardan o cierran la ficha.
-- **«Nueva sección», «Guardar sección», «Subir», «Bajar», «Editar», «Eliminar»**: manejan las secciones.
+- **«Nueva página extra», «Guardar página», «Subir», «Bajar», «Editar», «Eliminar»**: manejan las páginas extra.
 - **«Subir logo» / «Reemplazar logo» / «Quitar logo»**: manejan el logo.
 - **«Subir foto a la portada»**: sube una foto propia al carrusel.
 - **«Guardar apariencia»**: guarda plantilla, WhatsApp y carrusel.
@@ -109,12 +109,12 @@ Las categorías agrupan los productos en la página.
 
 La dueña de una tienda de fantasía quiere que el parlante bluetooth aparezca en la página.
 
-1. En «Inventario» comprueba que el producto existe, está activo y tiene precio.
+1. En «Inventario» comprueba que el producto existe, está activo y tiene precio. Al crearlo, el panel le recuerda: «Para que aparezca en el sitio, ábralo en Catálogo › Fichas, márquelo «Visible en el sitio» y toque «Publicar el sitio».»
 2. En «Catálogo y sitio», pestaña «Fichas, fotos y video», ve el parlante con «Aún no está en el sitio». Pulsa «Editar página».
 3. Pulsa «Elegir fotos» y elige tres fotos del celular. Verá «Subiendo 40 %» y luego «Listo». Revisa la «Descripción de la foto 1».
 4. En «Descripción del producto» escribe «Parlante inalámbrico, 10 horas de batería, resistente al agua». En «En el sitio» marca «Visible en el sitio».
 5. Pulsa «Guardar». Aparece «Página guardada. Falta publicar el sitio (lo hace el administrador).»
-6. Como es la administradora, va a «Tablero». Ve «Cambios sin publicar: 1». Pulsa «Publicar el sitio» y «Sí, publicar». A los pocos minutos el parlante aparece en la página.
+6. Como es la administradora, va a «Tablero». Ve «Cambios sin publicar: 1». Pulsa «Publicar el sitio» y «Sí, publicar». En unos 3 minutos el parlante aparece en la página.
 
 ## Si algo falla
 
@@ -131,8 +131,8 @@ La dueña de una tienda de fantasía quiere que el parlante bluetooth aparezca e
 - **«Escriba el WhatsApp de la tienda: solo dígitos, con código de país (de 8 a 15 dígitos).»** → Corrija el número.
 - **«Escriba el texto alternativo de cada foto del carrusel de …»** → Complete los textos que faltan.
 - **«No hay cambios por guardar.»** → Cambie algo antes de guardar.
-- **«Escriba el nombre de la sección.»** / **«Agregue al menos un bloque a la sección.»** / **«Escriba al menos un párrafo en el bloque 1.»** / **«Elija la foto del bloque 1.»** → Complete lo que dice.
-- **«Ya hay 5 secciones: elimine una para crear otra.»** → Elimine una sección.
+- **«Escriba el nombre de la página.»** / **«Agregue al menos un bloque a la página.»** / **«Escriba al menos un párrafo en el bloque 1.»** / **«Elija la foto del bloque 1.»** → Complete lo que dice.
+- **«Ya tiene 5 páginas extra: elimine una para crear otra.»** → Elimine una página extra.
 - **«Ya existe una categoría con ese nombre.»** → Elija otro nombre.
 - **«Escriba el nombre de la categoría. Por ejemplo: Línea blanca.»** → Complete el nombre.
 - **«Los datos generales del sitio guardados tienen un error y no se pueden editar desde aquí. Pida ayuda a quien administra el sitio.»** → Avise a quien le dio el sitio.

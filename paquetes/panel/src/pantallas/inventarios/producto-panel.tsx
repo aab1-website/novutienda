@@ -39,6 +39,10 @@ function margen(precio: number | null, costo: number | null, monedaPrecio: strin
   return `${(((precio - costo) / precio) * 100).toFixed(1).replace('.', ',')} %`;
 }
 
+export type AvisoSitio = 'nuevo' | 'reactivado';
+export const TEXTO_PUBLICAR_NUEVO = 'Para que aparezca en el sitio, ábralo en Catálogo › Fichas, márquelo «Visible en el sitio» y toque «Publicar el sitio».';
+export const TEXTO_PUBLICAR_REACTIVADO = 'Para que aparezca en el sitio, toque «Publicar el sitio» en Catálogo y sitio, pestaña Tablero.';
+
 export interface PropsProductoPanel {
   /** `null` = producto nuevo. */
   readonly producto: ProductoPanel | null;
@@ -48,7 +52,7 @@ export interface PropsProductoPanel {
   /** Claves y SKU que ya existen: las claves solo sirven para no repetir la automática; la persona no las ve. */
   readonly existentes: readonly { readonly id: string; readonly sku: string; readonly categoria?: string }[];
   /** Cierra el panel; `guardado` dice si se guardó algo (la lista se vuelve a leer). */
-  readonly alCerrar: (guardado: boolean) => void;
+  readonly alCerrar: (guardado: boolean, avisoSitio?: AvisoSitio | null) => void;
   readonly alCerrarEnfocar: () => HTMLElement | null;
 }
 
@@ -167,12 +171,18 @@ export function ProductoPanelLateral({ producto, cot, comercial, existentes, alC
         return;
       }
       avisos.ok(nuevo ? `Producto creado: ${f.nombre.trim()}.` : `Cambios guardados: ${f.nombre.trim()}.`);
+      // Un producto nuevo y activo, o uno que pasa de inactivo a activo, no aparece en el sitio hasta publicarlo.
+      const pideSitio = nuevo ? f.activo : edicion?.cambios.activo === true;
       operaciones.current.clear();
       marcarGuardado();
       borrador.descartar();
-      if (!montado.current) return;
+      if (!montado.current) {
+        // Sin lista a la que pasarle el aviso: aviso simple, sin enlace.
+        if (pideSitio) avisos.info(nuevo ? TEXTO_PUBLICAR_NUEVO : TEXTO_PUBLICAR_REACTIVADO);
+        return;
+      }
       setConfirmando(false);
-      alCerrar(true);
+      alCerrar(true, pideSitio ? (nuevo ? 'nuevo' : 'reactivado') : null);
     });
   };
 
