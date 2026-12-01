@@ -473,7 +473,7 @@ describe('catálogo y sitio', () => {
     expect(s?.bloques[0]).toEqual({ tipo: 'texto', titulo: 'Pasos', parrafos: ['Elija el producto.', 'Escriba por WhatsApp.'] });
     await u.click(screen.getByRole('button', { name: 'Eliminar' }));
     await u.click(await screen.findByRole('button', { name: 'Sí, eliminar' }));
-    await screen.findByText('Todavía no hay secciones');
+    await screen.findByText(/^No agregó páginas extra\./);
   });
   it('apariencia: elige una de las 5 plantillas con vista previa y guarda la configuración', async () => {
     const e = crearEntorno('adm');

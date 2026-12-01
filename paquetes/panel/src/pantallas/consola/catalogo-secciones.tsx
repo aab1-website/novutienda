@@ -245,9 +245,9 @@ export function PantallaSecciones(): JSX.Element {
     });
   };
   return (
-    <Seccion titulo={`Secciones del menú (${secciones.length} de ${LIMITES_PANEL.seccionesMax})`} acciones={<Boton chico onClick={() => setEditando({ id: '', titulo: '', visible: true, bloques: [{ tipo: 'texto', titulo: '', parrafos: [] }] })} motivo={secciones.length >= LIMITES_PANEL.seccionesMax ? `Ya hay ${String(LIMITES_PANEL.seccionesMax)} secciones: elimine una para crear otra.` : undefined}>Nueva sección</Boton>}>
-      <p class="texto-suave">Cada sección se arma con bloques tipados (texto, imagen, carrusel y enlaces); nunca con HTML libre.</p>
-      {secciones.length === 0 && <Vacio titulo="Todavía no hay secciones" />}
+    <Seccion titulo={`Páginas extra del menú (opcionales): ${String(secciones.length)} de ${String(LIMITES_PANEL.seccionesMax)}`} acciones={<Boton chico onClick={() => setEditando({ id: '', titulo: '', visible: true, bloques: [{ tipo: 'texto', titulo: '', parrafos: [] }] })} motivo={secciones.length >= LIMITES_PANEL.seccionesMax ? `Ya tiene ${String(LIMITES_PANEL.seccionesMax)} páginas extra: elimine una para crear otra.` : undefined}>Nueva sección</Boton>}>
+      <p class="texto-suave">Páginas que puede agregar al menú de su sitio, como Garantías o Formas de pago. Cada una se arma con bloques de texto, imagen, carrusel y enlaces.</p>
+      {secciones.length === 0 && <Vacio titulo="No agregó páginas extra. Su sitio funciona igual: Inicio, Productos, Nosotros y Contacto no dependen de esto." />}
       {accion.error && <Alerta>{accion.error}</Alerta>}
       <ol class="lista-simple">
         {secciones.map((s, i) => (
@@ -257,7 +257,7 @@ export function PantallaSecciones(): JSX.Element {
               <Boton chico variante="secundario" onClick={() => mover(i, -1)} deshabilitado={i === 0} etiqueta={`Subir ${s.titulo}`}>Subir</Boton>
               <Boton chico variante="secundario" onClick={() => mover(i, 1)} deshabilitado={i === secciones.length - 1} etiqueta={`Bajar ${s.titulo}`}>Bajar</Boton>
               <Boton chico variante="secundario" onClick={() => setEditando(s)} etiqueta={`Editar ${s.titulo}`}>Editar</Boton>
-              <BotonConfirmado chico peligro texto="Eliminar" pregunta={`¿Eliminar la sección «${s.titulo}»?`} textoConfirmar="Sí, eliminar" onConfirmar={() => void accion.ejecutar(async () => { await api.llamar('eliminarSeccion', { seccionId: s.id }); lista.recargar(); })} />
+              <BotonConfirmado chico peligro texto="Eliminar" pregunta={`¿Eliminar la página «${s.titulo}»?`} textoConfirmar="Sí, eliminar" onConfirmar={() => void accion.ejecutar(async () => { await api.llamar('eliminarSeccion', { seccionId: s.id }); lista.recargar(); })} />
             </span>
           </li>
         ))}

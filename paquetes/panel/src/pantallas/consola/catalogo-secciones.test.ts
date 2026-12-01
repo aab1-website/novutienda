@@ -273,3 +273,12 @@ describe('secciones: miniaturas en el selector de foto', () => {
     expect(screen.getByRole('button', { name: 'Guardar sección' }).getAttribute('aria-disabled')).toBe('true');
   });
 });
+
+describe('secciones: textos de «páginas extra»', () => {
+  it('el título lleva el conteo real y dice para qué sirven las páginas', async () => {
+    const e = crearEntorno('adm');
+    ver(e);
+    expect(await screen.findByText(/^Páginas extra del menú \(opcionales\): \d+ de 5$/)).toBeTruthy();
+    expect(screen.getByText(/Páginas que puede agregar al menú de su sitio, como Garantías o Formas de pago\./)).toBeTruthy();
+  });
+});
