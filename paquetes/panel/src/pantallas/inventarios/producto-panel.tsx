@@ -39,7 +39,8 @@ function margen(precio: number | null, costo: number | null, monedaPrecio: strin
   return `${(((precio - costo) / precio) * 100).toFixed(1).replace('.', ',')} %`;
 }
 
-const TEXTO_PUBLICAR = 'Para que aparezca en el sitio, toque «Publicar el sitio».';
+const TEXTO_PUBLICAR_NUEVO = 'Para que aparezca en el sitio, ábralo en Catálogo › Fichas, márquelo «Visible en el sitio» y toque «Publicar el sitio».';
+const TEXTO_PUBLICAR_REACTIVADO = 'Para que aparezca en el sitio, toque «Publicar el sitio».';
 
 export interface PropsProductoPanel {
   /** `null` = producto nuevo. */
@@ -80,7 +81,8 @@ export function ProductoPanelLateral({ producto, cot, comercial, existentes, alC
   const [confirmando, setConfirmando] = useState(false);
   const [pideFoco, setPideFoco] = useState(0);
   /** Se guardó un producto que ahora está activo y aún no está en el sitio: el panel queda abierto con el aviso hasta que la persona toque «Listo». */
-  const [avisoSitio, setAvisoSitio] = useState(false);
+  const [casoSitio, setCasoSitio] = useState<'nuevo' | 'reactivado' | null>(null);
+  const avisoSitio = casoSitio !== null;
   const cuerpo = useRef<HTMLDivElement>(null);
   const botonListo = useRef<HTMLButtonElement>(null);
   /** El panel sigue en pantalla: si la llamada termina con el panel ya desmontado, el resultado se avisa por el aviso fijo. */
@@ -183,12 +185,12 @@ export function ProductoPanelLateral({ producto, cot, comercial, existentes, alC
       marcarGuardado();
       borrador.descartar();
       if (!montado.current) {
-        if (pideSitio) avisos.info(TEXTO_PUBLICAR);
+        if (pideSitio) avisos.info(nuevo ? TEXTO_PUBLICAR_NUEVO : TEXTO_PUBLICAR_REACTIVADO);
         return;
       }
       setConfirmando(false);
       if (pideSitio) {
-        setAvisoSitio(true);
+        setCasoSitio(nuevo ? 'nuevo' : 'reactivado');
         return;
       }
       alCerrar(true);
@@ -243,8 +245,16 @@ export function ProductoPanelLateral({ producto, cot, comercial, existentes, alC
         {avisoSitio && (
           <Alerta tipo="info">
             <span id="inv-aviso-sitio" data-prueba="aviso-publicar-sitio">
-              Para que aparezca en el sitio, toque «Publicar el sitio»
-              {puedeVer('catalogo') ? <> en <a href="#/catalogo/tablero">Catálogo y sitio, pestaña Tablero</a>.</> : '.'}
+              {casoSitio === 'nuevo' ? (
+                <>
+                  Para que aparezca en el sitio, ábralo en {puedeVer('catalogo') ? <a href="#/catalogo/fichas">Catálogo › Fichas</a> : 'Catálogo › Fichas'}, márquelo «Visible en el sitio» y toque «Publicar el sitio».
+                </>
+              ) : (
+                <>
+                  Para que aparezca en el sitio, toque «Publicar el sitio»
+                  {puedeVer('catalogo') ? <> en <a href="#/catalogo/tablero">Catálogo y sitio, pestaña Tablero</a>.</> : '.'}
+                </>
+              )}
             </span>
           </Alerta>
         )}

@@ -563,6 +563,11 @@ describe('configuración comercial con error', () => {
 
 describe('aviso «Publicar el sitio» al guardar un producto activo', () => {
   const AVISO = /Para que aparezca en el sitio, toque «Publicar el sitio»/;
+  const aviso = async (): Promise<HTMLElement> => waitFor(() => {
+    const el = document.querySelector<HTMLElement>('[data-prueba="aviso-publicar-sitio"]');
+    if (el === null) throw new Error('sin aviso');
+    return el;
+  });
   const guardarEdicion = async (u: ReturnType<typeof userEvent.setup>, d: HTMLElement): Promise<void> => {
     await u.click(within(d).getByRole('button', { name: 'Guardar cambios' }));
   };
@@ -574,16 +579,16 @@ describe('aviso «Publicar el sitio» al guardar un producto activo', () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
   };
 
-  it('crear un producto activo avisa con enlace a Catálogo y sitio, pestaña Tablero, y «Listo» cierra', async () => {
+  it('crear un producto activo avisa con el camino por Fichas y enlace a Fichas, y «Listo» cierra', async () => {
     const e = crearEntorno('adm');
     ver(e);
     const u = userEvent.setup();
     await nuevoProducto(u);
     await completarAlta(u);
     await u.click(screen.getByRole('button', { name: 'Crear producto' }));
-    const aviso = await screen.findByText(AVISO);
-    const enlace = within(aviso).getByRole('link', { name: /Catálogo y sitio, pestaña Tablero/ });
-    expect(enlace.getAttribute('href')).toBe('#/catalogo/tablero');
+    const el = await aviso();
+    expect(el.textContent).toBe('Para que aparezca en el sitio, ábralo en Catálogo › Fichas, márquelo «Visible en el sitio» y toque «Publicar el sitio».');
+    expect(within(el).getByRole('link', { name: 'Catálogo › Fichas' }).getAttribute('href')).toBe('#/catalogo/fichas');
     expect(screen.getByRole('dialog')).toBeTruthy();
     await u.click(screen.getByRole('button', { name: 'Listo' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
@@ -620,10 +625,11 @@ describe('aviso «Publicar el sitio» al guardar un producto activo', () => {
     await nuevoProducto(u);
     await completarAlta(u);
     await u.click(screen.getByRole('button', { name: 'Crear producto' }));
-    const aviso = await screen.findByText(AVISO);
-    expect(within(aviso).queryByRole('link')).toBeNull();
+    const el = await aviso();
+    expect(el.textContent).toMatch(/ábralo en Catálogo › Fichas/);
+    expect(within(el).queryByRole('link')).toBeNull();
   });
-  it('reactivar un producto inactivo avisa', async () => {
+  it('reactivar un producto inactivo avisa con enlace al Tablero', async () => {
     const e = crearEntorno('adm');
     ver(e);
     const u = userEvent.setup();
@@ -631,7 +637,9 @@ describe('aviso «Publicar el sitio» al guardar un producto activo', () => {
     const d = await editar(u);
     await u.click(within(d).getByLabelText('Activo'));
     await guardarEdicion(u, d);
-    expect(await screen.findByText(AVISO)).toBeTruthy();
+    const el = await aviso();
+    expect(el.textContent).toBe('Para que aparezca en el sitio, toque «Publicar el sitio» en Catálogo y sitio, pestaña Tablero.');
+    expect(within(el).getByRole('link', { name: /pestaña Tablero/ }).getAttribute('href')).toBe('#/catalogo/tablero');
   });
   it('editar un producto activo que sigue activo no avisa', async () => {
     const e = crearEntorno('adm');
