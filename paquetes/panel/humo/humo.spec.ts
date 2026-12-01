@@ -188,6 +188,12 @@ for (const esquema of ESQUEMAS) {
         await sinViolaciones(page, `alta a ${String(ancho)} px`);
         await alta.getByRole('button', { name: 'Crear producto' }).click();
         await expect(page.getByText('Producto creado: Teclado mecánico.')).toBeVisible();
+        // Producto nuevo y activo: el panel queda abierto con el aviso de cómo llevarlo al sitio y el foco en «Listo».
+        await expect(alta.getByText(/Para que aparezca en el sitio, ábralo en/)).toBeVisible();
+        await expect(alta.getByRole('link', { name: 'Catálogo › Fichas' })).toHaveAttribute('href', '#/catalogo/fichas');
+        await expect(alta.getByRole('button', { name: 'Listo' })).toBeFocused();
+        await sinViolaciones(page, `aviso de publicar a ${String(ancho)} px`);
+        await page.keyboard.press('Enter');
         await expect(alta).toBeHidden();
 
         // Edición: vaciar un dato advierte antes de guardar.
