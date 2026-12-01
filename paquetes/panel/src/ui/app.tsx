@@ -19,8 +19,9 @@ import { InicioPos } from '../pantallas/pos/inicio-pos.js';
 import { TiposCaja } from '../pantallas/pos/tipos-caja.js';
 import { InicioInventarios } from '../pantallas/inventarios/inicio-inventarios.js';
 import { PantallaRegistroSistema } from '../pantallas/registro-sistema.js';
-import { PantallaReportes } from '../pantallas/reportes.js';
+import { PantallaReportes, type ReporteDef } from '../pantallas/reportes.js';
 import { REPORTES_INVENTARIO } from '../pantallas/inventarios/reportes-inventario.js';
+import { REPORTES_POS } from '../pantallas/pos/reportes-pos.js';
 import { PantallaInventario } from '../pantallas/inventarios/inventario.js';
 import { PantallaManual } from '../pantallas/manual/manual.js';
 import { PantallaRespaldo } from '../pantallas/respaldo/respaldo.js';
@@ -140,11 +141,19 @@ export const BLOQUES_INICIO: readonly BloqueInicio[] = [
   { id: 'inventarios', pantalla: 'inventario', Componente: InicioInventarios },
 ];
 
+/**
+ * Reportes que aportan los módulos a la página Reportes (PR-7). Cada uno se muestra solo si el rol ve su pantalla y el módulo
+ * está encendido (lo decide `PantallaReportes`). Un módulo que no está aquí no aparece en Reportes.
+ */
+// Todo reporte de pos exige además la pantalla Supervisión, que solo existe con pos encendido: «Margen y utilidad» usa la
+// pantalla Configuración (solo adm), que es de Central y no se apaga.
+export const REPORTES_MODULOS: readonly ReporteDef[] = [...REPORTES_POS.map((r) => ({ ...r, tambien: 'supervision' })), ...REPORTES_INVENTARIO];
+
 /** Mapa id de pantalla del registro → componente (L2-4); una prueba exige que sus claves sean las del registro. */
 export const COMPONENTES_PANTALLA: Readonly<Record<string, (p: { sub: string }) => JSX.Element>> = {
   inicio: ({ sub }) => <PantallaInicio sub={sub} bloques={BLOQUES_INICIO} />,
   registro: ({ sub }) => <PantallaRegistroSistema sub={sub} />,
-  reportes: ({ sub }) => <PantallaReportes sub={sub} reportes={[...REPORTES_INVENTARIO]} />,
+  reportes: ({ sub }) => <PantallaReportes sub={sub} reportes={REPORTES_MODULOS} />,
   venta: ({ sub }) => <PantallaVenta sub={sub} />,
   recibos: () => <PantallaRecibos />,
   inventario: ({ sub }) => <PantallaInventario sub={sub} />,

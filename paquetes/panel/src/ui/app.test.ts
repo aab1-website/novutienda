@@ -6,9 +6,10 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { crearEntorno } from '../ayuda-pruebas.js';
 import { CUENTAS_DOBLE, SesionDoble } from '../sesion/doble.js';
 import { ErrorApi } from '../api/errores.js';
-import { App } from './app.js';
+import { App, REPORTES_MODULOS } from './app.js';
 import { REPORTES_EXISTENTES } from '../pantallas/reportes.js';
 import { REPORTES_INVENTARIO } from '../pantallas/inventarios/reportes-inventario.js';
+import { REPORTES_POS } from '../pantallas/pos/reportes-pos.js';
 
 afterEach(() => {
   cleanup();
@@ -299,6 +300,43 @@ describe('índice de Reportes sin duplicados', () => {
     expect(REPORTES_INVENTARIO.map((r) => r.id)).toEqual(expect.arrayContaining(['inv-traspasos', 'inv-mermas']));
     expect(REPORTES_EXISTENTES.map((r) => r.id)).not.toContain('traspasos');
     expect(REPORTES_EXISTENTES.map((r) => r.id)).not.toContain('mermas');
+  });
+});
+
+describe('índice de Reportes con los reportes de ventas y caja', () => {
+  it('la página Reportes recibe los reportes de pos y de inventarios, sin ids repetidos', () => {
+    const ids = (l: readonly { id: string }[]): string[] => l.map((r) => r.id);
+    expect(ids(REPORTES_MODULOS)).toEqual([...ids(REPORTES_POS), ...ids(REPORTES_INVENTARIO)]);
+    expect(REPORTES_MODULOS.filter((r) => ids(REPORTES_POS).includes(r.id)).every((r) => r.tambien === 'supervision')).toBe(true);
+    const todos = ids([...REPORTES_MODULOS, ...REPORTES_EXISTENTES]);
+    expect(new Set(todos).size).toBe(todos.length);
+  });
+  it('el administrador ve los reportes de ventas y caja, con «Margen y utilidad»', async () => {
+    montar();
+    await entrar('adm@ejemplo.test', 'clave-adm-1');
+    await listo();
+    window.location.hash = '#/reportes';
+    expect(await screen.findByRole('link', { name: /Ventas por vendedor/ })).toBeTruthy();
+    expect(screen.getByRole('link', { name: /Cierres de turno/ })).toBeTruthy();
+    expect(screen.getByRole('link', { name: /Margen y utilidad/ })).toBeTruthy();
+    expect(screen.getByRole('link', { name: /Kardex de un producto/ })).toBeTruthy();
+  });
+  it('el supervisor ve los reportes de ventas y caja, pero no «Margen y utilidad»', async () => {
+    montar();
+    await entrar('sup@ejemplo.test', 'clave-sup-1');
+    await listo();
+    window.location.hash = '#/reportes';
+    expect(await screen.findByRole('link', { name: /Ventas por vendedor/ })).toBeTruthy();
+    expect(screen.queryByRole('link', { name: /Margen y utilidad/ })).toBeNull();
+  });
+  it('con pos apagado no aparecen los reportes de ventas y caja', async () => {
+    montar(['pos']);
+    await entrar('adm@ejemplo.test', 'clave-adm-1');
+    await listo();
+    window.location.hash = '#/reportes';
+    expect(await screen.findByRole('link', { name: /Kardex de un producto/ })).toBeTruthy();
+    expect(screen.queryByRole('link', { name: /Ventas por vendedor/ })).toBeNull();
+    expect(screen.queryByRole('link', { name: /Margen y utilidad/ })).toBeNull();
   });
 });
 
