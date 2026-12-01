@@ -130,6 +130,7 @@ describe('alta en el panel lateral', () => {
     await nuevoProducto(u);
     await completarAlta(u);
     await u.click(screen.getByRole('button', { name: 'Crear producto' }));
+    await u.click(await screen.findByRole('button', { name: 'Listo' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     expect(intentos.map((x) => x.id)).toEqual(['teclado-mecanico', 'teclado-mecanico-2', 'teclado-mecanico-3']);
     expect(new Set(intentos.map((x) => x.operacionId)).size).toBe(3);
@@ -200,6 +201,7 @@ describe('alta en el panel lateral', () => {
     await nuevoProducto(u);
     await completarAlta(u);
     await u.click(screen.getByRole('button', { name: 'Crear producto' }));
+    await u.click(await screen.findByRole('button', { name: 'Listo' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     expect(await screen.findByText('Producto creado: Teclado mecánico.')).toBeTruthy();
     const [c] = llamadas(e, 'crearProducto');
@@ -246,6 +248,7 @@ describe('alta en el panel lateral', () => {
     await u.click(screen.getByRole('button', { name: 'Crear producto' }));
     expect(await screen.findByText(/No hay conexión/)).toBeTruthy();
     await u.click(screen.getByRole('button', { name: 'Crear producto' }));
+    await u.click(await screen.findByRole('button', { name: 'Listo' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     expect(ids.length).toBe(2);
     expect(ids[0]).toBe(ids[1]);
@@ -555,5 +558,73 @@ describe('configuración comercial con error', () => {
     await u.click(await screen.findByRole('button', { name: `Datos del producto de ${CABLE}` }));
     expect((await screen.findByText(/No se pudo leer la configuración comercial/)).textContent).toContain('configuración comercial');
     expect(screen.queryByRole('dialog')).toBeNull();
+  });
+});
+
+describe('aviso «Publicar el sitio» al guardar un producto activo', () => {
+  const AVISO = /Para que aparezca en el sitio, toque «Publicar el sitio»/;
+  const guardarEdicion = async (u: ReturnType<typeof userEvent.setup>, d: HTMLElement): Promise<void> => {
+    await u.click(within(d).getByRole('button', { name: 'Guardar cambios' }));
+  };
+  const desactivar = async (u: ReturnType<typeof userEvent.setup>): Promise<void> => {
+    const d = await editar(u);
+    await u.click(within(d).getByLabelText('Activo'));
+    await guardarEdicion(u, d);
+    await u.click(within(await screen.findByRole('dialog', { name: '¿Guardar estos cambios?' })).getByRole('button', { name: 'Sí, guardar' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  };
+
+  it('crear un producto activo avisa con enlace a Catálogo y sitio, pestaña Tablero, y «Listo» cierra', async () => {
+    const e = crearEntorno('adm');
+    ver(e);
+    const u = userEvent.setup();
+    await nuevoProducto(u);
+    await completarAlta(u);
+    await u.click(screen.getByRole('button', { name: 'Crear producto' }));
+    const aviso = await screen.findByText(AVISO);
+    const enlace = within(aviso).getByRole('link', { name: /Catálogo y sitio, pestaña Tablero/ });
+    expect(enlace.getAttribute('href')).toBe('#/catalogo/tablero');
+    expect(screen.getByRole('dialog')).toBeTruthy();
+    await u.click(screen.getByRole('button', { name: 'Listo' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  });
+  it('sin acceso a la pantalla de catálogo muestra el texto sin enlace', async () => {
+    const e = crearEntorno('adm');
+    e.modulos = (e.modulos ?? []).filter((m) => m !== 'consola');
+    ver(e);
+    const u = userEvent.setup();
+    await nuevoProducto(u);
+    await completarAlta(u);
+    await u.click(screen.getByRole('button', { name: 'Crear producto' }));
+    const aviso = await screen.findByText(AVISO);
+    expect(within(aviso).queryByRole('link')).toBeNull();
+  });
+  it('reactivar un producto inactivo avisa', async () => {
+    const e = crearEntorno('adm');
+    ver(e);
+    const u = userEvent.setup();
+    await desactivar(u);
+    const d = await editar(u);
+    await u.click(within(d).getByLabelText('Activo'));
+    await guardarEdicion(u, d);
+    expect(await screen.findByText(AVISO)).toBeTruthy();
+  });
+  it('editar un producto activo que sigue activo no avisa', async () => {
+    const e = crearEntorno('adm');
+    ver(e);
+    const u = userEvent.setup();
+    const d = await editar(u);
+    await u.clear(within(d).getByLabelText(/^Bolivia \(USD\)/));
+    await u.type(within(d).getByLabelText(/^Bolivia \(USD\)/), '10,50');
+    await guardarEdicion(u, d);
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(screen.queryByText(AVISO)).toBeNull();
+  });
+  it('desactivar un producto no avisa', async () => {
+    const e = crearEntorno('adm');
+    ver(e);
+    const u = userEvent.setup();
+    await desactivar(u);
+    expect(screen.queryByText(AVISO)).toBeNull();
   });
 });

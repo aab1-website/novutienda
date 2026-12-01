@@ -39,6 +39,8 @@ function margen(precio: number | null, costo: number | null, monedaPrecio: strin
   return `${(((precio - costo) / precio) * 100).toFixed(1).replace('.', ',')} %`;
 }
 
+const TEXTO_PUBLICAR = 'Para que aparezca en el sitio, toque Publicar el sitio.';
+
 export interface PropsProductoPanel {
   /** `null` = producto nuevo. */
   readonly producto: ProductoPanel | null;
@@ -54,7 +56,7 @@ export interface PropsProductoPanel {
 
 /** Alta y edición de un producto en el panel lateral. «Guardar» nunca se apaga: revisa y marca el error junto al campo. */
 export function ProductoPanelLateral({ producto, cot, comercial, existentes, alCerrar, alCerrarEnfocar }: PropsProductoPanel): JSX.Element {
-  const { api, usuario } = useApp();
+  const { api, usuario, puedeVer } = useApp();
   const avisos = useAvisos();
   const { confirmarSalida } = useGuardia();
   const accion = useAccion();
@@ -77,6 +79,8 @@ export function ProductoPanelLateral({ producto, cot, comercial, existentes, alC
   const [delServidor, setDelServidor] = useState<ErroresProducto>({});
   const [confirmando, setConfirmando] = useState(false);
   const [pideFoco, setPideFoco] = useState(0);
+  /** Se guardó un producto que ahora está activo y aún no está en el sitio: el panel queda abierto con el aviso hasta que la persona toque «Listo». */
+  const [avisoSitio, setAvisoSitio] = useState(false);
   const cuerpo = useRef<HTMLDivElement>(null);
   /** El panel sigue en pantalla: si la llamada termina con el panel ya desmontado, el resultado se avisa por el aviso fijo. */
   const montado = useRef(true);
@@ -121,7 +125,7 @@ export function ProductoPanelLateral({ producto, cot, comercial, existentes, alC
     // Con el guardado en vuelo el panel no se cierra: la persona vería desaparecer el panel sin saber si se guardó.
     if (accion.ocupado) return;
     borrador.descartar();
-    alCerrar(false);
+    alCerrar(avisoSitio);
   };
 
   const enviar = (): void => {
@@ -167,11 +171,20 @@ export function ProductoPanelLateral({ producto, cot, comercial, existentes, alC
         return;
       }
       avisos.ok(nuevo ? `Producto creado: ${f.nombre.trim()}.` : `Cambios guardados: ${f.nombre.trim()}.`);
+      // Un producto nuevo y activo, o uno que pasa de inactivo a activo, no aparece en el sitio hasta publicarlo.
+      const pideSitio = nuevo ? f.activo : edicion?.cambios.activo === true;
       operaciones.current.clear();
       marcarGuardado();
       borrador.descartar();
-      if (!montado.current) return;
+      if (!montado.current) {
+        if (pideSitio) avisos.info(TEXTO_PUBLICAR);
+        return;
+      }
       setConfirmando(false);
+      if (pideSitio) {
+        setAvisoSitio(true);
+        return;
+      }
       alCerrar(true);
     });
   };
@@ -214,14 +227,23 @@ export function ProductoPanelLateral({ producto, cot, comercial, existentes, alC
       alCerrarEnfocar={alCerrarEnfocar}
       pie={
         <>
-          <Boton variante="secundario" deshabilitado={accion.ocupado} onClick={() => confirmarSalida(cerrar)}>{soloLectura ? 'Cerrar' : 'Cancelar'}</Boton>
-          {esAdm && <Boton onClick={guardar} ocupado={accion.ocupado && !confirmando}>{nuevo ? 'Crear producto' : 'Guardar cambios'}</Boton>}
+          {!avisoSitio && <Boton variante="secundario" deshabilitado={accion.ocupado} onClick={() => confirmarSalida(cerrar)}>{soloLectura ? 'Cerrar' : 'Cancelar'}</Boton>}
+          {avisoSitio && <Boton onClick={cerrar}>Listo</Boton>}
+          {esAdm && !avisoSitio && <Boton onClick={guardar} ocupado={accion.ocupado && !confirmando}>{nuevo ? 'Crear producto' : 'Guardar cambios'}</Boton>}
         </>
       }
     >
       <div ref={cuerpo} class="inv-cuerpo">
+        {avisoSitio && (
+          <Alerta tipo="info">
+            <span data-prueba="aviso-publicar-sitio">
+              Para que aparezca en el sitio, toque «Publicar el sitio»
+              {puedeVer('catalogo') ? <> en <a href="#/catalogo/tablero">Catálogo y sitio, pestaña Tablero</a>.</> : '.'}
+            </span>
+          </Alerta>
+        )}
         {soloLectura && <Alerta tipo="info">Solo el administrador edita productos y precios. Usted puede consultar los datos.</Alerta>}
-        <form class="formulario inv-formulario" onSubmit={(e) => { e.preventDefault(); guardar(); }} noValidate>
+        <form class="formulario inv-formulario" hidden={avisoSitio} onSubmit={(e) => { e.preventDefault(); guardar(); }} noValidate>
           <Campo etiqueta="Nombre" valor={f.nombre} tope={TOPES_PRODUCTO.nombre} requerido deshabilitado={soloLectura} error={errores['nombre']} onInput={(v) => poner({ nombre: v })} />
           <div class="campo">
             <label for="inv-categoria">
