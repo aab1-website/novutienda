@@ -134,6 +134,17 @@ describe('plantillas, configuración y carruseles', () => {
     expect(validarConfigSitio({ ...cfg, medicion: { ga4: '<script>' } }).ok).toBe(false);
     expect(validarConfigSitio({ ...cfg, medicion: { otro: 'x' } }).ok).toBe(false);
   });
+  it('WhatsApp de Contacto y convertidor: opcionales, validados y sin clave cuando no se usan', () => {
+    const base = validarConfigSitio(cfg);
+    expect(base.ok && 'whatsappContacto' in base.valor).toBe(false);
+    expect(base.ok && 'mostrarConvertidor' in base.valor).toBe(false);
+    const con = validarConfigSitio({ ...cfg, whatsappContacto: '59100000003', mostrarConvertidor: false });
+    expect(con.ok && con.valor).toMatchObject({ whatsappContacto: '59100000003', mostrarConvertidor: false });
+    const vacio = validarConfigSitio({ ...cfg, whatsappContacto: '' });
+    expect(vacio.ok && 'whatsappContacto' in vacio.valor).toBe(false);
+    expect(validarConfigSitio({ ...cfg, whatsappContacto: '+591 000' }).ok).toBe(false);
+    expect(validarConfigSitio({ ...cfg, mostrarConvertidor: 'no' }).ok).toBe(false);
+  });
   it('valida el carrusel y su enlace', () => {
     const c = { plantilla: 'bosque', items: [{ medioId: 'medio-0001', alt: 'a', enlace: '/catalogo' }] };
     expect(validarCarrusel(c).ok).toBe(true);

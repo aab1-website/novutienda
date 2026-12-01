@@ -104,6 +104,20 @@ describe('validarContenido', () => {
     expect(validarContenido(c).ok).toBe(true);
   });
 
+  it('WhatsApp de Contacto y convertidor: opcionales y validados', () => {
+    const c = clon();
+    const cfg = c['config'] as Record<string, unknown>;
+    cfg['whatsappContacto'] = '+591 700';
+    cfg['mostrarConvertidor'] = 'no';
+    const e = errores(c).join();
+    expect(e).toContain('whatsappContacto');
+    expect(e).toContain('mostrarConvertidor');
+    cfg['whatsappContacto'] = '59100000003';
+    cfg['mostrarConvertidor'] = false;
+    const r = validarContenido(c);
+    expect(r.ok && r.contenido.config).toMatchObject({ whatsappContacto: '59100000003', mostrarConvertidor: false });
+  });
+
   it('valida la regla de redondeo', () => {
     const c = clon();
     (c['config'] as Record<string, unknown>)['redondeo'] = { BOB: { tipo: 'decimales', decimales: 9, modo: 'cercano' }, ARS: { tipo: 'multiplo', multiplo: 0, modo: 'raro' } };

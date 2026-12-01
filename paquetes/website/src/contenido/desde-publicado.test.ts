@@ -102,6 +102,18 @@ describe('contenidoDesdePublicado', () => {
     expect(c.config.esEjemplo).toBe(false);
     expect(c.config.plantilla).toBe('bosque');
     expect(c.config.whatsappNovuchat).toBe('59170000000');
+    // Sin las opciones nuevas, la config no las trae (el sitio queda como antes).
+    expect('whatsappContacto' in c.config).toBe(false);
+    expect('mostrarConvertidor' in c.config).toBe(false);
+  });
+
+  it('lleva al sitio el WhatsApp de Contacto y el convertidor apagado', () => {
+    const r = respuesta();
+    const sitio = { ...r.documentos.sitio, whatsappContacto: '59100000003', mostrarConvertidor: false };
+    const c = contenidoDesdePublicado({ ...r, documentos: { ...r.documentos, sitio } }, negocioBase(), entorno);
+    expect(c.config.whatsappContacto).toBe('59100000003');
+    expect(c.config.whatsappNovuchat).toBe('59170000000');
+    expect(c.config.mostrarConvertidor).toBe(false);
   });
 
   it('elige la versión webp más cercana a 960 px y lista todas las webp; video con poster', () => {

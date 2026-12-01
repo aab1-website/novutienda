@@ -783,6 +783,10 @@ export interface Seccion {
 export interface ConfigSitio {
   readonly plantillaActiva: PlantillaSitio;
   readonly whatsappNovuchat: string;
+  /** WhatsApp de atención humana para la página Contacto del sitio; ausente = se usa `whatsappNovuchat`. */
+  readonly whatsappContacto?: string;
+  /** Convertidor de precios en el pie del sitio; ausente = se muestra. */
+  readonly mostrarConvertidor?: boolean;
   readonly medicion: { readonly ga4?: string; readonly searchConsole?: string; readonly metaPixel?: string; readonly tiktokPixel?: string };
 }
 

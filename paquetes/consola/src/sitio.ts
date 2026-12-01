@@ -8,6 +8,13 @@ export interface ConfigSitio {
   readonly plantillaActiva: PlantillaId;
   /** Número del asistente de NovuChat al que apunta «Comprar»: solo dígitos, con código de país. */
   readonly whatsappNovuchat: string;
+  /**
+   * WhatsApp de atención humana para la página Contacto del sitio (solo dígitos, con código de país). Ausente = esa página usa
+   * `whatsappNovuchat`. El carrito y el botón flotante siguen yendo siempre a `whatsappNovuchat`.
+   */
+  readonly whatsappContacto?: string;
+  /** Muestra el convertidor de precios en el pie del sitio. Ausente = se muestra. */
+  readonly mostrarConvertidor?: boolean;
   readonly medicion: {
     readonly ga4?: string;
     readonly searchConsole?: string;
@@ -39,10 +46,16 @@ export function pareceNumeroDeRelleno(valor: unknown): boolean {
 export function validarConfigSitio(x: unknown): Validacion<ConfigSitio> {
   const errores: string[] = [];
   if (!esObjeto(x)) return { ok: false, errores: ['la configuración debe ser un objeto'] };
-  soloClaves(x, ['plantillaActiva', 'whatsappNovuchat', 'medicion'], 'config', errores);
+  soloClaves(x, ['plantillaActiva', 'whatsappNovuchat', 'whatsappContacto', 'mostrarConvertidor', 'medicion'], 'config', errores);
   if (!esPlantilla(x['plantillaActiva'])) errores.push(`plantillaActiva: debe ser una de ${PLANTILLAS.join(', ')}`);
   const wa = x['whatsappNovuchat'];
   if (!esWhatsappValido(wa)) errores.push('whatsappNovuchat: solo dígitos, con código de país (8 a 15 dígitos)');
+  // Opcional: vacío o ausente = la página Contacto usa el número del asistente.
+  const waContacto = x['whatsappContacto'];
+  const conContacto = waContacto !== undefined && waContacto !== '';
+  if (conContacto && !esWhatsappValido(waContacto)) errores.push('whatsappContacto: solo dígitos, con código de país (8 a 15 dígitos)');
+  const convertidor = x['mostrarConvertidor'];
+  if (convertidor !== undefined && typeof convertidor !== 'boolean') errores.push('mostrarConvertidor: debe ser verdadero o falso');
   const medicion: { -readonly [k in keyof ConfigSitio['medicion']]: string } = {};
   const m = x['medicion'];
   if (!esObjeto(m)) errores.push('medicion: debe ser un objeto');
@@ -58,6 +71,9 @@ export function validarConfigSitio(x: unknown): Validacion<ConfigSitio> {
   return resultado(errores, {
     plantillaActiva: esPlantilla(x['plantillaActiva']) ? x['plantillaActiva'] : PLANTILLAS[0],
     whatsappNovuchat: typeof wa === 'string' ? wa : '',
+    // Las claves opcionales solo existen si tienen valor: un documento sin ellas queda idéntico al de antes.
+    ...(conContacto && typeof waContacto === 'string' ? { whatsappContacto: waContacto } : {}),
+    ...(typeof convertidor === 'boolean' ? { mostrarConvertidor: convertidor } : {}),
     medicion,
   });
 }

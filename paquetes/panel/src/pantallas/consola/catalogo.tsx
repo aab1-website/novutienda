@@ -4,7 +4,7 @@ import { esWhatsappValido, pareceNumeroDeRelleno } from './whatsapp.js';
 import { Miniatura } from './miniatura-vista.js';
 import { ID_PORTADA, LIMITES_PANEL, PLANTILLAS_SITIO, type Carrusel, type Medio, type ConfigSitio, type PlantillaSitio, type Tablero as TableroApi } from '../../api/tipos.js';
 import { ErrorApi, mensajeDeError } from '../../api/errores.js';
-import { Alerta, Boton, BotonConfirmado, Campo, Cargando, Dato, ErrorCarga, Pestanas, Seccion, Vacio, fechaHora } from '../../ui/comun.js';
+import { Alerta, Boton, BotonConfirmado, Campo, Cargando, Casilla, Dato, ErrorCarga, Pestanas, Seccion, Vacio, fechaHora } from '../../ui/comun.js';
 import { useAvisos } from '../../ui/avisos.js';
 import { useBorrador, useCambiosSinGuardar } from '../../ui/guardia.js';
 import { SelectorBuscable } from '../../ui/selector-buscable.js';
@@ -124,7 +124,7 @@ type Items = Carrusel['items'];
 type Borradores = Partial<Record<PlantillaSitio, Items>>;
 
 /** Forma comparable de la configuración: el orden de las claves de `medicion` no cuenta. */
-const huellaConfig = (c: ConfigSitio): string => JSON.stringify([c.plantillaActiva, c.whatsappNovuchat, c.medicion.ga4 ?? '', c.medicion.searchConsole ?? '', c.medicion.metaPixel ?? '', c.medicion.tiktokPixel ?? '']);
+const huellaConfig = (c: ConfigSitio): string => JSON.stringify([c.plantillaActiva, c.whatsappNovuchat, c.whatsappContacto ?? '', c.mostrarConvertidor !== false, c.medicion.ga4 ?? '', c.medicion.searchConsole ?? '', c.medicion.metaPixel ?? '', c.medicion.tiktokPixel ?? '']);
 const huellaItems = (i: Items): string => JSON.stringify(i);
 const lista = (x: readonly string[]): string => x.join(' y ');
 
@@ -182,9 +182,13 @@ function Apariencia(): JSX.Element {
   const quitarDeTodos = (medioId: string): void =>
     carrB.poner((prev) => Object.fromEntries(Object.entries(prev).map(([p, l]) => [p, (l ?? []).filter((i) => i.medioId !== medioId)])) as Borradores);
   const whatsappValido = esWhatsappValido(c.whatsappNovuchat);
+  const waContacto = c.whatsappContacto ?? '';
+  const contactoValido = waContacto === '' || esWhatsappValido(waContacto);
   const sinTexto = editadas.find((p) => (carrB.valor[p] ?? []).some((i) => i.alt.trim() === ''));
   const motivo = cfgSucia && !whatsappValido
     ? 'Escriba el WhatsApp de la tienda: solo dígitos, con código de país (de 8 a 15 dígitos).'
+    : cfgSucia && !contactoValido
+      ? 'Corrija el WhatsApp de la página Contacto: solo dígitos, con código de país (de 8 a 15 dígitos), o déjelo vacío.'
     : sinTexto !== undefined
       ? `Escriba el texto alternativo de cada foto del carrusel de ${PALETAS[sinTexto].nombre}.`
       : !sucio
@@ -239,11 +243,13 @@ function Apariencia(): JSX.Element {
         </fieldset>
         <div class="cuadricula">
           <Campo etiqueta="WhatsApp de la tienda (el número del asistente de NovuChat; solo dígitos, con código de país)" valor={c.whatsappNovuchat} onInput={(v) => cfgB.poner({ ...c, whatsappNovuchat: v })} inputMode="numeric" requerido ayuda={pareceNumeroDeRelleno(c.whatsappNovuchat) ? "Este número parece de prueba (un 0 después del código de país): WhatsApp no lo acepta. Escriba el número real de la tienda." : "Ejemplo: 59171234567 (sin +, espacios ni guiones)."} error={c.whatsappNovuchat !== '' && !whatsappValido ? 'Use solo dígitos, con código de país, de 8 a 15 dígitos.' : undefined} />
+          <Campo etiqueta="WhatsApp de la página Contacto (atención de una persona; opcional)" valor={waContacto} onInput={(v) => { const { whatsappContacto: _q, ...resto } = c; void _q; const t = v.trim(); cfgB.poner(t === '' ? resto : { ...resto, whatsappContacto: t }); }} inputMode="numeric" ayuda={waContacto !== '' && pareceNumeroDeRelleno(waContacto) ? 'Este número parece de prueba (un 0 después del código de país): WhatsApp no lo acepta.' : 'Lo usan el formulario y el botón «Escribir por WhatsApp» de la página Contacto. Vacío: usan el WhatsApp de la tienda. El carrito y el botón flotante siempre van al WhatsApp de la tienda.'} error={!contactoValido ? 'Use solo dígitos, con código de país, de 8 a 15 dígitos.' : undefined} />
           <Campo etiqueta="Google Analytics (G-…)" valor={med.ga4 ?? ''} onInput={(v) => setMed('ga4', v)} ayuda="Opcional. Ejemplo: G-ABC123XYZ." />
           <Campo etiqueta="Search Console" valor={med.searchConsole ?? ''} onInput={(v) => setMed('searchConsole', v)} ayuda="Opcional. Código de verificación del sitio." />
           <Campo etiqueta="Píxel de Meta" valor={med.metaPixel ?? ''} onInput={(v) => setMed('metaPixel', v)} ayuda="Opcional. Solo dígitos, de 8 a 20." />
           <Campo etiqueta="Píxel de TikTok" valor={med.tiktokPixel ?? ''} onInput={(v) => setMed('tiktokPixel', v)} ayuda="Opcional. Letras mayúsculas y dígitos, de 10 a 30." />
         </div>
+        <Casilla etiqueta="Mostrar el convertidor de precios en el pie del sitio" marcado={c.mostrarConvertidor !== false} onCambio={(v) => cfgB.poner({ ...c, mostrarConvertidor: v })} />
       </Seccion>
       <CarruselEditor plantilla={c.plantillaActiva} items={items} setItems={setItems} quitarDeTodos={quitarDeTodos} productos={datos.datos.productos.map((p) => ({ id: p.id, nombre: p.nombre }))} />
       <Boton ocupado={accion.ocupado} motivo={motivo} onClick={guardar}>

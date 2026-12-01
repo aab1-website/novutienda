@@ -7,9 +7,12 @@ import FormularioContacto from '../islas/FormularioContacto';
 import { contenido } from '../contenido/instancia';
 import { enlaceWhatsApp } from '../lib/whatsapp';
 import { hrefCorreo } from '../lib/correo';
+import { whatsappDeContacto } from '../lib/opciones-sitio';
 
 const { config } = contenido;
-const wa = enlaceWhatsApp(config.whatsappNovuchat, 'Hola, tengo una consulta.');
+// Atención humana si el comercio la configuró; si no, el asistente de pedidos (el carrito y el botón flotante no cambian).
+const numeroContacto = whatsappDeContacto(config);
+const wa = enlaceWhatsApp(numeroContacto, 'Hola, tengo una consulta.');
 const hrefMail = config.correo === null ? null : hrefCorreo(config.correo);
 ---
 <Base titulo="Contacto" descripcion="Escríbenos: respondemos tus consultas por WhatsApp y por correo." ruta="/contacto">
@@ -21,7 +24,7 @@ const hrefMail = config.correo === null ? null : hrefCorreo(config.correo);
     </header>
     <div class="contacto-interior">
       {wa !== null
-        ? <FormularioContacto client:load whatsapp={config.whatsappNovuchat} />
+        ? <FormularioContacto client:load whatsapp={numeroContacto} />
         : <p class="subtitulo">Escríbenos o visítanos con los datos de contacto.</p>}
       <div class="tarjeta-contacto">
         <h2>Otras formas de contactarnos</h2>

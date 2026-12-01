@@ -431,6 +431,9 @@ export function contenidoDesdePublicado(respuesta: unknown, negocio: unknown, en
       origen: entorno.origen,
       plantilla: s['plantillaActiva'],
       whatsappNovuchat: nulo(s['whatsappNovuchat']),
+      // Opcionales de `sitio/config`: las claves solo existen si cambian algo, así un sitio sin ellas compila idéntico al de antes.
+      ...(nulo(s['whatsappContacto']) === null ? {} : { whatsappContacto: nulo(s['whatsappContacto']) }),
+      ...(s['mostrarConvertidor'] === false ? { mostrarConvertidor: false } : {}),
       whatsappTienda: neg?.whatsappTienda ?? null,
       telefono: neg?.telefono ?? null, correo: neg?.correo ?? null,
       direccion: neg?.direccion, horario: neg?.horario ?? null,

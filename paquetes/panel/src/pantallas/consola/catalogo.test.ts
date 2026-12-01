@@ -173,6 +173,41 @@ describe('catálogo: apariencia', () => {
     expect(screen.getByText('No hay cambios por guardar.')).toBeTruthy();
   });
 
+  it('el WhatsApp de la página Contacto y el convertidor se guardan con «Guardar apariencia»', async () => {
+    const e = crearEntorno('adm');
+    ver(e);
+    const u = userEvent.setup();
+    await screen.findByRole('button', { name: 'Guardar apariencia' });
+    const contacto = screen.getByLabelText(/WhatsApp de la página Contacto/);
+    await u.type(contacto, '123');
+    expect(contacto.getAttribute('aria-invalid')).toBe('true');
+    expect(screen.getByText(/Corrija el WhatsApp de la página Contacto/)).toBeTruthy();
+    await u.clear(contacto);
+    await u.type(contacto, '59100000003');
+    const casilla = screen.getByLabelText('Mostrar el convertidor de precios en el pie del sitio') as HTMLInputElement;
+    expect(casilla.checked).toBe(true);
+    await u.click(casilla);
+    await u.click(screen.getByRole('button', { name: 'Guardar apariencia' }));
+    expect(await screen.findByText(/Apariencia guardada/)).toBeTruthy();
+    const cfg = await e.api.llamar('leerConfigSitio', {});
+    expect(cfg?.whatsappContacto).toBe('59100000003');
+    expect(cfg?.mostrarConvertidor).toBe(false);
+  });
+
+  it('vaciar el WhatsApp de la página Contacto lo quita de la configuración', async () => {
+    const e = crearEntorno('adm');
+    await e.api.llamar('guardarConfigSitio', { config: { plantillaActiva: 'cielo', whatsappNovuchat: '59171112222', whatsappContacto: '59100000003', medicion: {} } });
+    ver(e);
+    const u = userEvent.setup();
+    await screen.findByRole('button', { name: 'Guardar apariencia' });
+    const contacto = screen.getByLabelText(/WhatsApp de la página Contacto/) as HTMLInputElement;
+    expect(contacto.value).toBe('59100000003');
+    await u.clear(contacto);
+    await u.click(screen.getByRole('button', { name: 'Guardar apariencia' }));
+    expect(await screen.findByText(/Apariencia guardada/)).toBeTruthy();
+    expect((await e.api.llamar('leerConfigSitio', {})) ?? {}).not.toHaveProperty('whatsappContacto');
+  });
+
   it('cambiar de plantilla no borra lo editado en el carrusel de la otra', async () => {
     const e = crearEntorno('adm');
     await subirFoto(e);
