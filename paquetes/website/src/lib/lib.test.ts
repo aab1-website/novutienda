@@ -4,7 +4,7 @@ import { agregar, cambiarCantidad, cantidadDe, CLAVE_CARRITO, leerCarrito, MAX_C
 import { convertir, textoReferencia } from './convertidor.js';
 import { formatearMonto, parsearMonto } from './dinero.js';
 import { EVENTOS, emitir, escuchar } from './eventos.js';
-import { guardarMercado, leerMercado, monedaDe } from './mercado.js';
+import { guardarMercado, leerMercado, mercadoAlCargar, mercadoDeDireccion, monedaDe } from './mercado.js';
 import { alternarTema, guardarTema, leerTema, temaEfectivo } from './tema.js';
 import { enlaceWhatsApp, mensajeConsulta } from './whatsapp.js';
 import { configCliente } from './config-cliente.js';
@@ -121,6 +121,30 @@ describe('almacén, mercado y tema', () => {
     expect(leerMercado(a, ['BO', 'AR'])).toBeNull();
     expect(monedaDe('BO')).toBe('BOB');
     expect(monedaDe('AR')).toBe('ARS');
+  });
+  it('la dirección ?pais= abre el sitio en ese país; un valor desconocido se ignora', () => {
+    const ambos = ['BO', 'AR'] as const;
+    expect(mercadoDeDireccion('?pais=ar', ambos)).toBe('AR');
+    expect(mercadoDeDireccion('?pais=AR', ambos)).toBe('AR');
+    expect(mercadoDeDireccion('?pais=bo&utm_source=wa', ambos)).toBe('BO');
+    expect(mercadoDeDireccion('?utm_source=wa&pais=%20ar%20', ambos)).toBe('AR');
+    expect(mercadoDeDireccion('', ambos)).toBeNull();
+    expect(mercadoDeDireccion('?pais=', ambos)).toBeNull();
+    expect(mercadoDeDireccion('?pais=cl', ambos)).toBeNull();
+    expect(mercadoDeDireccion('?pais=<script>', ambos)).toBeNull();
+    expect(mercadoDeDireccion('?pais=%E0%A4%A', ambos)).toBeNull();
+    expect(mercadoDeDireccion('?pais=ar', ['BO'])).toBeNull();
+  });
+  it('al cargar: la dirección gana y queda recordada; sin ella, lo recordado; si no, el inicial', () => {
+    const ambos = ['BO', 'AR'] as const;
+    const a = almacenMemoria();
+    expect(mercadoAlCargar(a, '', ambos, 'BO')).toBe('BO');
+    expect(mercadoAlCargar(a, '?pais=ar', ambos, 'BO')).toBe('AR');
+    expect(leerMercado(a, ambos)).toBe('AR');
+    expect(mercadoAlCargar(a, '', ambos, 'BO')).toBe('AR');
+    guardarMercado(a, 'BO');
+    expect(mercadoAlCargar(a, '?pais=xx', ambos, 'AR')).toBe('BO');
+    expect(mercadoAlCargar(roto, '?pais=ar', ambos, 'BO')).toBe('AR');
   });
   it('el tema sigue al dispositivo hasta que la persona elige', () => {
     const a = almacenMemoria();
