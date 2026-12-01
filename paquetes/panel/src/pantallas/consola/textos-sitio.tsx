@@ -142,7 +142,7 @@ function Formulario({ servicio, inicial, recargar }: { servicio: ServicioTextos;
       {guardado && <Alerta tipo="ok">Guardado. Falta publicar el sitio para que los cambios se vean.</Alerta>}
       <div>
         <Boton tipo="submit" ocupado={accion.ocupado} deshabilitado={!sucio}>Guardar textos del sitio</Boton>
-        <p class="texto-suave">Lo guardado se ve en la página después de pulsar Publicar; tarda unos minutos.</p>
+        <p class="texto-suave">Lo guardado se ve en la página después de pulsar Publicar; tarda unos 3 minutos.</p>
       </div>
     </form>
   );

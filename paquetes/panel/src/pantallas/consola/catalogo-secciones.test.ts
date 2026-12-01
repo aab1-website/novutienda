@@ -17,8 +17,8 @@ afterEach(() => {
 const ver = (e: Entorno): void => void render(e.envolver(h(ProveedorGuardia, null, h(PantallaSecciones, null))));
 type U = ReturnType<typeof userEvent.setup>;
 const nueva = async (u: U): Promise<void> => {
-  await u.click(await screen.findByRole('button', { name: 'Nueva sección' }));
-  await u.type(await screen.findByLabelText(/Nombre de la sección/), 'Cómo comprar');
+  await u.click(await screen.findByRole('button', { name: 'Nueva página extra' }));
+  await u.type(await screen.findByLabelText(/Nombre de la página/), 'Cómo comprar');
 };
 /** Escribe un bloque de texto: usa el que trae la sección nueva si sigue vacío; si no, agrega otro. */
 const bloqueTexto = async (u: U, titulo: string, parrafo: string): Promise<void> => {
@@ -43,7 +43,7 @@ describe('secciones: bloques con identificador estable', () => {
     expect(screen.getAllByLabelText('Subtítulo del texto (opcional)')).toHaveLength(1);
     expect((screen.getByLabelText('Subtítulo del texto (opcional)') as HTMLInputElement).value).toBe('Segundo');
     expect((screen.getByLabelText(/Párrafos/) as HTMLTextAreaElement).value).toBe('Texto del segundo');
-    await u.click(screen.getByRole('button', { name: 'Guardar sección' }));
+    await u.click(screen.getByRole('button', { name: 'Guardar página' }));
     await waitFor(async () => expect((await e.api.llamar('listarSecciones', {}))[0]?.bloques).toEqual([{ tipo: 'texto', titulo: 'Segundo', parrafos: ['Texto del segundo'] }]));
   });
 
@@ -67,7 +67,7 @@ describe('secciones: bloques con identificador estable', () => {
     await bloqueTexto(u, 'Pasos', 'Uno');
     await u.click(screen.getByRole('button', { name: 'Agregar una lista de enlaces' }));
     await u.type(screen.getByLabelText(/Enlaces \(uno por línea/), 'Contacto | /contacto');
-    await u.click(screen.getByRole('button', { name: 'Guardar sección' }));
+    await u.click(screen.getByRole('button', { name: 'Guardar página' }));
     await waitFor(async () => expect((await e.api.llamar('listarSecciones', {})).length).toBe(1));
     const s = (await e.api.llamar('listarSecciones', {}))[0];
     expect(JSON.stringify(s)).not.toMatch(/"uid"/);
@@ -80,7 +80,7 @@ describe('secciones: bloque inicial y validación de párrafos', () => {
     const e = crearEntorno('adm');
     ver(e);
     const u = userEvent.setup();
-    await u.click(await screen.findByRole('button', { name: 'Nueva sección' }));
+    await u.click(await screen.findByRole('button', { name: 'Nueva página extra' }));
     expect(screen.getAllByLabelText(/Párrafos/)).toHaveLength(1);
     for (const n of ['Agregar un párrafo de texto', 'Agregar una imagen', 'Agregar un carrusel de fotos', 'Agregar una lista de enlaces']) expect(screen.getByRole('button', { name: n })).toBeTruthy();
     expect(screen.queryByRole('button', { name: /^\+ / })).toBeNull();
@@ -91,7 +91,7 @@ describe('secciones: bloque inicial y validación de párrafos', () => {
     ver(e);
     const u = userEvent.setup();
     await nueva(u);
-    await u.click(screen.getByRole('button', { name: 'Guardar sección' }));
+    await u.click(screen.getByRole('button', { name: 'Guardar página' }));
     expect(await screen.findByText('Escriba al menos un párrafo en el bloque 1.', { selector: '.error, [id], p, span' })).toBeTruthy();
     await waitFor(() => expect(document.activeElement).toBe(screen.getByLabelText(/Párrafos/)));
     expect(e.api.llamadas.some((l) => l.nombre === 'guardarSeccion')).toBe(false);
@@ -106,66 +106,66 @@ describe('secciones: bloque inicial y validación de párrafos', () => {
     expect(screen.getByText('Cada párrafo del bloque 1 admite hasta 1000 caracteres; acorte el que se pasa.')).toBeTruthy();
     fireEvent.input(screen.getByLabelText(/Párrafos/), { target: { value: Array.from({ length: 7 }, (_, i) => `p${String(i)}`).join('\n\n') } });
     expect(screen.getByText(/admite hasta 6 párrafos/)).toBeTruthy();
-    await u.click(screen.getByRole('button', { name: 'Guardar sección' }));
+    await u.click(screen.getByRole('button', { name: 'Guardar página' }));
     expect(e.api.llamadas.some((l) => l.nombre === 'guardarSeccion')).toBe(false);
   });
 });
 
 describe('secciones: motivos, guardia y cancelar', () => {
-  it('«Guardar sección» dice por qué no guarda y no envía nada', async () => {
+  it('«Guardar página» dice por qué no guarda y no envía nada', async () => {
     const e = crearEntorno('adm');
     ver(e);
     const u = userEvent.setup();
-    await u.click(await screen.findByRole('button', { name: 'Nueva sección' }));
-    const guardar = screen.getByRole('button', { name: 'Guardar sección' });
-    expect(screen.getByText('Escriba el nombre de la sección.')).toBeTruthy();
-    await u.type(screen.getByLabelText(/Nombre de la sección/), 'Garantía');
+    await u.click(await screen.findByRole('button', { name: 'Nueva página extra' }));
+    const guardar = screen.getByRole('button', { name: 'Guardar página' });
+    expect(screen.getByText('Escriba el nombre de la página.')).toBeTruthy();
+    await u.type(screen.getByLabelText(/Nombre de la página/), 'Garantía');
     // La sección nueva empieza con un bloque de texto vacío: el primer motivo es el párrafo.
     expect(screen.getByText('Escriba al menos un párrafo en el bloque 1.')).toBeTruthy();
     await u.click(screen.getByRole('button', { name: 'Quitar bloque' }));
     await u.click(await screen.findByRole('button', { name: 'Sí, quitar' }));
-    expect(screen.getByText('Agregue al menos un bloque a la sección.')).toBeTruthy();
+    expect(screen.getByText('Agregue al menos un bloque a la página.')).toBeTruthy();
     await u.click(screen.getByRole('button', { name: 'Agregar una imagen' }));
     expect(screen.getByText('Elija la foto del bloque 1.')).toBeTruthy();
     await u.click(guardar);
     expect(e.api.llamadas.some((l) => l.nombre === 'guardarSeccion')).toBe(false);
   });
 
-  it('al pulsar «Guardar sección» sin nombre, el foco va al campo del nombre', async () => {
+  it('al pulsar «Guardar página» sin nombre, el foco va al campo del nombre', async () => {
     const e = crearEntorno('adm');
     ver(e);
     const u = userEvent.setup();
-    await u.click(await screen.findByRole('button', { name: 'Nueva sección' }));
-    await u.click(screen.getByRole('button', { name: 'Guardar sección' }));
-    await waitFor(() => expect(document.activeElement).toBe(screen.getByLabelText(/Nombre de la sección/)));
+    await u.click(await screen.findByRole('button', { name: 'Nueva página extra' }));
+    await u.click(screen.getByRole('button', { name: 'Guardar página' }));
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByLabelText(/Nombre de la página/)));
   });
 
   it('con cambios, «Cancelar» pregunta; sin cambios, vuelve a la lista directo', async () => {
     const e = crearEntorno('adm');
     ver(e);
     const u = userEvent.setup();
-    await u.click(await screen.findByRole('button', { name: 'Nueva sección' }));
+    await u.click(await screen.findByRole('button', { name: 'Nueva página extra' }));
     await u.click(screen.getByRole('button', { name: 'Cancelar' }));
-    expect(await screen.findByRole('button', { name: 'Nueva sección' })).toBeTruthy();
-    await u.click(screen.getByRole('button', { name: 'Nueva sección' }));
-    await u.type(await screen.findByLabelText(/Nombre de la sección/), 'Algo');
+    expect(await screen.findByRole('button', { name: 'Nueva página extra' })).toBeTruthy();
+    await u.click(screen.getByRole('button', { name: 'Nueva página extra' }));
+    await u.type(await screen.findByLabelText(/Nombre de la página/), 'Algo');
     await u.click(screen.getByRole('button', { name: 'Cancelar' }));
     expect(await screen.findByRole('dialog', { name: '¿Salir sin guardar?' })).toBeTruthy();
     await u.click(screen.getByRole('button', { name: 'Seguir editando' }));
-    expect((screen.getByLabelText(/Nombre de la sección/) as HTMLInputElement).value).toBe('Algo');
+    expect((screen.getByLabelText(/Nombre de la página/) as HTMLInputElement).value).toBe('Algo');
     await u.click(screen.getByRole('button', { name: 'Cancelar' }));
     await u.click(await screen.findByRole('button', { name: 'Salir sin guardar' }));
-    expect(await screen.findByRole('button', { name: 'Nueva sección' })).toBeTruthy();
+    expect(await screen.findByRole('button', { name: 'Nueva página extra' })).toBeTruthy();
   });
 
   it('con cambios sin guardar, cerrar la pestaña pregunta', async () => {
     const e = crearEntorno('adm');
     ver(e);
     const u = userEvent.setup();
-    await u.click(await screen.findByRole('button', { name: 'Nueva sección' }));
+    await u.click(await screen.findByRole('button', { name: 'Nueva página extra' }));
     const cierre = (): boolean => !window.dispatchEvent(new Event('beforeunload', { cancelable: true }));
     expect(cierre()).toBe(false);
-    await u.type(screen.getByLabelText(/Nombre de la sección/), 'Algo');
+    await u.type(screen.getByLabelText(/Nombre de la página/), 'Algo');
     await waitFor(() => expect(cierre()).toBe(true));
   });
 
@@ -177,7 +177,7 @@ describe('secciones: motivos, guardia y cancelar', () => {
     await bloqueTexto(u, 'Pasos', 'Uno');
     const llamar = e.api.llamar.bind(e.api) as (n: string, x: unknown) => Promise<unknown>;
     vi.spyOn(e.api, 'llamar').mockImplementation(((n: string, x: unknown) => (n === 'guardarSeccion' ? Promise.reject(new ErrorApi('unavailable', 'sin conexión')) : llamar(n, x))) as never);
-    await u.click(screen.getByRole('button', { name: 'Guardar sección' }));
+    await u.click(screen.getByRole('button', { name: 'Guardar página' }));
     await waitFor(() => expect(document.querySelector('[role="alert"], .alerta')).not.toBeNull());
     expect((screen.getByLabelText(/Párrafos/) as HTMLTextAreaElement).value).toBe('Uno');
   });
@@ -198,7 +198,7 @@ describe('secciones: miniaturas en el selector de foto', () => {
     return r.subidaId;
   };
   const elegirProducto = async (u: U): Promise<void> => {
-    await u.click(await screen.findByRole('button', { name: 'Nueva sección' }));
+    await u.click(await screen.findByRole('button', { name: 'Nueva página extra' }));
     // Se quita el bloque de texto inicial para que la foto sea el bloque 1.
     await u.click(screen.getByRole('button', { name: 'Quitar bloque' }));
     await u.click(await screen.findByRole('button', { name: 'Sí, quitar' }));
@@ -270,7 +270,7 @@ describe('secciones: miniaturas en el selector de foto', () => {
     await waitFor(() => expect((screen.getByRole('radio', { name: 'Sin foto' }) as HTMLInputElement).checked).toBe(true));
     expect((screen.getByRole('radio', { name: /^Foto 1/ }) as HTMLInputElement).checked).toBe(false);
     // Sin foto elegida el sistema vuelve a explicar por qué no se puede guardar.
-    expect(screen.getByRole('button', { name: 'Guardar sección' }).getAttribute('aria-disabled')).toBe('true');
+    expect(screen.getByRole('button', { name: 'Guardar página' }).getAttribute('aria-disabled')).toBe('true');
   });
 });
 

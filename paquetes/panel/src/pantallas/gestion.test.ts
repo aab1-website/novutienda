@@ -459,14 +459,14 @@ describe('catálogo y sitio', () => {
     const e = crearEntorno('adm');
     ver(e, h(PantallaCatalogo, { sub: 'secciones' }));
     const u = userEvent.setup();
-    await u.click(await screen.findByRole('button', { name: 'Nueva sección' }));
-    await u.type(await screen.findByLabelText(/Nombre de la sección/), 'Cómo comprar');
+    await u.click(await screen.findByRole('button', { name: 'Nueva página extra' }));
+    await u.type(await screen.findByLabelText(/Nombre de la página/), 'Cómo comprar');
     // La sección nueva ya trae un bloque de texto.
     await u.type(screen.getByLabelText('Subtítulo del texto (opcional)'), 'Pasos');
     await u.type(screen.getByLabelText(/Párrafos/), 'Elija el producto.\n\nEscriba por WhatsApp.');
     await u.click(screen.getByRole('button', { name: 'Agregar una lista de enlaces' }));
     await u.type(screen.getByLabelText(/Enlaces \(uno por línea/), 'Contacto | /contacto');
-    await u.click(screen.getByRole('button', { name: 'Guardar sección' }));
+    await u.click(screen.getByRole('button', { name: 'Guardar página' }));
     expect(await screen.findByText('Cómo comprar')).toBeTruthy();
     const s = (await e.api.llamar('listarSecciones', {}))[0];
     expect(s?.id).toBe('como-comprar');
