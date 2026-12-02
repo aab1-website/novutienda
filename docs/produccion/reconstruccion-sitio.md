@@ -1,6 +1,6 @@
 # Reconstrucción del sitio: contrato entre las funciones y el CI
 
-Estado: la plataforma **encola y expone**, y la reconstrucción real (compilar Astro con el contenido publicado y desplegar a Hosting) corre en GitHub Actions con `.github/workflows/reconstruir-sitio.yml`, solo en staging (DC3). Hay **un sitio de Hosting por tenant** en el mismo proyecto.
+Estado: la plataforma **encola y expone**, y la reconstrucción real (compilar Astro con el contenido publicado y desplegar a Hosting) corre en GitHub Actions con `.github/workflows/reconstruir-sitio.yml`, en staging y, desde la fase 1 de producción por cliente (02/12/2026), en production (sección «Producción»). Hay **un sitio de Hosting por tenant** en el proyecto de cada ambiente.
 
 ## Cómo se encola
 
@@ -57,7 +57,7 @@ Ambos se validan en el servidor (núcleo): lo inválido se descarta y la transic
 
 ## Flujo real del CI (`reconstruir-sitio.yml`)
 
-Solo staging. El CI principal (`ci-node-firebase.yml`) ya no despliega el sitio público en staging (su guardia lo impide); este workflow es el único que despliega los sitios de tenant.
+El CI principal (`ci-node-firebase.yml`) ya no despliega el sitio público en ningún ambiente (su guardia lo impide); este workflow es el único que despliega los sitios de tenant. La entrada `ambiente` (`staging` | `production`, `staging` por omisión) elige el Environment; lo que sigue describe staging, y production está en la sección «Producción».
 
 **Disparadores.** `schedule` cada 15 minutos (DC2): reconstruye solo los sitios con un trabajo `pendiente`. `workflow_dispatch` (entrada `clave`, vacía = todos): reconstruye aunque no haya trabajo en la cola; con el valor reservado `cola:pendientes` se comporta exactamente como el `schedule` (lo usa la plataforma; sección «Disparo desde la plataforma»); con el prefijo `certificar:` solo certifica, sin desplegar (sección «Certificación»). Cualquier otro valor con `:` falla cerrado en `sondear`. `workflow_run`: el CI terminó en éxito un push a `main` y el código nuevo del sitio llega a staging con el contenido real. El checkout usa siempre el HEAD de `main`, nunca el `head_sha` del evento `workflow_run`. `schedule` y `workflow_dispatch` exigen `main`. GitHub atrasa los `schedule` en horas de carga y los apaga tras 60 días sin actividad en el repositorio: si el sondeo deja de correr, se revisa eso primero.
 
@@ -102,9 +102,9 @@ Solo staging. El CI principal (`ci-node-firebase.yml`) ya no despliega el sitio 
 
 ## Disparo desde la plataforma (S7-3, DS-3)
 
-**Qué hace.** La función programada `temporizadorSitio` (cada 5 minutos), cuando en esa corrida algún tenant pasó un trabajo a `pendiente` (documento `rec-…`), llama **una vez** a la API de GitHub: `POST /repos/{owner}/{repo}/actions/workflows/reconstruir-sitio.yml/dispatches` con `{"ref":"main","inputs":{"clave":"cola:pendientes"}}`. El run resultante sigue el mismo camino que el `schedule`: `sondear` consulta la cola de **todos** los sitios y `reconstruir` despliega solo los que tienen trabajo; si ya no queda ninguno (lo tomó otra corrida), termina en verde sin desplegar. La reconstrucción `diaria` de las 07:00 no dispara: la recoge el sondeo.
+**Qué hace.** La función programada `temporizadorSitio` (cada 5 minutos), cuando en esa corrida algún tenant pasó un trabajo a `pendiente` (documento `rec-…`), llama **una vez** a la API de GitHub: `POST /repos/{owner}/{repo}/actions/workflows/reconstruir-sitio.yml/dispatches` con `{"ref":"main","inputs":{"clave":"cola:pendientes"}}` en staging (el contrato original, sin `ambiente`) y con `{"ref":"main","inputs":{"clave":"cola:pendientes","ambiente":"production"}}` en producción. La función sabe su ambiente por el parámetro `CONSTRUCTOR_SITIO_APP_ENV`, que `preparar-despliegue-firebase.sh` fija con el `AMBIENTE` del despliegue (no se puede cargar otro: falla cerrado). Un valor que no sea `staging` ni `production` deshabilita el disparo. El run resultante sigue el mismo camino que el `schedule`: `sondear` consulta la cola de **todos** los sitios y `reconstruir` despliega solo los que tienen trabajo; si ya no queda ninguno (lo tomó otra corrida), termina en verde sin desplegar. La reconstrucción `diaria` de las 07:00 no dispara: la recoge el sondeo.
 
-**Quién lo lanza.** La plataforma, con el token de grano fino `GITHUB_DISPARO_SITIO` (Secret Manager, solo «Actions: lectura y escritura» sobre este repositorio, vinculado solo a `temporizadorSitio`) y el parámetro `GITHUB_REPO_SITIO` (`owner/nombre`; en el CI llega desde la variable `SITIO_REPO_GITHUB` del Environment `staging`). Si cualquiera falta o tiene forma inválida (p. ej. el marcador `pendiente`), el disparo queda deshabilitado y todo sigue como antes, con el sondeo. Alta, rotación y reversión: `pase-a-staging.md`, 7.1. Una persona también puede lanzar `cola:pendientes` a mano desde la pestaña Actions (solo desde `main`).
+**Quién lo lanza.** La plataforma, con el token de grano fino `GITHUB_DISPARO_SITIO` (Secret Manager, solo «Actions: lectura y escritura» sobre este repositorio, vinculado solo a `temporizadorSitio`) y el parámetro `GITHUB_REPO_SITIO` (`owner/nombre`; en el CI llega desde la variable `SITIO_REPO_GITHUB` del Environment `staging` o del Environment `production`; la guardia de `preparar-despliegue-firebase.sh` la admite en los dos). Si cualquiera falta o tiene forma inválida (p. ej. el marcador `pendiente`), el disparo queda deshabilitado y todo sigue como antes, con el sondeo. Alta, rotación y reversión: `pase-a-staging.md`, 7.1. Una persona también puede lanzar `cola:pendientes` a mano desde la pestaña Actions (solo desde `main`).
 
 **Retraso esperado** desde el primer cambio publicado hasta el sitio desplegado: 10 minutos de agrupación (la hora agendada) + hasta 5 minutos hasta el siguiente tic de `temporizadorSitio` + la cola de GitHub (normalmente segundos) + el run (sondeo, `pnpm install`, build, despliegue, humo y certificación). Sin disparo, al tic se suman hasta 15 minutos de `schedule`, más el atraso que GitHub aplica a los `schedule` en horas de carga.
 
@@ -147,10 +147,45 @@ Pendiente de decisión del propietario: la omisión de Checkov `CKV_GHA_7` se ap
 ## El build de producción no admite el contenido de ejemplo
 
 `cargarContenido` (`paquetes/website/src/contenido/cargar.ts`) lanza un error si `APP_ENV=production` y `config.esEjemplo` es `true`: sin `SITIO_CONTENIDO`,
-o con un archivo marcado como ejemplo, `pnpm build -- --mode production` falla. En el CI, `construir` compila `production` solo en tags y en
-`workflow_dispatch`, con `SITIO_CONTENIDO` tomado de la variable de repositorio del mismo nombre (ruta al JSON ya generado por la reconstrucción, que
-debe existir en el checkout o haberse descargado en un paso previo). Mientras producción no tenga su propio flujo de reconstrucción (DC3: queda fuera del PR C) y no produzca ese archivo, un tag `v*` falla
-en `construir` por diseño: es mejor que publicar el sitio de ejemplo.
+o con un archivo marcado como ejemplo, `pnpm build -- --mode production` falla, y así sigue: es mejor que publicar el sitio de ejemplo.
+
+Desde la fase 1 de producción por cliente, `construir` (matriz `production`, solo en tags y `workflow_dispatch`) **no compila el sitio**: compila solo
+el panel y compone `dist/firebase.json` con las cabeceras base del sitio (las del `firebase.json` versionado) y la CSP sellada del panel. El artifact
+`dist-production` no lleva `dist/website`. La variable de repositorio `SITIO_CONTENIDO` ya no se usa. El sitio de producción lo compila la
+reconstrucción con el contenido publicado real, como en staging.
+
+## Producción (fase 1: el Environment `production` es de un solo cliente)
+
+**Qué despliega cada flujo.** `ci-node-firebase.yml` (tag `vX.Y.Z` + aprobación del Environment): `hosting:panel`, `functions`, `firestore` y `storage`, con copia `previa` y rollback solo del panel. El humo y el rollback corren dentro de `desplegar-produccion`, el único job con `environment: production`, porque solo él presenta el subject al que está atada la cuenta. `post-despliegue` solo registra el resultado y no autentica. `reconstruir-sitio.yml` con `ambiente=production` (Environment `produccion-sitio`, automático): el sitio del tenant, con su copia `previa` por sitio. `desplegar-produccion` exige que `FIREBASE_DEPLOY_ONLY` cumpla la misma lista permitida de staging (`scripts/sitios-tenant.mjs validar-solo --ambiente staging`): `hosting` o `hosting:sitio` fallan cerrado, porque el artifact no trae `dist/website` y firebase-tools solo lo registra en modo debug (desplegaría un sitio vacío).
+
+**Cómo corre la reconstrucción en production: automática, como staging (decisión de Andres del 02/12/2026).** Con `ambiente=production` el workflow usa el Environment **`produccion-sitio`**, no `production`: rama `main`, sin revisores, solo los secretos del sitio y la cuenta de servicio `GCP_SA_SITIO_PROD`, que tiene solo `roles/firebasehosting.admin`. El Environment `production` (revisores, solo tags `v*`) queda para el pase de panel, Functions y reglas. Hay tres disparadores:
+
+- El `schedule` `7-59/15 * * * *`, que es el de staging desfasado 7 minutos. `elegir-ambiente` compara exactamente `github.event.schedule`.
+- El disparo de la plataforma de producción: `{"ref":"main","inputs":{"clave":"cola:pendientes","ambiente":"production"}}` (sección «Disparo desde la plataforma»).
+- `workflow_dispatch` desde `main` con `ambiente=production`.
+
+`workflow_run` es siempre staging.
+
+**Qué código compila.** El de `main` nunca. `elegir-ambiente`, que no lee secretos, busca el despliegue más reciente del Environment `production` con estado `success` (el job `desplegar-produccion` o `post-despliegue`; los de `produccion-sitio` no cuentan). Exige que su ref sea un tag `vX.Y.Z` estable, lo resuelve a su commit (SHA) y todos los jobs hacen checkout de ese SHA. `VITE_APP_VERSION` vale `<tag>-<sha>`. Así el sitio de producción nunca lleva código que no pasó por el pase. Antes del primer despliegue correcto, el modo pendientes (`schedule` y `cola:pendientes`) termina en verde sin leer secretos, y cualquier otro modo falla. Única excepción, el **arranque** del primer tag: `desplegar-produccion` termina en rojo porque el humo del sitio falla con el sitio aún inexistente. Entonces el arranque, y solo él, usa el tag del último despliegue terminado (`failure` o `error`). Solo publica reescrituras y una portada neutra, tras sus dos barreras (`primer-tag.md`, «Orden del primer despliegue»).
+
+**Límite declarado.** El workflow que corre es el de `main` y los scripts (`scripts/reconstruir-sitio.sh`, `preparar-sitio-tenant.sh` y los `.mjs`) son los del tag. Un cambio del contrato entre ambos (fases, códigos de salida o variables) debe llegar a producción con un tag nuevo antes de que `main` lo use.
+
+**Arranque de un sitio nuevo (`clave` = `arranque:<clave>`).** La reconstrucción consulta la cola y lo publicado por la URL del sitio (`/api/sitio/v1/…`, reescrito a la función `api`). Un sitio que nunca se desplegó responde 404 y la primera reconstrucción no puede ni tomar el trabajo. El arranque despliega en el sitio de esa clave solo la entrada `sitio` de `firebase.json` (reescrituras a `api` y cabeceras base, CSP estricta) con una portada neutra «Sitio en preparación», sin datos del cliente. Pasa por la misma guardia `preparar-sitio-tenant.sh`: solo `hosting`, una entrada, el `site` esperado y nunca el panel. No toca la cola ni compila. Exige una clave explícita, nunca «todos», y funciona en los dos ambientes. Nunca pisa un sitio con contenido, con dos barreras que fallan cerradas:
+
+1. Antes de autenticarse, `https://<sitio>.web.app/` y la URL del tenant deben responder **exactamente 404**. Cualquier otro código (incluido `000` de red, por ejemplo un dominio propio aún sin apuntar) aborta. Por eso el arranque se hace con la URL `.web.app` en `SITIOS_TENANT` o con el dominio propio ya conectado.
+2. Tras WIF, `sites.releases.list` de la API de Firebase Hosting (`firebasehosting.googleapis.com/v1beta1/sites/<sitio>/releases`, con el token de la cuenta de servicio, enmascarado) debe responder `200` y **ninguna versión**. Si hay alguna, o si la API responde otra cosa, aborta antes de desplegar.
+
+Conviene correrlo con las Functions ya desplegadas: si no, firebase-tools solo avisa y deja la reescritura sin resolver contra la función.
+
+**Identidad federada por Environment.** El repositorio usa el **subject inmutable** de GitHub. `GET /repos/aab1-website/novutienda/actions/oidc/customization/sub` responde `use_immutable_subject: true` con el prefijo `repo:aab1-website@331311319/novutienda@1434940083`. El `sub` de un job con Environment es `<prefijo>:environment:<nombre>`:
+
+- `production` (`desplegar-produccion`): `repo:aab1-website@331311319/novutienda@1434940083:environment:production`.
+- `produccion-sitio` (`sondear` y `reconstruir` con `ambiente=production`): `repo:aab1-website@331311319/novutienda@1434940083:environment:produccion-sitio`.
+- `staging`: `repo:aab1-website@331311319/novutienda@1434940083:environment:staging`.
+
+Un `principal://…/subject/repo:aab1-website/novutienda:environment:<env>`, sin los ids, **no coincide nunca**. El proveedor que crea `setup-oidc-gcp.sh` mapea `google.subject=assertion.sub` y no mapea `attribute.environment`, así que **alcanza con el subject**: `principal://iam.googleapis.com/projects/<número>/locations/global/workloadIdentityPools/<pool>/subject/<sub de arriba>`, sin cambiar el proveedor. Mapear `attribute.environment=assertion.environment` y atar por `principalSet://…/attribute.environment/<env>` solo aislaría por nombre de Environment si la `attribute-condition` del proveedor ya restringe el repositorio. Si no la restringe, otro repositorio con un Environment del mismo nombre pasaría. Por eso se recomienda el subject. El mapeo real del pool de producción no se leyó desde esta sesión: hay que verificarlo antes de atar las cuentas.
+
+**Variables y secretos** de `production` y de `produccion-sitio`: las dos listas de `primer-tag.md`.
 
 ## Constructor en Cloud Build (procedimiento P5, staging)
 

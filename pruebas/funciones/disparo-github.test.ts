@@ -2,7 +2,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createServer, type IncomingMessage } from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { ConfiguracionDisparoInvalida, crearDisparoGithub, type FetchDisparo } from '../../plataforma/conectores/github/index.js';
+import { ConfiguracionDisparoInvalida, crearDisparoGithub, cuerpoDisparo, type FetchDisparo } from '../../plataforma/conectores/github/index.js';
 import { disparoSitioDeConfiguracion } from '../../plataforma/funciones/servidor/entorno.js';
 
 const TOKEN = 'github_pat_TOKEN_SECRETO_de_prueba_1234567890';
@@ -40,6 +40,28 @@ describe('disparo de GitHub', () => {
     expect(init.headers).toMatchObject({
       Authorization: `Bearer ${TOKEN}`, Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28', 'User-Agent': 'plataforma-disparo',
     });
+  });
+
+  it('production: mismo endpoint y cabeceras, y el cuerpo lleva ambiente=production', async () => {
+    const d = doble([204]);
+    const r = await crearDisparoGithub({ repo: REPO, token: TOKEN, ambiente: 'production', fetchFn: d.fetchFn, esperar: d.esperar }).disparar();
+    expect(r).toEqual({ ok: true });
+    const { url, init } = d.llamadas[0] as Llamada;
+    expect(url).toBe('https://api.github.com/repos/organizacion/repositorio-sitio/actions/workflows/reconstruir-sitio.yml/dispatches');
+    expect(init.body).toBe('{"ref":"main","inputs":{"clave":"cola:pendientes","ambiente":"production"}}');
+  });
+
+  it('staging explícito: el cuerpo es el contrato original, sin la entrada ambiente', async () => {
+    const d = doble([204]);
+    await crearDisparoGithub({ repo: REPO, token: TOKEN, ambiente: 'staging', fetchFn: d.fetchFn, esperar: d.esperar }).disparar();
+    expect((d.llamadas[0] as Llamada).init.body).toBe('{"ref":"main","inputs":{"clave":"cola:pendientes"}}');
+    expect(cuerpoDisparo()).toBe('{"ref":"main","inputs":{"clave":"cola:pendientes"}}');
+  });
+
+  it('ambiente desconocido: lanza ConfiguracionDisparoInvalida sin llamar a la red', () => {
+    const d = doble([204]);
+    expect(() => crearDisparoGithub({ repo: REPO, token: TOKEN, ambiente: 'prod' as never, fetchFn: d.fetchFn })).toThrow(ConfiguracionDisparoInvalida);
+    expect(d.llamadas).toHaveLength(0);
   });
 
   it('200 con cuerpo (versiones posteriores de la API) también es éxito, en un intento', async () => {
@@ -154,5 +176,22 @@ describe('disparo de GitHub: configuración', () => {
 
   it('configuración válida fuera de pruebas: arma el disparo', () => {
     expect(disparoSitioDeConfiguracion(REPO, TOKEN, {}, avisar)?.disparar).toBeTypeOf('function');
+  });
+
+  it('production (CONSTRUCTOR_SITIO_APP_ENV): el disparo envía ambiente=production', async () => {
+    const llamadas: string[] = [];
+    vi.stubGlobal('fetch', (_url: string, init: { body: string }) => { llamadas.push(init.body); return Promise.resolve({ status: 204 }); });
+    try {
+      const d = disparoSitioDeConfiguracion(REPO, TOKEN, {}, avisar, 'production');
+      expect(await d?.disparar()).toEqual({ ok: true });
+      expect(llamadas).toEqual(['{"ref":"main","inputs":{"clave":"cola:pendientes","ambiente":"production"}}']);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('ambiente desconocido: deshabilitado con un aviso fijo, sin lanzar', () => {
+    expect(disparoSitioDeConfiguracion(REPO, TOKEN, {}, avisar, 'prod')).toBeUndefined();
+    expect(avisos).toEqual(['disparo de reconstrucción deshabilitado: CONSTRUCTOR_SITIO_APP_ENV no es staging ni production']);
   });
 });
