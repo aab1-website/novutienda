@@ -60,6 +60,8 @@ interface PropsCampo {
   inputMode?: 'text' | 'numeric' | 'decimal' | 'email' | undefined;
   deshabilitado?: boolean | undefined;
   maxLength?: number | undefined;
+  /** Texto de ayuda dentro del campo vacío; no es un valor y no se guarda. */
+  placeholder?: string | undefined;
   min?: number | undefined;
   max?: number | undefined;
 }
@@ -121,6 +123,7 @@ export function Campo(p: PropsCampo): JSX.Element {
         inputMode={p.inputMode}
         disabled={p.deshabilitado}
         maxLength={p.tope ?? p.maxLength}
+        placeholder={p.placeholder}
         min={p.min}
         max={p.max}
         aria-invalid={p.error ? 'true' : undefined}
