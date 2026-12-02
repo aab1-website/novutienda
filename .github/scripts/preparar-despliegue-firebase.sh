@@ -24,8 +24,9 @@
 # Ningún parámetro de Functions puede ser PLATAFORMA_PRUEBAS ni FUNCTIONS_EMULATOR (la guardia no se apaga en la nube).
 # VITE_MEDIOS_BASE_URL (opcional): la variable del repositorio con la que se construyó el panel; ver paso 2a.
 # P_GITHUB_REPO_SITIO (opcional, S7-3/DS-3): repositorio `owner/nombre` al que temporizadorSitio dispara
-# reconstruir-sitio.yml; vacío = disparo deshabilitado (queda el sondeo). Solo staging: reconstruir-sitio.yml despliega
-# solo staging (DC3), así que en production debe quedar vacío. Forma inválida: falla cerrado.
+# reconstruir-sitio.yml; vacío = disparo deshabilitado (queda el sondeo). Se admite en staging y en production (producción
+# por cliente: el dispatch de production lleva `ambiente: production`, que la función toma de CONSTRUCTOR_SITIO_APP_ENV,
+# fijado aquí con AMBIENTE). Forma inválida: falla cerrado.
 # P_CONSTRUCTOR_SITIO_IMAGEN (opcional, plan Cloud Build P2): imagen del constructor del sitio que publicó el job
 # constructor-sitio, SIEMPRE por digest y en el Artifact Registry del MISMO proyecto
 # (us-east1-docker.pkg.dev/<PROYECTO>/<repo>/<imagen>@sha256:<64 hex>). Solo staging (producción: P9). Vacía = la línea
@@ -89,8 +90,6 @@ esac
 # Repositorio del disparo de reconstrucción (S7-3). Mismo criterio que repoValido de plataforma/conectores/github/disparo.ts
 # (owner/nombre, caracteres [A-Za-z0-9_.-], sin segmentos . ni ..); mantener ambos iguales. Sin imprimir el valor.
 if [[ -n "${P_GITHUB_REPO_SITIO:-}" ]]; then
-  [[ "$AMBIENTE" == "staging" ]] \
-    || error "GITHUB_REPO_SITIO solo se admite en staging: reconstruir-sitio.yml despliega solo staging (DC3)."
   repo_forma='^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$'
   repo_segmento_relativo='(^|/)\.{1,2}(/|$)'
   if [[ ! "$P_GITHUB_REPO_SITIO" =~ $repo_forma ]] || [[ "$P_GITHUB_REPO_SITIO" =~ $repo_segmento_relativo ]]; then

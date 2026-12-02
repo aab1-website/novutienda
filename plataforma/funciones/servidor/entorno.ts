@@ -8,7 +8,7 @@ import { getFunctions } from 'firebase-admin/functions';
 import { logger } from 'firebase-functions';
 import { getStorage } from 'firebase-admin/storage';
 import type { CatalogoPuerto, ColaSitio, DisparadorSitio, ProcesadorMedios } from '@novutienda/consola';
-import { crearDisparoGithub, repoValido, tokenValido, type DisparoGithub } from '../../conectores/github/index.js';
+import { ambienteValido, crearDisparoGithub, repoValido, tokenValido, type DisparoGithub } from '../../conectores/github/index.js';
 import { crearLectorDominios, type LectorDominios } from '../../coordinador/dominios.js';
 import { crearLectoresModulos, type LectorEstadoModulos, type LectorModulos } from '../../coordinador/modulos-activos.js';
 import { crearLectorComercial, type LectorComercial } from '../../coordinador/comercial.js';
@@ -175,12 +175,15 @@ export function crearEntorno(o: OpcionesEntorno): Entorno {
 /**
  * Disparo de GitHub según la configuración, o `undefined` si queda deshabilitado (parámetro o secreto vacíos o con forma
  * inválida, emulador o pruebas: ahí nunca se llama a la red real). `avisar` recibe un texto fijo, nunca el valor del token.
+ * `ambiente` es el de estas funciones (CONSTRUCTOR_SITIO_APP_ENV, que fija preparar-despliegue-firebase.sh según el
+ * despliegue): en production el dispatch lleva `ambiente: production`; un valor desconocido deshabilita el disparo.
  */
 export function disparoSitioDeConfiguracion(
   repo: string,
   token: string,
   env: Readonly<Record<string, string | undefined>>,
   avisar: (mensaje: string) => void,
+  ambiente = 'staging',
 ): DisparoGithub | undefined {
   if (esEntornoDePruebas(env)) return undefined;
   const r = repo.trim();
@@ -193,7 +196,12 @@ export function disparoSitioDeConfiguracion(
     avisar('disparo de reconstrucción deshabilitado: GITHUB_REPO_SITIO o GITHUB_DISPARO_SITIO tienen una forma inválida');
     return undefined;
   }
-  return crearDisparoGithub({ repo: r, token: t });
+  const a = ambiente.trim();
+  if (!ambienteValido(a)) {
+    avisar('disparo de reconstrucción deshabilitado: CONSTRUCTOR_SITIO_APP_ENV no es staging ni production');
+    return undefined;
+  }
+  return crearDisparoGithub({ repo: r, token: t, ambiente: a });
 }
 
 let disparoUnico: { readonly valor: DisparoGithub | undefined } | undefined;
@@ -201,7 +209,10 @@ let disparoUnico: { readonly valor: DisparoGithub | undefined } | undefined;
 /** Disparo de esta instancia (una sola construcción y un solo log informativo por instancia). Solo `temporizadorSitio` tiene el secreto. */
 export function disparoSitioDeLaInstancia(): DisparoGithub | undefined {
   disparoUnico ??= {
-    valor: disparoSitioDeConfiguracion(PARAMETROS.githubRepoSitio.value(), SECRETOS.disparoSitio.value(), process.env, (m) => logger.info(m)),
+    valor: disparoSitioDeConfiguracion(
+      PARAMETROS.githubRepoSitio.value(), SECRETOS.disparoSitio.value(), process.env, (m) => logger.info(m),
+      PARAMETROS.constructorSitioAppEnv.value(),
+    ),
   };
   return disparoUnico.valor;
 }

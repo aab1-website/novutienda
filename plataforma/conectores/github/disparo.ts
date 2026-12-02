@@ -35,10 +35,28 @@ export interface OpcionesDisparo {
   readonly ahora?: () => number;
   /** Tiempo máximo por intento. Por defecto 10 s. */
   readonly tiempoMaximoMs?: number;
+  /**
+   * Ambiente de las funciones que disparan (staging | production). Por defecto staging, cuyo cuerpo no cambia (sin la entrada
+   * `ambiente`: el workflow la toma como staging). En production el cuerpo lleva `ambiente: production`.
+   */
+  readonly ambiente?: AmbienteDisparo;
+}
+
+export type AmbienteDisparo = 'staging' | 'production';
+export const AMBIENTES_DISPARO: readonly AmbienteDisparo[] = ['staging', 'production'];
+
+export function ambienteValido(ambiente: string): ambiente is AmbienteDisparo {
+  return (AMBIENTES_DISPARO as readonly string[]).includes(ambiente);
+}
+
+/** Cuerpo exacto del dispatch. staging: el contrato original, sin `ambiente`; production: con `ambiente: production`. */
+export function cuerpoDisparo(ambiente: AmbienteDisparo = 'staging'): string {
+  const inputs = ambiente === 'production' ? { clave: CLAVE_COLA_PENDIENTES, ambiente } : { clave: CLAVE_COLA_PENDIENTES };
+  return JSON.stringify({ ref: RAMA_SITIO, inputs });
 }
 
 export class ConfiguracionDisparoInvalida extends Error {
-  constructor(que: 'repo' | 'token') {
+  constructor(que: 'repo' | 'token' | 'ambiente') {
     super(`Configuración del disparo de GitHub inválida: ${que}`);
     this.name = 'ConfiguracionDisparoInvalida';
   }
@@ -72,12 +90,14 @@ const reintentable = (estado: number): boolean => estado === 429 || estado >= 50
 export function crearDisparoGithub(o: OpcionesDisparo): DisparoGithub {
   if (!repoValido(o.repo)) throw new ConfiguracionDisparoInvalida('repo');
   if (!tokenValido(o.token)) throw new ConfiguracionDisparoInvalida('token');
+  const ambiente = o.ambiente ?? 'staging';
+  if (!ambienteValido(ambiente)) throw new ConfiguracionDisparoInvalida('ambiente');
   const fetchFn: FetchDisparo = o.fetchFn ?? ((url, init) => fetch(url, init));
   const esperar = o.esperar ?? esperaReal;
   const ahora = o.ahora ?? Date.now;
   const tiempoMaximo = o.tiempoMaximoMs ?? TIEMPO_MAXIMO_POR_DEFECTO_MS;
   const url = `https://api.github.com/repos/${o.repo}/actions/workflows/${WORKFLOW_SITIO}/dispatches`;
-  const cuerpo = JSON.stringify({ ref: RAMA_SITIO, inputs: { clave: CLAVE_COLA_PENDIENTES } });
+  const cuerpo = cuerpoDisparo(ambiente);
   const cabeceras = {
     Authorization: `Bearer ${o.token}`,
     Accept: 'application/vnd.github+json',

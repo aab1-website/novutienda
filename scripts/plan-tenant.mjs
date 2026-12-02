@@ -1,28 +1,30 @@
-// Asigna el plan `pruebas` o `base` a un tenant (campo `plan` de `tenants/{t}`). Solo staging o emulador.
+// Asigna el plan `pruebas` o `base` a un tenant (campo `plan` de `tenants/{t}`). Producción solo con `--plan base`.
 //
 //   node scripts/plan-tenant.mjs <tenant> --proyecto <id> --plan pruebas|base            muestra lo que haría (no escribe)
 //   node scripts/plan-tenant.mjs <tenant> --proyecto <id> --plan pruebas|base --aplicar   escribe y audita
+//   (producción: NOVUTIENDA_AMBIENTE=produccion, GCP_PROJECT_ID_PROD y --confirmar-produccion)
 //
-// Entorno (scripts/guardia-operador.mjs `validarEntorno`): GOOGLE_CLOUD_PROJECT igual a --proyecto; NOVUTIENDA_AMBIENTE=staging con
-// GCP_PROJECT_ID_STAGING, o emulador con proyecto demo-*. Rechaza producción. No imprime identificadores ni datos personales.
+// Entorno (scripts/guardia-operador.mjs `validarEntornoAlta`, como alta-tenant): GOOGLE_CLOUD_PROJECT igual a --proyecto; staging, emulador o,
+// de forma explícita, producción (GCP_PROJECT_ID_PROD y --confirmar-produccion). No imprime identificadores ni datos personales.
 // La lógica vive en plataforma/operador/plan.ts (pura, con la base inyectable).
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { cargarManifiestos } from './generar-reglas.mjs';
-import { validarEntorno } from './guardia-operador.mjs';
+import { validarEntornoAlta } from './guardia-operador.mjs';
 
 const falla = (mensaje) => {
   console.error(`plan-tenant: ${mensaje}`);
   process.exit(1);
 };
 
-const USO = 'uso: plan-tenant.mjs <tenant> --proyecto <id> --plan pruebas|base [--aplicar]';
+const USO = 'uso: plan-tenant.mjs <tenant> --proyecto <id> --plan pruebas|base [--aplicar] [--confirmar-produccion]';
 const args = process.argv.slice(2);
 let tenant;
 let proyectoArg;
 let plan;
 let aplicar = false;
+let confirmarProduccion = false;
 for (let i = 0; i < args.length; i += 1) {
   const a = args[i];
   if (a === '--proyecto') {
@@ -32,6 +34,7 @@ for (let i = 0; i < args.length; i += 1) {
     i += 1;
     plan = args[i];
   } else if (a === '--aplicar') aplicar = true;
+  else if (a === '--confirmar-produccion') confirmarProduccion = true;
   else if (a.startsWith('--') || tenant !== undefined) falla(USO);
   else tenant = a;
 }
@@ -40,7 +43,7 @@ if (!/^[a-z0-9][a-z0-9-]{0,62}$/.test(tenant)) falla('el tenant no es un identif
 let proyecto;
 let ambiente;
 try {
-  ({ proyecto, ambiente } = validarEntorno({ proyectoArg, hostsEmulador: ['FIRESTORE_EMULATOR_HOST'] }));
+  ({ proyecto, ambiente } = validarEntornoAlta({ proyectoArg, confirmarProduccion, hostsEmulador: ['FIRESTORE_EMULATOR_HOST'] }));
 } catch (e) {
   falla(e instanceof Error ? e.message : 'entorno inválido');
 }
