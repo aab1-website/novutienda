@@ -26,7 +26,7 @@ const ACEPTA_VIDEO = 'video/mp4,video/x-m4v,video/quicktime,video/webm,.m4v';
 /** Solo los campos editables viajan al servidor (esquema estricto): no los de almacenamiento (version, por…). */
 const editable = (f: FichaWeb): FichaWeb => ({ slug: f.slug, descripcion: f.descripcion, garantia: f.garantia, medios: f.medios.map((m) => ({ medioId: m.medioId, alt: m.alt })), seo: { titulo: f.seo.titulo, descripcion: f.seo.descripcion }, ...viñetasParaEnviar(f.caracteristicas), estado: f.estado });
 const igual = (a: FichaWeb, b: FichaWeb): boolean => JSON.stringify(editable(a)) === JSON.stringify(editable(b));
-const porDefecto = (p: ProductoPanel): FichaWeb => ({ slug: slugDe(p.nombre), descripcion: '', garantia: p.garantiaMeses ? `${p.garantiaMeses} meses` : '', medios: [], seo: { titulo: p.nombre.slice(0, TOPES_FICHA.seoTitulo), descripcion: '' }, estado: 'borrador' });
+const porDefecto = (p: ProductoPanel): FichaWeb => ({ slug: slugDe(p.nombre), descripcion: '', garantia: p.garantiaMeses ? `${p.garantiaMeses} meses` : '', medios: [], seo: { titulo: '', descripcion: '' }, estado: 'borrador' });
 const plural = (n: number, uno: string, varios: string): string => `${String(n)} ${n === 1 ? uno : varios}`;
 const medidas = (m: Medio): string => `${String(m.ancho)} × ${String(m.alto)}${m.duracionSeg !== undefined ? `, ${String(Math.round(m.duracionSeg))} s` : ''} · ${formatoBytes(m.bytesOriginal)}`;
 
@@ -381,7 +381,7 @@ function PanelFicha({ producto, modo, marcarVisible = false, alCerrar, alCerrarE
           <Campo etiqueta="Garantía (texto)" valor={f.garantia} tope={TOPES_FICHA.garantia} error={errores['garantia']} onInput={(v) => cambiar({ garantia: v })} />
           <ListaViñetas valor={f.caracteristicas ?? []} errores={errores} onCambio={(v) => cambiar({ caracteristicas: v })} />
           <Area etiqueta="Descripción del producto" valor={f.descripcion} filas={5} tope={TOPES_FICHA.descripcion} error={errores['descripcion']} onInput={(v) => cambiar({ descripcion: v })} />
-          <Campo etiqueta="Título para buscadores" valor={f.seo.titulo} tope={TOPES_FICHA.seoTitulo} error={errores['seo.titulo']} onInput={(v) => cambiar({ seo: { ...f.seo, titulo: v } })} />
+          <Campo etiqueta="Título para buscadores" valor={f.seo.titulo} placeholder={producto.nombre.slice(0, TOPES_FICHA.seoTitulo)} ayuda="Opcional. Si lo deja vacío, el sitio usa el nombre del producto y lo sigue si usted lo cambia en Inventario." tope={TOPES_FICHA.seoTitulo} error={errores['seo.titulo']} onInput={(v) => cambiar({ seo: { ...f.seo, titulo: v } })} />
           <Campo etiqueta="Descripción para buscadores" valor={f.seo.descripcion} tope={TOPES_FICHA.seoDescripcion} error={errores['seo.descripcion']} onInput={(v) => cambiar({ seo: { ...f.seo, descripcion: v } })} />
         </section>
         {accion.error !== null && <Alerta>{accion.error}</Alerta>}

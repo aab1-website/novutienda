@@ -126,6 +126,18 @@ describe('panel lateral de la ficha', () => {
     const envio = e.api.llamadas.find((l) => l.nombre === 'guardarFicha');
     expect(Object.keys((envio?.entrada as { ficha: object }).ficha).sort()).toEqual(['descripcion', 'estado', 'garantia', 'medios', 'seo', 'slug']);
   });
+  it('una ficha nueva no precarga el título para buscadores: queda vacío con el nombre como sugerencia', async () => {
+    const e = crearEntorno('sup');
+    ver(e);
+    const u = userEvent.setup();
+    await abrir(u, 'Editar página', TV);
+    const campo = (await screen.findByLabelText(/Título para buscadores/)) as HTMLInputElement;
+    expect(campo.value).toBe('');
+    expect(campo.placeholder).toBe(TV);
+    await u.click(screen.getByRole('button', { name: 'Guardar' }));
+    expect(await screen.findByText(/Página guardada/)).toBeTruthy();
+    expect((await e.api.llamar('listarFichas', {}))[0]?.ficha.seo.titulo).toBe('');
+  });
   it('si el servidor rechaza el archivo, muestra su motivo con «Elegir otro archivo», sin «Reintentar», y no agrega el medio', async () => {
     const e = crearEntorno('sup');
     e.api.estado.disparador.rechazo = 'El archivo no es una imagen válida';
