@@ -48,7 +48,8 @@ export function construirCsp(o: OpcionesCsp): string {
     dir('media-src', "'self'", medios),
     "font-src 'self'",
     dir('connect-src', "'self'",
-      g && ['https://www.google-analytics.com', 'https://*.google-analytics.com', 'https://*.analytics.google.com', 'https://www.googletagmanager.com'],
+      // GA4 con «señales de Google» envía a analytics.google.com (dominio raíz): el comodín `*.` no lo cubre.
+      g && ['https://www.google-analytics.com', 'https://*.google-analytics.com', 'https://analytics.google.com', 'https://*.analytics.google.com', 'https://www.googletagmanager.com'],
       m && ['https://www.facebook.com', 'https://connect.facebook.net'],
       t && 'https://analytics.tiktok.com',
       rc && 'https://www.google.com',

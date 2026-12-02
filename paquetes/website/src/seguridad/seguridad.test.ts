@@ -38,6 +38,13 @@ describe('CSP', () => {
     expect(conMedios).toContain("media-src 'self' https://medios.ejemplo.invalid");
     expect(conMedios).toContain('https://www.google.com/recaptcha/');
   });
+  it('con Google Analytics admite analytics.google.com (dominio raíz) en connect-src, pero no www.google.com', () => {
+    const csp = construirCsp({ hashesScript: [], medicion: { ...nada, google: 'G-EJEMPLO00' }, recaptcha: false, origenMedios: null });
+    const connect = csp.split('; ').find((d) => d.startsWith('connect-src ')) ?? '';
+    expect(connect.split(' ')).toContain('https://analytics.google.com');
+    expect(connect).not.toContain('https://www.google.com');
+    expect(construirCsp({ hashesScript: [], medicion: nada, recaptcha: false, origenMedios: null })).not.toContain('analytics.google.com');
+  });
   it('App Check agrega solo firebaseappcheck.googleapis.com a connect-src y habilita reCAPTCHA Enterprise; sin él, nada', () => {
     const sin = construirCsp({ hashesScript: [], medicion: nada, recaptcha: false, origenMedios: null });
     expect(sin).not.toContain('firebaseappcheck');
