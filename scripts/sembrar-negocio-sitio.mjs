@@ -1,4 +1,4 @@
-// Siembra `tenants/{t}/sitio/negocio` (versión 1) desde un JSON por entrada estándar. Solo staging o emulador.
+// Siembra `tenants/{t}/sitio/negocio` (versión 1) desde un JSON por entrada estándar. Staging, emulador o producción explícita.
 //
 //   node scripts/sembrar-negocio-sitio.mjs <tenant> --proyecto <id> < negocio.json            prueba en seco (no escribe)
 //   node scripts/sembrar-negocio-sitio.mjs <tenant> --proyecto <id> --aplicar < negocio.json  escribe la versión 1 y audita
@@ -7,14 +7,14 @@
 // se ignoran: no se guardan. No escribe `publicado/negocio`: lo publicado se genera con Publicar en la consola.
 // Códigos de salida: 0 = listo (en seco o aplicado); 1 = error (entorno, uso, JSON o datos inválidos, Firebase); 2 = ya existe
 // `sitio/negocio` (no se escribe nada).
-// Entorno (scripts/guardia-operador.mjs `validarEntorno`): GOOGLE_CLOUD_PROJECT igual a --proyecto; NOVUTIENDA_AMBIENTE=staging con
-// GCP_PROJECT_ID_STAGING, o emulador con proyecto demo-*. Rechaza producción. Nunca imprime valores del JSON ni identificadores:
+// Entorno (scripts/guardia-operador.mjs `validarEntornoAlta`, como alta-tenant): GOOGLE_CLOUD_PROJECT igual a --proyecto; staging, emulador o,
+// de forma explícita, producción (GCP_PROJECT_ID_PROD y --confirmar-produccion). Nunca imprime valores del JSON ni identificadores:
 // solo nombres de campo y rutas. La lógica vive en plataforma/operador/negocio-sitio.ts (pura, con la base inyectable).
 import { readSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { cargarManifiestos } from './generar-reglas.mjs';
-import { validarEntorno } from './guardia-operador.mjs';
+import { validarEntornoAlta } from './guardia-operador.mjs';
 
 const MAX_BYTES = 256 * 1024;
 const falla = (mensaje, codigo = 1) => {
@@ -22,17 +22,19 @@ const falla = (mensaje, codigo = 1) => {
   process.exit(codigo);
 };
 
-const USO = 'uso: sembrar-negocio-sitio.mjs <tenant> --proyecto <id> [--aplicar] < negocio.json';
+const USO = 'uso: sembrar-negocio-sitio.mjs <tenant> --proyecto <id> [--aplicar] [--confirmar-produccion] < negocio.json';
 const args = process.argv.slice(2);
 let tenant;
 let proyectoArg;
 let aplicar = false;
+let confirmarProduccion = false;
 for (let i = 0; i < args.length; i += 1) {
   const a = args[i];
   if (a === '--proyecto') {
     i += 1;
     proyectoArg = args[i];
   } else if (a === '--aplicar') aplicar = true;
+  else if (a === '--confirmar-produccion') confirmarProduccion = true;
   else if (a.startsWith('--') || tenant !== undefined) falla(USO);
   else tenant = a;
 }
@@ -40,7 +42,7 @@ if (tenant === undefined) falla(USO);
 if (!/^[a-z0-9][a-z0-9-]{0,62}$/.test(tenant)) falla('el tenant no es un identificador válido');
 let proyecto;
 try {
-  ({ proyecto } = validarEntorno({ proyectoArg, hostsEmulador: ['FIRESTORE_EMULATOR_HOST'] }));
+  ({ proyecto } = validarEntornoAlta({ proyectoArg, confirmarProduccion, hostsEmulador: ['FIRESTORE_EMULATOR_HOST'] }));
 } catch (e) {
   falla(e instanceof Error ? e.message : 'entorno inválido');
 }
