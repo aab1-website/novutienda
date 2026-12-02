@@ -7,7 +7,7 @@ import {
   categoriasDeInforme, copiarCatalogo, esIdDePrueba, mapearMedio, mapearProducto, motivoDeOmision,
   type AlmacenCopia, type BaseDatosCatalogo, type Datos, type LectorOrigen, type TipoObjeto,
 } from '../../plataforma/operador/catalogo.js';
-import { leerArgumentos, validarEntornoCopia } from '../../scripts/copiar-catalogo.mjs';
+import { copiarSinTokens, leerArgumentos, sinIdentificadores, validarEntornoCopia } from '../../scripts/copiar-catalogo.mjs';
 import { DobleDb } from '../limites/doble-db.js';
 
 const T = 'tienda-a';
@@ -85,6 +85,8 @@ describe('filtro', () => {
     expect(motivoDeOmision('a', producto({ activo: false }), CLAVES)).toBe('inactivo');
     expect(motivoDeOmision('prueba-1', producto(), CLAVES)).toBe('prueba');
     expect(motivoDeOmision('a', producto({ sku: '' }), CLAVES)).toBe('sin-sku');
+    for (const sku of ['con espacio', '-empieza', 'a/b', 'ñandú', 'x'.repeat(41)]) expect(motivoDeOmision('a', producto({ sku }), CLAVES)).toBe('sin-sku');
+    expect(motivoDeOmision('a', producto({ sku: 'A.b_c-1' }), CLAVES)).toBeUndefined();
     expect(motivoDeOmision('a', producto({ categoria: 'Con Espacios' }), CLAVES)).toBe('categoria-invalida');
     expect(motivoDeOmision('a', producto({ precioUSD: { bo: 1 } }), CLAVES)).toBe('precio-incompatible');
     expect(motivoDeOmision('a', producto({ precioUSD: { ...precio(), extra: 1 } }), CLAVES)).toBe('precio-incompatible');
@@ -287,5 +289,39 @@ describe('guardia de producción en los scripts del alta', () => {
   it('plan-tenant sigue rechazando el plan pruebas fuera de staging', () => {
     // La guardia de entorno exige confirmación primero; el rechazo del plan lo cubre plan-tenant.test.ts (`ambiente` distinto de staging).
     expect(correr('plan-tenant.mjs', ['tienda-a', '--proyecto', 'proyecto-destino', '--plan', 'pruebas']).status).toBe(1);
+  });
+});
+
+describe('script: objetos y errores', () => {
+  const destinoCon = (metadata: Record<string, unknown> | null | undefined) => {
+    const llamadas: unknown[] = [];
+    return { llamadas, archivo: { getMetadata: async () => [{ metadata }] as [{ metadata?: Record<string, unknown> | null }], setMetadata: async (m: unknown) => void llamadas.push(m) } };
+  };
+  it('quita firebaseStorageDownloadTokens del destino tras copiar', async () => {
+    const d = destinoCon({ firebaseStorageDownloadTokens: 'secreto', otro: 'x' });
+    let copiado = false;
+    await copiarSinTokens({ copy: async () => void (copiado = true) }, d.archivo);
+    expect(copiado).toBe(true);
+    expect(d.llamadas).toEqual([{ metadata: { firebaseStorageDownloadTokens: null } }]);
+  });
+  it('no toca los metadatos si no hay tokens', async () => {
+    for (const m of [{ otro: 'x' }, null, undefined]) {
+      const d = destinoCon(m);
+      await copiarSinTokens({ copy: async () => undefined }, d.archivo);
+      expect(d.llamadas).toEqual([]);
+    }
+  });
+  it('un error sin código sale genérico y el original queda en cause', async () => {
+    const original = new Error('fallo en proyecto-secreto');
+    const e = await sinIdentificadores(async () => { throw original; }).catch((x: unknown) => x as Error);
+    expect(e.message).toBe('error de Firebase (desconocido)');
+    expect(e.cause).toBe(original);
+    const c = await sinIdentificadores(async () => { throw Object.assign(new Error('x proyecto-secreto'), { code: 'aborted' }); }).catch((x: unknown) => x as Error);
+    expect(c.message).toBe('error de Firebase (aborted)');
+  });
+  it('los errores propios de la copia pasan tal cual', async () => {
+    const e = await copiarCatalogo({ tenantId: 'A B', origen: origenDe({}), db: baseDe(new DobleDb()), almacen: almacenDe(new Set()).almacen, operador: '', conExistencias: false, aplicar: false }).then(() => new Error('no falló'), (x: unknown) => x as Error);
+    expect(e.name).toBe('ErrorCopia');
+    expect((await sinIdentificadores(async () => { throw e; }).catch((x: unknown) => x as Error)).message).toBe(e.message);
   });
 });

@@ -16,7 +16,7 @@
 // públicos de medios). La credencial (ADC) necesita leer el origen y escribir el destino. Nunca imprime ids ni rutas: solo conteos;
 // el detalle por producto va al archivo de `--informe` (permisos 0600, fuera del repositorio).
 // Códigos de salida: 0 = listo; 1 = error de uso, entorno o Firebase.
-import { chmodSync, writeFileSync } from 'node:fs';
+import { chmodSync, renameSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { cargarManifiestos } from './generar-reglas.mjs';
@@ -75,15 +75,30 @@ export function leerArgumentos(args) {
   return r;
 }
 
-// Los errores de Firebase suelen traer el id del proyecto: solo se muestra su código.
-const sinIdentificadores = async (fn) => {
+/**
+ * Los errores de Firebase suelen traer el id del proyecto: solo se muestra su código, o un mensaje genérico si no lo tienen.
+ * Los `ErrorCopia` (mensajes propios, sin identificadores) pasan tal cual; el original va solo en `cause`.
+ */
+export const sinIdentificadores = async (fn) => {
   try {
     return await fn();
   } catch (e) {
-    if (e instanceof Error && !('code' in e)) throw e;
+    if (e instanceof Error && e.name === 'ErrorCopia') throw e;
     throw new Error(`error de Firebase (${e && typeof e === 'object' && 'code' in e ? String(e.code) : 'desconocido'})`, { cause: e });
   }
 };
+
+/**
+ * Copia un objeto en el servicio y deja el destino sin `firebaseStorageDownloadTokens`: esos tokens dan acceso por URL
+ * al original y no deben viajar a producción. Recibe los dos archivos (Storage o dobles).
+ */
+export async function copiarSinTokens(origen, destino) {
+  await origen.copy(destino);
+  const [meta] = await destino.getMetadata();
+  if (meta?.metadata !== undefined && meta.metadata !== null && 'firebaseStorageDownloadTokens' in meta.metadata) {
+    await destino.setMetadata({ metadata: { firebaseStorageDownloadTokens: null } });
+  }
+}
 
 async function principal() {
   let a;
@@ -91,7 +106,10 @@ async function principal() {
   try {
     a = leerArgumentos(process.argv.slice(2));
     entorno = validarEntornoCopia({ proyectoArg: a.proyectoArg, aplicar: a.aplicar, confirmarProduccion: a.confirmarProduccion });
-    if (a.informe !== undefined) exigirFueraDelRepositorio(resolve(a.informe), 'el archivo de informe');
+    if (a.informe !== undefined) {
+      exigirFueraDelRepositorio(resolve(a.informe), 'el archivo de informe');
+      exigirFueraDelRepositorio(`${resolve(a.informe)}.tmp`, 'el archivo temporal del informe');
+    }
   } catch (e) {
     falla(e instanceof Error ? e.message : 'entorno inválido');
   }
@@ -151,7 +169,7 @@ async function principal() {
       sinIdentificadores(async () => {
         if (await iguales(tipo, ruta)) return 'ya-estaba';
         // Copia en el servicio, sin descargar: conserva el tipo de contenido y la caché del objeto de origen.
-        await archivoOrigen(tipo, ruta).copy(archivoDestino(tipo, ruta));
+        await copiarSinTokens(archivoOrigen(tipo, ruta), archivoDestino(tipo, ruta));
         return 'copiado';
       }),
   };
@@ -181,10 +199,12 @@ async function principal() {
   console.log(`copiar-catalogo: medios creados ${r.medios.creados}, ya estaban ${r.medios.yaEstaban}, inválidos ${r.medios.invalidos}; objetos ${a.aplicar ? 'copiados' : 'por copiar'} ${r.medios.objetosCopiados}, ya estaban ${r.medios.objetosYaEstaban}, faltan en origen ${r.medios.objetosFaltantesEnOrigen}.`);
   console.log(`copiar-catalogo: existencias ${a.conExistencias ? `copiadas en ${r.existencias.productosConStock} productos; con serie sin stock ${r.existencias.conSerieSinStock}` : 'en 0 (use --con-existencias para copiarlas)'}; categorías ${r.categorias.length}.`);
   if (a.informe !== undefined) {
-    // 0600 antes de escribir el contenido: el informe lista ids de productos y categorías.
+    // Temporal con 0600 desde su creación y luego rename: el informe nunca existe con permisos más amplios.
     const destino = resolve(a.informe);
-    writeFileSync(destino, `${JSON.stringify(r, null, 2)}\n`, { mode: 0o600 });
-    chmodSync(destino, 0o600);
+    const temporal = `${destino}.tmp`;
+    writeFileSync(temporal, `${JSON.stringify(r, null, 2)}\n`, { mode: 0o600 });
+    chmodSync(temporal, 0o600);
+    renameSync(temporal, destino);
     console.log('copiar-catalogo: informe escrito.');
   } else console.log('copiar-catalogo: sin informe de archivo (use --informe <ruta> para el detalle y las categorías).');
   console.log(a.aplicar ? 'copiar-catalogo: aplicado.' : 'copiar-catalogo: simulacro, sin escritura (use --aplicar --confirmar-produccion para escribir).');

@@ -11,3 +11,8 @@ export function leerArgumentos(args: readonly string[]): {
   aplicar: boolean;
   confirmarProduccion: boolean;
 };
+export function sinIdentificadores<T>(fn: () => Promise<T>): Promise<T>;
+export function copiarSinTokens(
+  origen: { copy(destino: unknown): Promise<unknown> },
+  destino: { getMetadata(): Promise<[{ metadata?: Record<string, unknown> | null }]>; setMetadata(m: unknown): Promise<unknown> },
+): Promise<void>;

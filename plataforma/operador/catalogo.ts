@@ -17,6 +17,11 @@ import { PLANES, claveDePrecio, comercialDe, esCategoriaValida, esPlanId, esTena
 import type { TransaccionAuditoria } from '@novutienda/nucleo';
 import { operadorDe } from './personal.js';
 
+/** Error propio de la copia: su mensaje no lleva identificadores y puede mostrarse tal cual. */
+export class ErrorCopia extends Error {
+  override readonly name = 'ErrorCopia';
+}
+
 export type Datos = Readonly<Record<string, unknown>>;
 
 /** Lectura del proyecto de origen (solo lectura). */
@@ -61,7 +66,8 @@ const entero = (x: unknown): x is number => typeof x === 'number' && Number.isSa
 export function motivoDeOmision(id: string, p: Datos, clavesPrecio: readonly string[]): MotivoOmision | undefined {
   if (p['activo'] !== true) return 'inactivo';
   if (esIdDePrueba(id)) return 'prueba';
-  if (typeof p['sku'] !== 'string' || p['sku'] === '') return 'sin-sku';
+  // Misma regla que `esSku` de Inventarios (ids.ts): si no la cumple, el módulo dueño rechazaría el producto.
+  if (typeof p['sku'] !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9._-]{0,39}$/.test(p['sku'])) return 'sin-sku';
   if (typeof p['categoria'] !== 'string' || !esCategoriaValida(p['categoria'])) return 'categoria-invalida';
   const precio = p['precioUSD'];
   if (!esObjeto(precio)) return 'precio-incompatible';
@@ -212,21 +218,21 @@ interface Plan {
 
 export async function copiarCatalogo(o: OpcionesCopia): Promise<InformeCatalogo> {
   const t = o.tenantId;
-  if (!esTenantIdValido(t)) throw new Error('el tenant no es un identificador válido');
+  if (!esTenantIdValido(t)) throw new ErrorCopia('el tenant no es un identificador válido');
   const operador = operadorDe(o.operador);
 
   // Tenant de destino: debe existir (alta hecha) y fija mercados y tope de productos.
   const tenantDestino = await o.db.runTransaction((tx) => tx.get(`tenants/${t}`));
-  if (!tenantDestino.existe) throw new Error('el tenant de destino no existe: corra el alta antes');
+  if (!tenantDestino.existe) throw new ErrorCopia('el tenant de destino no existe: corra el alta antes');
   const valido = validarTenant(tenantDestino.data());
-  if (!valido.ok) throw new Error('el tenant de destino no es válido');
+  if (!valido.ok) throw new ErrorCopia('el tenant de destino no es válido');
   const comercial = comercialDe(valido.valor);
-  if (!comercial.ok) throw new Error('el tenant de destino no tiene configuración comercial válida');
+  if (!comercial.ok) throw new ErrorCopia('el tenant de destino no tiene configuración comercial válida');
   const clavesPrecio = comercial.valor.mercados.map((m) => claveDePrecio(m.id));
   const plan = valido.valor.plan;
-  if (!esPlanId(plan)) throw new Error('el tenant de destino no tiene un plan válido');
+  if (!esPlanId(plan)) throw new ErrorCopia('el tenant de destino no tiene un plan válido');
   const tope = PLANES[plan].productos;
-  if ((await o.origen.leer(`tenants/${t}`)) === undefined) throw new Error('el tenant de origen no existe');
+  if ((await o.origen.leer(`tenants/${t}`)) === undefined) throw new ErrorCopia('el tenant de origen no existe');
 
   const enOrigen = await o.origen.listar(rutaT(t, 'productos'));
   const omitidos = Object.fromEntries(OMISIONES.map((m) => [m, 0])) as Record<MotivoOmision, number>;
@@ -312,7 +318,7 @@ export async function copiarCatalogo(o: OpcionesCopia): Promise<InformeCatalogo>
       const skuAjeno = skuDoc !== undefined && skuDoc['productoId'] !== pl.id;
       const contador = (await tx.get(rutaT(t, 'contadores/uso'))).data() ?? {};
       const usado = contador['productos'] ?? 0;
-      if (typeof usado !== 'number' || !Number.isSafeInteger(usado) || usado < 0) throw new Error('el contador de productos del destino está dañado');
+      if (typeof usado !== 'number' || !Number.isSafeInteger(usado) || usado < 0) throw new ErrorCopia('el contador de productos del destino está dañado');
       const fichaDestino = pl.ficha === undefined ? undefined : await tx.get(rutaT(t, `fichasWeb/${pl.id}`));
       const slugs = pl.ficha === undefined ? undefined : (await tx.get(rutaT(t, 'sitio/slugs'))).data();
       const uso = (await tx.get(rutaT(t, 'uso/medios'))).data();
@@ -323,7 +329,7 @@ export async function copiarCatalogo(o: OpcionesCopia): Promise<InformeCatalogo>
       if (existe) salida.producto = 'ya-estaba';
       else if (skuAjeno) return { ...salida, producto: 'sku-ocupado' as const };
       else {
-        if (usado + 1 > tope) throw new Error('el plan del destino no admite más productos');
+        if (usado + 1 > tope) throw new ErrorCopia('el plan del destino no admite más productos');
         salida.producto = 'creado';
       }
       if (!o.aplicar) return planDeSimulacro(salida, pl, fichaDestino?.existe, slugs, mediosDestino);
