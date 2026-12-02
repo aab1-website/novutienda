@@ -6,8 +6,8 @@
 # Flujo (ver 00-gobernanza/02-flujo-git-y-versionado.md):
 #   PR → main ............ preparar, calidad, seguridad-estatica, construir
 #   push main ............ + desplegar-staging → dast-y-humo
-#   push tag v* .......... + desplegar-produccion (Environment production)
-#                            → post-despliegue (health check + rollback)
+#   push tag v* .......... + desplegar-produccion (Environment production:
+#                            despliegue, humo y rollback del panel) → post-despliegue (registro)
 #   workflow_dispatch .... Modo B0: producción manual con confirmar=DESPLEGAR
 #
 # Identidad: Workload Identity Federation (sin JSON de service account).
@@ -58,7 +58,7 @@
 #     compila solo el panel (sin dist/website ni SITIO_CONTENIDO);
 #     desplegar-produccion publica hosting:panel, functions, firestore y storage,
 #     exige la lista permitida de staging en FIREBASE_DEPLOY_ONLY y guarda copia
-#     previa solo del panel; post-despliegue revierte solo el panel. El sitio lo
+#     previa solo del panel; el humo y el rollback (solo el panel) corren en ese mismo job. El sitio lo
 #     despliega reconstruir-sitio.yml (ambiente production, sobre el tag en vivo).
 #     Primer tag: docs/produccion/primer-tag.md (arranque del sitio).
 #   - constructor-sitio (2026-11-21, plan Cloud Build P2): solo en push a main;
@@ -1129,8 +1129,8 @@ jobs:
     name: desplegar-produccion
     needs: [calidad, seguridad-estatica, construir, exigir-dast-staging]
     outputs:
-      panel: ${{ steps.sitios.outputs.panel }}
-      panel_url: ${{ steps.sitios.outputs.panel_url }}
+      # true | false (vacío si el job falló antes del humo): lo registra post-despliegue.
+      salud: ${{ steps.salud.outputs.ok }}
     if: >-
       (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
         && !contains(github.ref_name, '-') && vars.MODO != 'B0')
@@ -1261,12 +1261,10 @@ jobs:
             exit 1
           fi
           bash .github/scripts/preparar-despliegue-firebase.sh
-          # post-despliegue no declara Environment: recibe los ids por salida.
-          { echo "panel=$PANEL_ID"; echo "panel_url=$PANEL_URL"; } >> "$GITHUB_OUTPUT"
 
       - name: Conservar copia de la versión actual del panel (canal "previa" para rollback)
-        # D7: clona el panel en vivo a un canal de larga duración; si el health
-        # check posterior falla, post-despliegue lo vuelve a clonar sobre live.
+        # D7: clona el panel en vivo a un canal de larga duración; si el humo
+        # posterior falla, el paso de rollback de este job lo vuelve a clonar sobre live.
         # Solo el panel: el sitio del tenant no se despliega aquí y su copia
         # previa la guarda reconstruir-sitio.yml (clonarlo aquí la pisaría).
         # Ver 01-seguridad/06-rollback-e-incidentes.md.
@@ -1314,34 +1312,19 @@ jobs:
 
           echo "### Producción desplegada: $URL_PROD (${GITHUB_REF_NAME})" >> "$GITHUB_STEP_SUMMARY"
 
-  # ---------------------------------------------------------------------------
-  # Fase 7 — post-despliegue: health check con reintentos; si falla, rollback
-  # y registro del Deployment. El Environment ya crea un Deployment de GitHub;
-  # aquí se registra además el resultado de la verificación (útil en Modo B0).
-  # ---------------------------------------------------------------------------
-  post-despliegue:
-    name: post-despliegue
-    needs: desplegar-produccion
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    permissions:
-      contents: read
-      id-token: write
-      deployments: write
-    steps:
-      - name: Checkout (script de humo)
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ inputs.tag || github.ref }}
-
-      - name: Health check de producción (sitio /healthz por la función api, y panel)
+      # Humo y rollback DENTRO de desplegar-produccion (y no en post-despliegue):
+      # solo un job con `environment: production` presenta el subject OIDC
+      # `…:environment:production` al que está atada GCP_SA_DEPLOY_PROD y ve las
+      # variables y secretos del Environment (PROD_URL, PANEL_URL, GCP_WIF_PROVIDER).
+      # Un job sin Environment no autenticaría y el rollback fallaría en silencio.
+      - name: Humo de producción (sitio /api/salud por la función api, y panel)
         # Sin la tolerancia de la plantilla (404 en /healthz aceptado si / da
-        # 200): aquí /healthz lo atiende la función api, y un 404 significa que
+        # 200): aquí la salud la atiende la función api, y un 404 significa que
         # Functions o el rewrite no quedaron desplegados.
         id: salud
         env:
           URL: ${{ vars.PROD_URL }}
-          URL_PANEL: ${{ needs.desplegar-produccion.outputs.panel_url }}
+          URL_PANEL: ${{ vars.PANEL_URL }}
           RUTA_SALUD: ${{ vars.HEALTH_PATH || '/api/salud' }}
         run: |
           set -uo pipefail
@@ -1352,24 +1335,17 @@ jobs:
             echo "::error::Producción no superó el humo tras 10 intentos"
           fi
 
-      - name: Autenticar en GCP para rollback
-        if: steps.salud.outputs.ok == 'false'
-        uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3
-        with:
-          workload_identity_provider: ${{ secrets.GCP_WIF_PROVIDER }}
-          service_account: ${{ secrets.GCP_SA_DEPLOY_PROD }}
-
       - name: Rollback de hosting del panel (clonar canal "previa" sobre live)
         # Solo el panel: es el único sitio que despliega este CI. El sitio del
         # tenant tiene su propia copia previa (reconstruir-sitio.yml) y su
         # rollback es por sitio (docs/produccion/reconstruccion-sitio.md).
+        # Usa la autenticación WIF de este mismo job (Environment production).
         if: steps.salud.outputs.ok == 'false'
         env:
           PROYECTO: ${{ vars.GCP_PROJECT_ID_PROD }}
-          PANEL_ID: ${{ needs.desplegar-produccion.outputs.panel }}
+          PANEL_ID: ${{ vars.FIREBASE_SITE_PANEL }}
         run: |
           set -euo pipefail
-          npm i -g "firebase-tools@${FIREBASE_TOOLS_VERSION}"
           # Único procedimiento de rollback del estándar (D7): clonar el canal
           # "previa" guardado antes del deploy sobre live. Si el canal no
           # existe, el rollback es MANUAL: consola Firebase → Hosting →
@@ -1383,12 +1359,38 @@ jobs:
             echo "::error::Rollback automático no disponible en $PANEL_ID. Ejecute el rollback manual: consola Firebase → Hosting → Historial → Revertir. Ver 01-seguridad/06-rollback-e-incidentes.md"
           fi
 
+      - name: Fallar si el humo de producción falló
+        # El job (y su Deployment del Environment) queda en rojo: el rollback del
+        # panel ya se intentó arriba.
+        if: steps.salud.outputs.ok != 'true'
+        run: |
+          echo "::error::Producción no superó el humo; rollback del panel intentado."
+          exit 1
+
+  # ---------------------------------------------------------------------------
+  # Fase 7 — post-despliegue: registra el resultado de la verificación como
+  # Deployment de GitHub (útil en Modo B0 y lo lee reconstruir-sitio.yml). El
+  # humo y el rollback corren en desplegar-produccion (Environment production,
+  # ver allí). Este job no autentica en la nube (sin id-token) ni lee secretos.
+  # ---------------------------------------------------------------------------
+  post-despliegue:
+    name: post-despliegue
+    needs: desplegar-produccion
+    # También si desplegar-produccion falló (humo o despliegue): se registra el fallo.
+    if: >-
+      always() && needs.desplegar-produccion.result != 'skipped'
+      && needs.desplegar-produccion.result != 'cancelled'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      deployments: write
+    steps:
       - name: Registrar resultado del despliegue
-        if: always()
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         env:
-          SALUD_OK: ${{ steps.salud.outputs.ok }}
-          URL_PROD: ${{ vars.PROD_URL }}
+          # Vacía si desplegar-produccion falló antes del humo: se registra fallo.
+          SALUD_OK: ${{ needs.desplegar-produccion.outputs.salud }}
           # El tag desplegado (en workflow_dispatch, el input; context.ref sería la
           # rama). reconstruir-sitio.yml (production) lee de aquí qué tag está en vivo.
           TAG_DESPLEGADO: ${{ inputs.tag || github.ref_name }}
@@ -1405,9 +1407,8 @@ jobs:
             await github.rest.repos.createDeploymentStatus({
               owner: context.repo.owner, repo: context.repo.repo,
               deployment_id: d.id, state: ok ? 'success' : 'failure',
-              environment_url: process.env.URL_PROD,
               log_url: `${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}`,
-              description: ok ? 'Health check correcto' : 'Health check fallido; rollback intentado'
+              description: ok ? 'Health check correcto' : 'Despliegue o health check fallido; rollback del panel intentado si llegó al humo'
             });
             core.summary.addHeading('Post-despliegue')
               .addRaw(ok ? 'Producción verificada correctamente.' : 'FALLO de verificación: revise el rollback.')

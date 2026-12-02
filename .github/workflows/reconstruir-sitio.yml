@@ -244,6 +244,7 @@ jobs:
               [[ "$EVENTO" != "workflow_run" ]] \
                 || { echo "::error::workflow_run es siempre staging."; exit 1; }
               vivo=""
+              intentado=""
               while read -r id ref_dep; do
                 [[ -n "$id" ]] || continue
                 estado="$(gh api "repos/$REPO/deployments/$id/statuses?per_page=1" --jq '.[0].state // ""')"
@@ -251,7 +252,20 @@ jobs:
                   vivo="${ref_dep#refs/tags/}"
                   break
                 fi
+                # Primer despliegue terminado sin éxito (el más reciente): solo lo usa el arranque.
+                if [[ -z "$intentado" && ( "$estado" == "failure" || "$estado" == "error" ) ]]; then
+                  intentado="${ref_dep#refs/tags/}"
+                fi
               done < <(gh api "repos/$REPO/deployments?environment=production&per_page=30" --jq '.[] | "\(.id) \(.ref)"')
+              # Primer tag: desplegar-produccion falla en el humo del sitio porque el
+              # sitio aún no existe, y production no tiene ningún despliegue success.
+              # Solo el arranque (que solo publica reescrituras y una portada neutra,
+              # tras exigir 404 y cero versiones en Hosting) puede usar ese tag; nada
+              # más compila código de un despliegue que no terminó bien.
+              if [[ -z "$vivo" && "$CLAVE" == arranque:* && -n "$intentado" ]]; then
+                echo "::warning::production sin despliegue correcto: el arranque usa el tag del último despliegue terminado ($intentado). Después vuelva a correr desplegar-produccion."
+                vivo="$intentado"
+              fi
               if [[ -z "$vivo" ]]; then
                 if [[ "$pendientes" == "true" ]]; then
                   # Antes del primer tag: el sondeo y el disparo terminan en verde.

@@ -68,7 +68,7 @@ Variables:
 - `FIREBASE_DEPLOY_FORCE` = `true`, como en staging: la función `eventos` declara reintentos y firebase-tools exige `--force` en modo no interactivo.
 - `MEDIOS_BASE_URL`, `MEDIOS_BUCKET_PUBLICO`: punto 5.
 - `RECAPTCHA_CLAVE_SITIO`: clave de sitio de App Check del sitio público.
-- `SITIO_REPO_GITHUB` = `aab1-website/novutienda`: habilita el disparo de la plataforma de producción (llega como `GITHUB_REPO_SITIO`, y el dispatch lleva `ambiente: production`). Requiere el secreto `GITHUB_DISPARO_SITIO` en Secret Manager del proyecto de producción, con un token de grano fino solo con «Actions» de escritura (`pase-a-staging.md` 7.1). Sin ella, la reconstrucción de producción queda solo con el sondeo (hasta 15 minutos más).
+- `SITIO_REPO_GITHUB` = `aab1-website/novutienda`: habilita el disparo de la plataforma de producción (llega como `GITHUB_REPO_SITIO`, y el dispatch lleva `ambiente: production`). Requiere el secreto `GITHUB_DISPARO_SITIO` en Secret Manager del proyecto de producción. Ese token es un **PAT de grano fino** limitado a este repositorio y con **un solo permiso, «Actions: escritura»** (`actions:write`; GitHub agrega por su cuenta «Metadata: lectura»). Sin `contents` ni ningún otro permiso, y con vencimiento (`pase-a-staging.md` 7.1). Si se filtra, solo permite lanzar workflows. Sin ella, la reconstrucción de producción queda solo con el sondeo (hasta 15 minutos más).
 - `APP_CHECK_EXIGIDO` = `true` (opcional: es el valor por defecto en production y cualquier otro falla).
 - Opcionales: `FUNCIONES_SERVICE_ACCOUNT`, `PROXY_SALTOS` (por defecto 2), `TAG_FIRMADO_REQUERIDO`.
 - **No cargar**: `CONSTRUCTOR_SITIO_MODO=google`, `CONSTRUCTOR_SITIO_IMAGEN`, `CONSTRUCTOR_SITIO_APP_ENV` ni `PLAN_PRUEBAS_HABILITADO`. El despliegue falla cerrado con cualquiera de ellas.
@@ -96,12 +96,22 @@ Secretos:
 
 Atar cada cuenta a su Environment con `roles/iam.workloadIdentityUser` para `principal://iam.googleapis.com/projects/<número>/locations/global/workloadIdentityPools/<pool>/subject/<sub>`, con el `sub` **inmutable** de arriba. Con el formato `repo:aab1-website/novutienda:…`, sin los ids, no coincide. Detalle en `reconstruccion-sitio.md`, «Identidad federada por Environment».
 
+**Orden del WIF (antes del tag).**
+
+1. Agregar a cada cuenta el binding por su subject:
+   - `GCP_SA_DEPLOY_PROD` con `…:environment:production`;
+   - `GCP_SA_SITIO_PROD` con `…:environment:produccion-sitio`.
+2. **Quitar** el binding por `principalSet://…/attribute.repository/aab1-website/novutienda` de esas cuentas, si existe. El binding por subject **reemplaza** al `principalSet`; no se suma. Con el `principalSet` vigente, cualquier job del repositorio (un PR, `previsualizar`, staging) podría seguir suplantando la cuenta de producción.
+3. Verificar con `gcloud iam service-accounts get-iam-policy` que cada cuenta tiene solo su `principal://…/subject/…` como `workloadIdentityUser`.
+
+Todo esto se hace **antes de crear el tag**. El único job de producción que autentica en la nube es `desplegar-produccion`, y declara `environment: production`. El humo y el rollback del panel corren dentro de ese job, y `post-despliegue` ya no autentica: solo registra el resultado. En `reconstruir-sitio.yml`, el único job que autentica es `reconstruir`, con `environment: produccion-sitio` en production.
+
 ### Orden del primer despliegue
 
 1. Prerrequisitos en la nube, fuera de este flujo: los sitios de Hosting del panel y del tenant creados; WIF con `GCP_SA_DEPLOY_PROD` y `GCP_SA_SITIO_PROD` atadas a su Environment; los secretos de Secret Manager; `fn-constructor-sitio`; el alta del tenant (punto 4); los medios (punto 5); los hosts del sitio mapeados (`dominios-de-tenant.md`).
-2. Tag `vX.Y.Z`: `construir` (production compila solo el panel), aprobación del Environment `production` y `desplegar-produccion`. En el **primer** tag, `post-despliegue` falla en el humo del sitio porque el sitio del tenant aún no existe. El rollback del panel no tiene copia `previa` y no cambia nada. Es lo esperado solo en el primer tag.
-3. `reconstruir-sitio.yml` desde `main`, con `ambiente=production` y `clave=arranque:<clave>`, sin aprobación. Exige 404 en `<sitio>.web.app` y en la URL del tenant, y cero versiones en Hosting. Publica las reescrituras a la función `api` y una portada neutra.
-4. Volver a correr el job `post-despliegue` del run del tag («Re-run failed jobs»). Con el arranque, el humo pasa y queda registrado el despliegue correcto.
+2. Tag `vX.Y.Z`: `construir` (production compila solo el panel), aprobación del Environment `production` y `desplegar-produccion` (despliegue, humo y, si el humo falla, rollback del panel). En el **primer** tag el humo del sitio falla, porque el sitio del tenant aún no existe: `desplegar-produccion` termina en rojo y `post-despliegue` registra el fallo. El rollback del panel no tiene copia `previa` y no cambia nada. Es lo esperado solo en el primer tag.
+3. `reconstruir-sitio.yml` desde `main`, con `ambiente=production` y `clave=arranque:<clave>`, sin aprobación. Como production aún no tiene un despliegue `success`, el arranque, y solo él, usa el tag del último despliegue terminado. Exige 404 en `<sitio>.web.app` y en la URL del tenant, y cero versiones en Hosting. Publica las reescrituras a la función `api` y una portada neutra.
+4. Volver a correr los jobs fallidos del run del tag («Re-run failed jobs»). Se repite `desplegar-produccion` con una aprobación nueva del Environment: vuelve a desplegar el mismo tag, el humo pasa y `post-despliegue` registra el despliegue correcto.
 5. Publicar el contenido desde el panel de producción. Desde ahí es automático: el disparo de la plataforma (o el sondeo cada 15 minutos) reconstruye el sitio con el código del tag en vivo, lo despliega, hace humo y certifica.
 
 Si `post-despliegue` falla en un tag posterior, el rollback restaura solo el panel. El sitio se revierte por sitio, clonando `<sitio>:previa` sobre `<sitio>:live` (`reconstruccion-sitio.md`, «Rollback por sitio»). Tras un tag nuevo, el sitio pasa a compilarse con ese tag en la siguiente reconstrucción (publicación o la diaria de las 07:00).
