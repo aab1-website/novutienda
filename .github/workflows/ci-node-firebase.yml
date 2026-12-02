@@ -985,7 +985,7 @@ jobs:
           P_FUNCIONES_SERVICE_ACCOUNT: ${{ vars.FUNCIONES_SERVICE_ACCOUNT }}
           P_PROXY_SALTOS: ${{ vars.PROXY_SALTOS }}
           # S7-3 (DS-3): repositorio owner/nombre del disparo de reconstruir-sitio.yml (vacío = deshabilitado).
-          # GitHub no admite variables con prefijo GITHUB_: la variable se llama SITIO_REPO_GITHUB. Solo staging.
+          # GitHub no admite variables con prefijo GITHUB_: la variable se llama SITIO_REPO_GITHUB. También production (producción por cliente).
           P_GITHUB_REPO_SITIO: ${{ vars.SITIO_REPO_GITHUB }}
           # Plan Cloud Build (P2): imagen del constructor del sitio, por digest, que
           # acaba de publicar constructor-sitio (vacía con el interruptor apagado).
@@ -1244,6 +1244,10 @@ jobs:
           P_MEDIOS_BUCKET_PUBLICO: ${{ vars.MEDIOS_BUCKET_PUBLICO }}
           P_FUNCIONES_SERVICE_ACCOUNT: ${{ vars.FUNCIONES_SERVICE_ACCOUNT }}
           P_PROXY_SALTOS: ${{ vars.PROXY_SALTOS }}
+          # Disparo de reconstruir-sitio.yml desde la plataforma de producción (vacío = solo el
+          # sondeo programado). La función envía `ambiente: production` (CONSTRUCTOR_SITIO_APP_ENV,
+          # que el script fija con AMBIENTE); el token GITHUB_DISPARO_SITIO vive en Secret Manager.
+          P_GITHUB_REPO_SITIO: ${{ vars.SITIO_REPO_GITHUB }}
         run: |
           set -euo pipefail
           # Producción por cliente (fase 1): el sitio público lo despliega SOLO
