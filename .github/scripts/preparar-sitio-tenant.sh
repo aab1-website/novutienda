@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # preparar-sitio-tenant.sh — paso previo a `firebase deploy --only hosting` en el job reconstruir de
-# reconstruir-sitio.yml (un sitio de Hosting por tenant).
+# reconstruir-sitio.yml (un sitio de Hosting por tenant), en staging y en production, y también en su modo
+# `arranque:<clave>` (primer despliegue: dist/firebase.json con la entrada del sitio y `public` = dist/arranque).
 #
 # Uso: preparar-sitio-tenant.sh <id del sitio esperado>
 # Entorno obligatorio: SITIOS_PROHIBIDOS (ids separados por espacios o comas, p. ej. el sitio del panel): si el sitio

@@ -17,6 +17,11 @@
 #            WIF solo si hay algo que desplegar → desplegar; paso final
 #            `cancelar` si el run se cancela; secretos solo en las fases que
 #            los usan.
+#          + 1.7 (2026-12-02, producción por cliente, fase 1): entrada
+#            `ambiente` (staging | production; staging por omisión) y job
+#            `elegir-ambiente`; production usa el Environment `production`,
+#            solo por workflow_dispatch sobre el tag desplegado. Modo
+#            `arranque:<clave>` para el primer despliegue de un sitio.
 # -----------------------------------------------------------------------------
 # Contrato con las funciones: docs/produccion/reconstruccion-sitio.md (cola
 # firmada `tenants/{t}/reconstrucciones`, estados pendiente → en_curso →
@@ -42,7 +47,14 @@
 #                        schedule queda de respaldo si el disparo falla.
 #                        `clave` = `certificar:` (todos) o `certificar:<clave>`
 #                        → SOLO certificación: no toma trabajo, no compila, no
-#                        despliega ni cierra trabajos. Cualquier otro valor con
+#                        despliega ni cierra trabajos. `clave` =
+#                        `arranque:<clave>` (una clave, obligatoria) → primer
+#                        despliegue de un sitio que nunca se desplegó: solo las
+#                        reescrituras a la función api y las cabeceras base, con
+#                        una portada neutra; se niega si el sitio ya responde
+#                        200. Sin él, la cola firmada (que se consulta por la URL
+#                        del sitio) no existe y la primera reconstrucción no
+#                        puede empezar. Cualquier otro valor con
 #                        `:` falla cerrado en `sondear`. Se reutiliza la entrada
 #                        `clave` en vez de declarar otra: Checkov CKV_GHA_7
 #                        marca toda entrada de workflow_dispatch (ver
@@ -55,12 +67,21 @@
 #                        secretos. Si entraron varios push seguidos, el HEAD
 #                        ya incluye el último; el resultado es el mismo.
 #
-# Solo staging (DC3). El CI (ci-node-firebase.yml) ya no despliega el sitio en
-# staging: su guardia (validar-solo) lo impide; este workflow es el único que
-# despliega los sitios de tenant.
-#
-# Solo desde main: schedule y workflow_dispatch exigen github.ref == main
-# (un dispatch desde otra rama no despliega con los secretos de staging).
+# Ambientes (entrada `ambiente`, staging por omisión; schedule y workflow_run
+# son siempre staging). El CI (ci-node-firebase.yml) ya no despliega el sitio
+# público en ningún ambiente: su guardia (validar-solo) lo impide; este
+# workflow es el único que despliega los sitios de tenant.
+#   staging ..... solo desde main (schedule, workflow_run y dispatch). Es el
+#                 contrato del disparo de la plataforma: `ref: main` e inputs
+#                 `{clave: cola:pendientes}` sin `ambiente` → staging.
+#   production .. solo workflow_dispatch sobre un tag vX.Y.Z (la política de
+#                 ramas del Environment `production` solo admite esos tags) y
+#                 solo el tag que está desplegado en producción (último
+#                 despliegue `success` del Environment): el sitio nunca se
+#                 compila con código que no se publicó. El Environment exige
+#                 aprobación humana: cada run de production la pide. No hay
+#                 sondeo programado en production (el schedule corre en main).
+# `elegir-ambiente` valida todo eso antes de tocar ningún secreto.
 #
 # Logs públicos y DISEÑO DE LA MATRIZ: los jobs, resúmenes y mensajes nombran
 # solo la `clave` del sitio. El id del tenant, el id del sitio y su URL son
@@ -77,16 +98,20 @@
 #     escribirlos en GITHUB_ENV y falla cerrado si la clave no existe. Ningún
 #     identificador va en un `env:` de YAML (saldría en claro en la cabecera).
 #
-# Environment `staging`:
+# Environment `staging` | `production` (mismos nombres; sufijo _STAGING | _PROD
+# donde el CI ya lo usa):
 #   Secretos: SITIO_RECONSTRUCCION_SECRETO (firma HMAC de la cola),
 #             SITIOS_TENANT (JSON [{clave,tenant,sitio,url}]),
 #             SITIO_NEGOCIO_<CLAVE> (JSON de textos del negocio por sitio),
-#             GCP_WIF_PROVIDER, GCP_SA_DEPLOY_STAGING (WIF, sin JSON de SA).
+#             GCP_WIF_PROVIDER, GCP_SA_DEPLOY_STAGING | GCP_SA_DEPLOY_PROD
+#             (WIF, sin JSON de SA).
 #   Variables: MEDIOS_BASE_URL, FIREBASE_SITE_PANEL (sitio reservado,
-#              obligatoria: nunca se despliega aquí), GCP_PROJECT_ID_STAGING y
-#              las VITE_*_STAGING del repositorio (las mismas que `construir`).
+#              obligatoria: nunca se despliega aquí), GCP_PROJECT_ID_<SUFIJO> y
+#              las VITE_*_<SUFIJO> (las mismas que `construir`). Se eligen por
+#              nombre con el sufijo: una variable vacía falla en el script; nunca
+#              se cae en silencio en la del otro ambiente.
 # =============================================================================
-name: Reconstruir sitio por tenant (staging)
+name: Reconstruir sitio por tenant
 
 on:
   schedule:
@@ -94,10 +119,18 @@ on:
   workflow_dispatch:
     inputs:
       clave:
-        description: "Clave del sitio (SITIOS_TENANT[].clave); vacío = todos los sitios. cola:pendientes = solo los sitios con trabajo pendiente en su cola (como el sondeo programado; lo usa la plataforma). Con el prefijo certificar: (certificar:<clave>, o certificar: para todos) solo certifica, sin desplegar"
+        description: "Clave del sitio (SITIOS_TENANT[].clave); vacío = todos los sitios. cola:pendientes = solo los sitios con trabajo pendiente en su cola (como el sondeo programado; lo usa la plataforma). Con el prefijo certificar: (certificar:<clave>, o certificar: para todos) solo certifica, sin desplegar. arranque:<clave> = primer despliegue de un sitio nunca desplegado (solo reescrituras y portada neutra)"
         type: string
         required: false
         default: ''
+      ambiente:
+        # Tipo cerrado: GitHub rechaza cualquier otro valor antes de arrancar.
+        # Sin la entrada (contrato del disparo de la plataforma) = staging.
+        description: "Ambiente: staging (desde main) o production (solo desde el tag vX.Y.Z desplegado en producción; pide aprobación del Environment)"
+        type: choice
+        options: [staging, production]
+        required: false
+        default: staging
   workflow_run:
     workflows: ['CI/CD Node → Firebase']
     types: [completed]
@@ -114,6 +147,84 @@ env:
 
 jobs:
   # ---------------------------------------------------------------------------
+  # elegir-ambiente: valida el evento, la ref y el ambiente ANTES de que ningún
+  # job lea un secreto. Sin Environment (no tiene secretos). Publica `nombre`
+  # (staging | production, el Environment de los demás jobs) y `sufijo`
+  # (STAGING | PROD, el de las variables y secretos con sufijo).
+  # ---------------------------------------------------------------------------
+  elegir-ambiente:
+    name: elegir-ambiente
+    # schedule solo desde main; workflow_run solo para un push a main del propio
+    # repositorio terminado en éxito (nunca un PR ni un fork: este workflow usa
+    # secretos y la nube). workflow_dispatch: la ref se valida abajo por ambiente.
+    if: >-
+      github.event_name == 'workflow_dispatch'
+      || (github.event_name == 'schedule' && github.ref == 'refs/heads/main')
+      || (github.event_name == 'workflow_run'
+        && github.event.workflow_run.event == 'push'
+        && github.event.workflow_run.head_branch == 'main'
+        && github.event.workflow_run.conclusion == 'success'
+        && github.event.workflow_run.head_repository.full_name == github.repository)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      deployments: read # último despliegue correcto de production (qué tag está en vivo)
+    outputs:
+      nombre: ${{ steps.elegir.outputs.nombre }}
+      sufijo: ${{ steps.elegir.outputs.sufijo }}
+    steps:
+      - name: Validar evento, ref y ambiente
+        id: elegir
+        env:
+          EVENTO: ${{ github.event_name }}
+          # Por variable de entorno, nunca interpolado en el script. Vacío en
+          # schedule y workflow_run (y en un dispatch sin la entrada) = staging.
+          AMBIENTE: ${{ inputs.ambiente || 'staging' }}
+          REF: ${{ github.ref }}
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          case "$AMBIENTE" in
+            staging)
+              # Política de ramas del Environment staging: main.
+              [[ "$REF" == "refs/heads/main" ]] \
+                || { echo "::error::staging solo se reconstruye desde main."; exit 1; }
+              sufijo=STAGING ;;
+            production)
+              # Solo a mano, solo desde un tag vX.Y.Z estable (la política del
+              # Environment production solo admite esos tags) y solo el tag que
+              # está en vivo: el sitio se compila con el código publicado.
+              [[ "$EVENTO" == "workflow_dispatch" ]] \
+                || { echo "::error::production solo se reconstruye por workflow_dispatch."; exit 1; }
+              [[ "$REF" =~ ^refs/tags/v[0-9]+\.[0-9]+\.[0-9]+$ ]] \
+                || { echo "::error::production se lanza sobre el tag vX.Y.Z desplegado (Use workflow from: el tag), nunca desde una rama ni un prerelease."; exit 1; }
+              tag="${REF#refs/tags/}"
+              # Último despliegue del Environment production cuyo estado más
+              # reciente es success (el job desplegar-produccion, post-despliegue o
+              # una reconstrucción de ese mismo tag). Los demás quedan inactive.
+              vivo=""
+              while read -r id ref; do
+                [[ -n "$id" ]] || continue
+                estado="$(gh api "repos/$REPO/deployments/$id/statuses?per_page=1" --jq '.[0].state // ""')"
+                if [[ "$estado" == "success" ]]; then
+                  vivo="${ref#refs/tags/}"
+                  break
+                fi
+              done < <(gh api "repos/$REPO/deployments?environment=production&per_page=30" --jq '.[] | "\(.id) \(.ref)"')
+              [[ -n "$vivo" ]] \
+                || { echo "::error::production no tiene ningún despliegue correcto: primero el tag debe desplegarse (ci-node-firebase.yml, desplegar-produccion)."; exit 1; }
+              [[ "$vivo" == "$tag" ]] \
+                || { echo "::error::El tag pedido ($tag) no es el desplegado en producción ($vivo): lance el workflow sobre $vivo."; exit 1; }
+              sufijo=PROD ;;
+            *)
+              echo "::error::ambiente debe ser staging o production."; exit 1 ;;
+          esac
+          { echo "nombre=$AMBIENTE"; echo "sufijo=$sufijo"; } >> "$GITHUB_OUTPUT"
+          echo "### Ambiente: $AMBIENTE (${GITHUB_REF_NAME})" >> "$GITHUB_STEP_SUMMARY"
+
+  # ---------------------------------------------------------------------------
   # sondear: decide la matriz. Sin `pnpm install` (segundos): solo Node y los
   # dos scripts sin dependencias npm. En modo pendientes (schedule o dispatch
   # `cola:pendientes`), consulta la cola firmada de cada sitio y deja solo los
@@ -124,22 +235,15 @@ jobs:
   # ---------------------------------------------------------------------------
   sondear:
     name: sondear
-    # schedule/dispatch solo desde main; workflow_run solo para un push a main
-    # del propio repositorio terminado en éxito (nunca un PR ni un fork: este
-    # workflow usa secretos y la nube).
-    if: >-
-      (github.event_name != 'workflow_run' && github.ref == 'refs/heads/main')
-      || (github.event.workflow_run.event == 'push'
-        && github.event.workflow_run.head_branch == 'main'
-        && github.event.workflow_run.conclusion == 'success'
-        && github.event.workflow_run.head_repository.full_name == github.repository)
+    # El evento, la ref y el ambiente ya los validó elegir-ambiente.
+    needs: elegir-ambiente
     runs-on: ubuntu-latest
     timeout-minutes: 5
     # El Environment da acceso a los secretos SITIOS_TENANT y de la cola.
     # deployment: false — usa los secretos y variables del Environment sin crear
     # un registro de despliegue cada 15 minutos (el sondeo no despliega nada).
     environment:
-      name: staging
+      name: ${{ needs.elegir-ambiente.outputs.nombre }}
       deployment: false
     permissions:
       contents: read
@@ -171,6 +275,7 @@ jobs:
           # cadenas de las expresiones de Actions ignoran mayúsculas, y el valor
           # reservado `cola:pendientes` se acepta solo exacto y en minúsculas.
           CLAVE: ${{ inputs.clave || '' }}
+          AMBIENTE: ${{ needs.elegir-ambiente.outputs.nombre }}
           SITIOS_TENANT: ${{ secrets.SITIOS_TENANT }}
           SITIO_RECONSTRUCCION_SECRETO: ${{ secrets.SITIO_RECONSTRUCCION_SECRETO }}
         run: |
@@ -193,11 +298,11 @@ jobs:
             # Un dispatch manual sin sitios es un error de configuración; el modo
             # pendientes (schedule o plataforma) termina en verde, como el sondeo.
             if [[ "$EVENTO" == "workflow_dispatch" && "$MODO" != "pendientes" ]]; then
-              echo "::error::Falta el secreto SITIOS_TENANT del Environment staging: no hay sitios que reconstruir."
+              echo "::error::Falta el secreto SITIOS_TENANT del Environment $AMBIENTE: no hay sitios que reconstruir."
               exit 1
             fi
             # Aún sin configurar (paso 3 del plan del PR C): no es un fallo del sondeo.
-            echo "::notice::Secreto SITIOS_TENANT sin configurar en el Environment staging; nada que sondear."
+            echo "::notice::Secreto SITIOS_TENANT sin configurar en el Environment $AMBIENTE; nada que sondear."
             { echo "hay=false"; echo "fallos=0"; echo "modo=$MODO"; } >> "$GITHUB_OUTPUT"
             exit 0
           fi
@@ -213,11 +318,18 @@ jobs:
           if [[ "$CLAVE" == certificar:* ]]; then
             accion="certificar"
             CLAVE="${CLAVE#certificar:}"
+          elif [[ "$CLAVE" == arranque:* ]]; then
+            # Prefijo reservado `arranque:` (solo dispatch, una clave explícita):
+            # primer despliegue de un sitio (ver cabecera). Nunca «todos».
+            accion="arranque"
+            CLAVE="${CLAVE#arranque:}"
+            [[ -n "$CLAVE" ]] \
+              || { echo "::error::sondear: arranque exige una clave (arranque:<clave>), nunca todos los sitios."; exit 1; }
           fi
           args=(matriz)
           if [[ -n "$CLAVE" ]]; then
             [[ "$CLAVE" =~ ^[a-z0-9]{1,12}$ ]] \
-              || { echo "::error::sondear: la clave pedida no cumple ^(certificar:)?[a-z0-9]{1,12}\$ ni es cola:pendientes."; exit 1; }
+              || { echo "::error::sondear: la clave pedida no cumple ^((certificar|arranque):)?[a-z0-9]{1,12}\$ ni es cola:pendientes."; exit 1; }
             args+=(--clave "$CLAVE")
           fi
           matriz="$(node scripts/sitios-tenant.mjs "${args[@]}")" \
@@ -244,7 +356,7 @@ jobs:
           fallos=0
           if [[ "$MODO" == "pendientes" ]]; then
             [[ -n "$SITIO_RECONSTRUCCION_SECRETO" ]] \
-              || { echo "::error::sondear: falta SITIO_RECONSTRUCCION_SECRETO (secreto del Environment staging)."; exit 1; }
+              || { echo "::error::sondear: falta SITIO_RECONSTRUCCION_SECRETO (secreto del Environment $AMBIENTE)."; exit 1; }
             con_trabajo=()
             while IFS=$'\t' read -r clave tenant url; do
               rc=0
@@ -276,7 +388,7 @@ jobs:
           done
           { echo "matriz=$matriz"; echo "hay=$hay"; echo "fallos=$fallos"; echo "modo=$MODO"; } >> "$GITHUB_OUTPUT"
           {
-            echo "### Sondeo ($MODO)"
+            echo "### Sondeo ($AMBIENTE, $MODO)"
             echo "Sitios a $accion: ${claves:-ninguno}"
             (( fallos == 0 )) || echo "Sondeos fallidos: $fallos"
           } >> "$GITHUB_STEP_SUMMARY"
@@ -304,21 +416,27 @@ jobs:
   # ---------------------------------------------------------------------------
   reconstruir:
     name: reconstruir (${{ matrix.clave }})
-    needs: sondear
-    if: ${{ !cancelled() && github.ref == 'refs/heads/main' && needs.sondear.outputs.hay == 'true' }}
+    needs: [elegir-ambiente, sondear]
+    # La ref ya la validó elegir-ambiente (main en staging; el tag en vivo en
+    # production); se repite aquí como defensa en profundidad.
+    if: >-
+      ${{ !cancelled() && needs.elegir-ambiente.result == 'success'
+        && needs.sondear.outputs.hay == 'true'
+        && ((needs.elegir-ambiente.outputs.nombre == 'staging' && github.ref == 'refs/heads/main')
+          || (needs.elegir-ambiente.outputs.nombre == 'production' && startsWith(github.ref, 'refs/tags/v'))) }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     strategy:
       fail-fast: false
-      # Tope de despliegues de Hosting simultáneos en el proyecto de staging.
+      # Tope de despliegues de Hosting simultáneos en el proyecto del ambiente.
       max-parallel: 4
       matrix: ${{ fromJSON(needs.sondear.outputs.matriz) }}
     concurrency:
-      group: reconstruir-staging-${{ matrix.clave }}
+      group: reconstruir-${{ needs.elegir-ambiente.outputs.nombre }}-${{ matrix.clave }}
       cancel-in-progress: false
     # Sin `url`: la URL del sitio de un tenant no se publica en la interfaz.
     environment:
-      name: staging
+      name: ${{ needs.elegir-ambiente.outputs.nombre }}
     permissions:
       contents: read
       id-token: write # token OIDC para WIF
@@ -334,14 +452,20 @@ jobs:
       # `certificar`: no toma trabajo, no compila, no despliega ni cierra nada;
       # solo resuelve, instala y certifica.
       SOLO_CERTIFICAR: ${{ github.event_name == 'workflow_dispatch' && startsWith(inputs.clave, 'certificar:') }}
-      APP_ENV: staging
-      PROYECTO: ${{ vars.GCP_PROJECT_ID_STAGING }}
+      # 'true' solo en un dispatch con `clave` = `arranque:<clave>` (sondear ya
+      # validó el formato, exacto y en minúsculas): primer despliegue del sitio.
+      SOLO_ARRANQUE: ${{ github.event_name == 'workflow_dispatch' && startsWith(inputs.clave, 'arranque:') }}
+      # staging | production (validado por elegir-ambiente).
+      APP_ENV: ${{ needs.elegir-ambiente.outputs.nombre }}
+      # Variables con sufijo elegidas POR NOMBRE (STAGING | PROD), nunca con
+      # `a && b || c`: vacía, el script falla; no cae en la del otro ambiente.
+      PROYECTO: ${{ vars[format('GCP_PROJECT_ID_{0}', needs.elegir-ambiente.outputs.sufijo)] }}
       MEDIOS_BASE_URL: ${{ vars.MEDIOS_BASE_URL }}
       # Configuración web pública de Firebase (clase P, SEC-005), la misma de `construir`.
-      VITE_FIREBASE_PROJECT_ID: ${{ vars.GCP_PROJECT_ID_STAGING }}
-      VITE_FIREBASE_API_KEY: ${{ vars.VITE_FIREBASE_API_KEY_STAGING }}
-      VITE_RECAPTCHA_ENTERPRISE_SITE_KEY: ${{ vars.VITE_RECAPTCHA_ENTERPRISE_SITE_KEY_STAGING }}
-      VITE_FIREBASE_APP_ID: ${{ vars.VITE_FIREBASE_APP_ID_STAGING }}
+      VITE_FIREBASE_PROJECT_ID: ${{ vars[format('GCP_PROJECT_ID_{0}', needs.elegir-ambiente.outputs.sufijo)] }}
+      VITE_FIREBASE_API_KEY: ${{ vars[format('VITE_FIREBASE_API_KEY_{0}', needs.elegir-ambiente.outputs.sufijo)] }}
+      VITE_RECAPTCHA_ENTERPRISE_SITE_KEY: ${{ vars[format('VITE_RECAPTCHA_ENTERPRISE_SITE_KEY_{0}', needs.elegir-ambiente.outputs.sufijo)] }}
+      VITE_FIREBASE_APP_ID: ${{ vars[format('VITE_FIREBASE_APP_ID_{0}', needs.elegir-ambiente.outputs.sufijo)] }}
       # Sitio reservado (el panel): ninguna fase despliega sobre él; el script y
       # preparar-sitio-tenant.sh fallan si queda vacía. Todas las fases la exigen.
       FIREBASE_SITE_PANEL: ${{ vars.FIREBASE_SITE_PANEL }}
@@ -356,7 +480,7 @@ jobs:
           set -euo pipefail
           falla() { echo "::error::reconstruir $CLAVE: $*"; exit 1; }
           [[ "$CLAVE" =~ ^[a-z0-9]{1,12}$ ]] || falla "la clave no cumple ^[a-z0-9]{1,12}\$."
-          [[ -n "$SITIOS_TENANT" ]] || falla "falta el secreto SITIOS_TENANT del Environment staging."
+          [[ -n "$SITIOS_TENANT" ]] || falla "falta el secreto SITIOS_TENANT del Environment $APP_ENV."
           entrada="$(jq -ce --arg c "$CLAVE" \
             'if type == "array" then ([.[] | select(type == "object" and .clave == $c)] | if length == 1 then .[0] else empty end) else empty end' \
             <<<"$SITIOS_TENANT" 2>/dev/null)" \
@@ -431,7 +555,7 @@ jobs:
       # certificar-sitio.mjs. Contrato: docs/produccion/reconstruccion-sitio.md.
       - name: Preparar el sitio (tomar trabajo, generar, build y pruebas; sin nube)
         id: preparar
-        if: env.SOLO_CERTIFICAR != 'true'
+        if: env.SOLO_CERTIFICAR != 'true' && env.SOLO_ARRANQUE != 'true'
         env:
           SITIO_RECONSTRUCCION_SECRETO: ${{ secrets.SITIO_RECONSTRUCCION_SECRETO }}
           # Textos del negocio de ESTE sitio (secreto del Environment por clave).
@@ -448,12 +572,78 @@ jobs:
             *) exit "$rc" ;;
           esac
 
+      # Arranque (solo `arranque:<clave>`): el primer despliegue de un sitio que
+      # nunca se desplegó. La reconstrucción consulta la cola y lo publicado por
+      # la URL del sitio (/api/sitio/v1/… reescrito a la función api); sin un
+      # primer despliegue con esas reescrituras, la URL da 404 y la primera
+      # reconstrucción no puede ni tomar el trabajo. Se despliega SOLO la
+      # entrada del sitio de firebase.json (reescrituras y cabeceras base, CSP
+      # estricta sin sellar) con `site` = el de la clave y una portada neutra sin
+      # datos del cliente. Se niega si el sitio ya responde 200 en / (nunca pisa
+      # un sitio en línea). No toca la cola ni compila.
+      - name: Arranque — preparar el sitio mínimo (sin nube)
+        id: arranque
+        if: env.SOLO_ARRANQUE == 'true'
+        run: |
+          set -euo pipefail
+          # El id del proyecto identifica al cliente (repositorio público): fuera
+          # del log, como hace reconstruir-sitio.sh con su filtro.
+          [[ ${#PROYECTO} -ge 4 ]] || { echo "::error::arranque $CLAVE: falta GCP_PROJECT_ID del ambiente (o es demasiado corto)."; exit 1; }
+          echo "::add-mask::$PROYECTO"
+          [[ -n "${FIREBASE_SITE_PANEL:-}" ]] || { echo "::error::arranque $CLAVE: falta la variable FIREBASE_SITE_PANEL del Environment."; exit 1; }
+          codigo="$(curl -sS -o /dev/null -w '%{http_code}' --max-time 20 "${URL_SITIO%/}/" 2>/dev/null || echo 000)"
+          if [[ "$codigo" == "200" ]]; then
+            echo "::error::arranque $CLAVE: el sitio ya responde 200; el arranque es solo para un sitio que nunca se desplegó. Use la reconstrucción."
+            exit 1
+          fi
+          echo "$CLAVE: el sitio no responde 200 (HTTP $codigo); se prepara el arranque."
+          rm -rf dist/arranque dist/firebase.json
+          mkdir -p dist/arranque
+          cat > dist/arranque/index.html <<'HTML'
+          <!doctype html>
+          <html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex"><title>Sitio en preparación</title></head>
+          <body><main><h1>Sitio en preparación</h1><p>Vuelva en unos minutos.</p></main></body></html>
+          HTML
+          jq --arg s "$SITIO" '{hosting: [.hosting[] | select(.target == "sitio") | del(.target) | .site = $s | .public = "dist/arranque"]}' \
+            firebase.json > dist/firebase.json
+          # Misma guardia que la reconstrucción: solo `hosting`, una entrada, el
+          # site esperado, nunca el panel; copia dist/firebase.json a firebase.json.
+          SITIOS_PROHIBIDOS="$FIREBASE_SITE_PANEL" bash .github/scripts/preparar-sitio-tenant.sh "$SITIO"
+          echo "continuar=true" >> "$GITHUB_OUTPUT"
+
       - name: Autenticar en GCP (WIF + impersonación de la SA de deploy)
-        if: steps.preparar.outputs.continuar == 'true'
+        if: steps.preparar.outputs.continuar == 'true' || steps.arranque.outputs.continuar == 'true'
         uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3
         with:
           workload_identity_provider: ${{ secrets.GCP_WIF_PROVIDER }}
-          service_account: ${{ secrets.GCP_SA_DEPLOY_STAGING }}
+          # GCP_SA_DEPLOY_STAGING | GCP_SA_DEPLOY_PROD, del Environment del job.
+          service_account: ${{ secrets[format('GCP_SA_DEPLOY_{0}', needs.elegir-ambiente.outputs.sufijo)] }}
+
+      - name: Arranque — desplegar y comprobar la portada
+        if: steps.arranque.outputs.continuar == 'true'
+        run: |
+          set -euo pipefail
+          npm i -g "firebase-tools@${FIREBASE_TOOLS_VERSION}"
+          rc=0
+          firebase deploy --only hosting --project "$PROYECTO" --non-interactive \
+            --message "arranque $CLAVE (run ${GITHUB_RUN_ID})" 2>&1 | tee "$RUNNER_TEMP/arranque.log" || rc=$?
+          [[ "$rc" -eq 0 ]] || exit "$rc"
+          # firebase deploy puede salir con 0 habiendo fallado (ver ci-node-firebase.yml).
+          if grep -qiE 'site not found|404.*site|no site (named|with id)|Deploy failed|had HTTP Error' "$RUNNER_TEMP/arranque.log"; then
+            echo "::error::arranque $CLAVE: el registro de firebase deploy contiene fallos (¿el sitio no existe en el proyecto?)."
+            exit 1
+          fi
+          for i in $(seq 1 10); do
+            codigo="$(curl -sS -o /dev/null -w '%{http_code}' --max-time 15 "${URL_SITIO%/}/" 2>/dev/null || echo 000)"
+            if [[ "$codigo" == "200" ]]; then
+              echo "$CLAVE: arranque desplegado; la portada responde 200 (intento $i). Siguiente paso: reconstruir con la clave."
+              echo "### Arranque de $CLAVE: desplegado. Siguiente paso: reconstrucción con la clave $CLAVE." >> "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
+            sleep 15
+          done
+          echo "::error::arranque $CLAVE: la portada no respondió 200 tras el despliegue."
+          exit 1
 
       - name: Desplegar, probar, certificar y cerrar el trabajo
         if: steps.preparar.outputs.continuar == 'true'
@@ -484,7 +674,7 @@ jobs:
         # `cancelado` si el job se canceló; si no, `despliegue`. El script se
         # abstiene sin trabajo propio o si ya está CERRADO o DESPLEGADO, y es
         # idempotente. Solo el secreto de la cola; identidad desde el env.
-        if: (failure() || cancelled()) && env.SOLO_CERTIFICAR != 'true'
+        if: (failure() || cancelled()) && env.SOLO_CERTIFICAR != 'true' && env.SOLO_ARRANQUE != 'true'
         env:
           SITIO_RECONSTRUCCION_SECRETO: ${{ secrets.SITIO_RECONSTRUCCION_SECRETO }}
           ESTADO_JOB: ${{ job.status }}
