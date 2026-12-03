@@ -7,7 +7,7 @@
 //  Programadas:                                                            cotizacion · limpiezaSubidas · temporizadorSitio
 import { getApps, initializeApp } from 'firebase-admin/app';
 import { logger, setGlobalOptions } from 'firebase-functions';
-import { onDocumentCreated } from 'firebase-functions/v2/firestore';
+import { onDocumentCreated, onDocumentWritten } from 'firebase-functions/v2/firestore';
 import { onCall, onRequest, type Request } from 'firebase-functions/v2/https';
 import { onSchedule } from 'firebase-functions/v2/scheduler';
 import { onObjectFinalized } from 'firebase-functions/v2/storage';
@@ -16,7 +16,7 @@ import { tablaDeCallable, horarioDe } from '../../coordinador/encendido.js';
 import { crearLimiteTasa, esEntornoDePruebas } from '../../conectores/firebase/index.js';
 import { entregarEvento } from './bus.js';
 import { enteroDe, exigirConfiguracionDeServicio, OPCIONES_GLOBALES, PARAMETROS, SECRETOS } from './config.js';
-import { construccionDeLaInstancia, disparoSitioDeLaInstancia, entorno, verificadoresSitio } from './entorno.js';
+import { construccionDeLaInstancia, disparoInmediatoDeLaInstancia, disparoSitioDeLaInstancia, entorno, verificadoresSitio } from './entorno.js';
 import { ipDelCliente } from './origen.js';
 import { enrutar, type ConfigRouter } from './http/router.js';
 import type { PeticionHttp } from './http/tipos.js';
@@ -30,7 +30,7 @@ import { accionesRedondeo } from './llamadas/redondeo.js';
 import { accionesSistema } from './llamadas/sistema.js';
 import { accionesTipoCambio } from './llamadas/tipo-cambio.js';
 import { accionesUsuarios, manejadorActivarInvitaciones } from './llamadas/usuarios.js';
-import { reintentarAvisosPendientes } from './aviso-inmediato-sitio.js';
+import { avisarMarcaEscrita, reintentarAvisosPendientes } from './aviso-inmediato-sitio.js';
 import { ejecutarLimpiezaSubidas, ejecutarTemporizadorSitio } from './programadas/consola.js';
 import { ejecutarCotizaciones } from './programadas/cotizacion.js';
 import { procesarObjetoSubido } from './trigger-medios.js';
@@ -53,8 +53,7 @@ const callable = (modulo: string, implementaciones: TablaImplementaciones) =>
 export const pos = onCall({ invoker: 'public', memory: '512MiB' }, callable('pos', accionesPos));
 export const inventarios = onCall({ invoker: 'public', memory: '512MiB', timeoutSeconds: 120 }, callable('inventarios', accionesInventarios));
 // Las acciones de usuarios y de sistema (Central, `llamadas/usuarios.ts` y `llamadas/sistema.ts`) viajan en el callable `consola` para no cambiar el contrato del panel.
-// El secreto del disparo de GitHub se vincula también aquí: publicar avisa a GitHub en el acto (modo `github`); sin él, el aviso queda al temporizador.
-export const consola = onCall({ invoker: 'public', memory: '512MiB', secrets: [SECRETOS.disparoSitio] }, callable('consola', { ...accionesConsola, ...accionesUsuarios, ...accionesTipoCambio, ...accionesRedondeo, ...accionesSistema }));
+export const consola = onCall({ invoker: 'public', memory: '512MiB' }, callable('consola', { ...accionesConsola, ...accionesUsuarios, ...accionesTipoCambio, ...accionesRedondeo, ...accionesSistema }));
 // Activación de invitaciones al iniciar sesión: callable propio (sin tenant ni rol); el manejador exige App Check, token vigente y correo verificado.
 export const activarInvitaciones = onCall({ invoker: 'public', memory: '512MiB' }, manejadorActivarInvitaciones({ entorno, appCheckExigido }));
 export const recibos = onCall({ invoker: 'public', memory: '512MiB' }, callable('recibos', accionesRecibos));
@@ -195,6 +194,18 @@ export const temporizadorSitio = onSchedule({ ...horarioDe('temporizadorSitio'),
   // Red del aviso inmediato: si el aviso al publicar no salió, se manda ahora (una sola vez para todos los sitios).
   await reintentarAvisosPendientes(e, disparoSitio);
 });
+
+// Aviso inmediato a GitHub al publicar (modo `github`): el callable `consola` NO tiene el secreto; solo deja el trabajo y la marca `pendienteAvisoEn`.
+// Esta función, con el secreto y la misma cuenta que las demás, manda el aviso (un intento, 5 s) y borra la marca si salió bien. El temporizador queda de red.
+export const avisoSitioInmediato = onDocumentWritten(
+  { document: 'tenants/{tenantId}/sitio/aviso-github', secrets: [SECRETOS.disparoSitio], retry: false, maxInstances: 5 },
+  async (ev) => {
+    const despues = ev.data?.after.data();
+    if (despues?.['pendienteAvisoEn'] === undefined) return; // contador o borrado de la marca: nada que avisar
+    const resultado = await avisarMarcaEscrita(entorno().firestore, ev.params.tenantId, despues, disparoInmediatoDeLaInstancia());
+    logger.info('aviso inmediato del sitio', { resultado });
+  },
+);
 
 // ---- Construcción del sitio en Cloud Build (DR-CB) ----------------------------------------------------------------------------------------
 // `construirSitio` (Cloud Tasks) y `avisoConstruccionSitio` (tema `cloud-builds`): definidas en `funciones-sitio.ts`. En modo `github` salen sin efecto.

@@ -1,4 +1,5 @@
-// Aviso inmediato a GitHub al publicar (modo `github`; decisión de Andres del 02/12/2026: lo publicado se ve en el sitio en 3 minutos o menos).
+// Aviso inmediato a GitHub al publicar (modo `github`; el callable NO tiene el secreto: solo deja el trabajo y la marca, y el aviso lo envía
+// `avisarMarcaEscrita`, que corre en la función `avisoSitioInmediato`, disparada por la escritura de la marca; decisión de Andres del 02/12/2026: lo publicado se ve en el sitio en 3 minutos o menos).
 // Antes, el aviso lo mandaba solo el temporizador (cada 5 min) tras la ventana de agrupación de 60 s. Aquí, en cuanto `publicarSitio` llama a
 // `disparador.programar` (primer cambio de un grupo), el coordinador deja el trabajo `rec-publicacion-…` pendiente, cierra la agenda (`programadaPara: null`)
 // y avisa a GitHub en ese mismo momento. Como la agenda queda cerrada, el temporizador ya no crea otro trabajo para ese cambio (sin doble corrida).
@@ -22,7 +23,6 @@ export interface DisparadorBase {
 export interface DepsAvisoInmediato {
   readonly firestore: Firestore;
   readonly ahora: () => number;
-  readonly disparo: DisparoGithub;
   /** Avisos inmediatos máximos por tenant y día de La Paz (`LIMITES_CONSOLA.construccionesPorDia`). */
   readonly topeDiario: number;
   /** Día de La Paz (`AAAA-MM-DD`) de un instante (`diaLaPaz`). */
@@ -73,7 +73,7 @@ async function avisar(d: DepsAvisoInmediato, base: DisparadorBase, tenantId: str
       }
       return false;
     }
-    tx.set(ref, { dia, n: n + 1, pendienteAvisoEn: ahora, ...(delDia && previo['alertado'] === true ? { alertado: true } : {}) }, { merge: true });
+    tx.set(ref, { dia, n: n + 1, ...(delDia && previo['alertado'] === true ? { alertado: true } : {}) }, { merge: true });
     return true;
   });
   if (!permitido) return; // el temporizador sigue su camino de siempre
@@ -87,12 +87,36 @@ async function avisar(d: DepsAvisoInmediato, base: DisparadorBase, tenantId: str
     tx.set(ref2, { ...actual, reconstruccion: { ...r, programadaPara: null, primerCambioEnMs: null, ultima: ahora } });
   });
 
-  const resultado = await dispararSeguro(d.disparo);
-  if (resultado.ok) {
-    await ref.set({ pendienteAvisoEn: FieldValue.delete() }, { merge: true });
-    return;
+  // La marca va al final: al escribirla se dispara el aviso y el trabajo `rec-…` ya existe (si no, GitHub correría sin nada que hacer).
+  await ref.set({ pendienteAvisoEn: ahora }, { merge: true });
+}
+
+/**
+ * Atiende la escritura de `tenants/{t}/sitio/aviso-github` (función `avisoSitioInmediato`, la única con el secreto además del temporizador):
+ * con una marca `pendienteAvisoEn`, manda el aviso (el disparo de un intento y 5 s) y la borra solo si salió bien. Sin marca (contador, borrado), no hace
+ * nada. Nunca lanza. Si falla, la marca queda y la reintenta el temporizador.
+ */
+export async function avisarMarcaEscrita(
+  firestore: Firestore, tenantId: string, despues: Readonly<Record<string, unknown>> | undefined, disparo: DisparoGithub | undefined,
+): Promise<'sin-marca' | 'sin-disparo' | 'enviado' | 'fallido'> {
+  const marca = despues?.['pendienteAvisoEn'];
+  if (!esNumero(marca)) return 'sin-marca';
+  if (disparo === undefined) return 'sin-disparo';
+  const r = await dispararSeguro(disparo);
+  if (!r.ok) {
+    alertar('aviso inmediato a GitHub no enviado; lo reintenta el temporizador', { tenantId, estado: r.estado });
+    return 'fallido';
   }
-  alertar('aviso inmediato a GitHub no enviado; lo reintenta el temporizador', { tenantId, estado: resultado.estado });
+  try {
+    const ref = firestore.doc(rutaAviso(tenantId));
+    // Solo se borra la marca que se avisó: si otra publicación la reescribió entretanto, queda con su propio evento.
+    await firestore.runTransaction(async (tx) => {
+      if ((await tx.get(ref)).data()?.['pendienteAvisoEn'] === marca) tx.set(ref, { pendienteAvisoEn: FieldValue.delete() }, { merge: true });
+    });
+  } catch {
+    alertar('aviso inmediato enviado pero la marca no se borró; el temporizador puede repetirlo', { tenantId });
+  }
+  return 'enviado';
 }
 
 /**

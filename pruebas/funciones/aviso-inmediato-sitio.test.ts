@@ -2,7 +2,7 @@
 // no rompe la publicación (queda la marca para la red de seguridad). Con el Entorno real sobre el emulador de Firestore.
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { crearEntorno, type Entorno } from '../../plataforma/funciones/servidor/entorno.js';
-import { reintentarAvisosPendientes } from '../../plataforma/funciones/servidor/aviso-inmediato-sitio.js';
+import { avisarMarcaEscrita, reintentarAvisosPendientes } from '../../plataforma/funciones/servidor/aviso-inmediato-sitio.js';
 import { ejecutarTemporizadorSitio } from '../../plataforma/funciones/servidor/programadas/consola.js';
 import { hayEmulador, herramientas, unico, TENANT_TODO_ENCENDIDO, type Herramientas } from './ayudas.js';
 
@@ -14,8 +14,12 @@ const PARA = AHORA + 60_000;
 describe.skipIf(!hayEmulador)('aviso inmediato del sitio al publicar', () => {
   let h: Herramientas;
   let reloj = AHORA;
-  const crear = (disparo: { disparar: () => Promise<{ ok: true } | { ok: false; estado: number | 'red' }> }): Entorno =>
-    crearEntorno({ firestore: h.firestore, auth: h.auth, bucket: h.bucket, ahora: () => reloj, env: { PLATAFORMA_PRUEBAS: '1' }, disparoSitio: disparo });
+  type Disparo = { disparar: () => Promise<{ ok: true } | { ok: false; estado: number | 'red' }> };
+  // El callable no tiene el secreto: su entorno no lleva disparo; el aviso lo envía `avisarMarcaEscrita` (función `avisoSitioInmediato`).
+  const crear = (): Entorno =>
+    crearEntorno({ firestore: h.firestore, auth: h.auth, bucket: h.bucket, ahora: () => reloj, env: { PLATAFORMA_PRUEBAS: '1' }, avisoInmediato: true });
+  /** Lo que hace la función disparada por la escritura de la marca. */
+  const alEscribirMarca = async (t: string, disparo: Disparo) => avisarMarcaEscrita(h.firestore, t, await aviso(t), disparo);
   const contador = (ok = true) => {
     const c = { n: 0 };
     return { c, disparo: { disparar: () => { c.n += 1; return Promise.resolve(ok ? { ok: true as const } : { ok: false as const, estado: 503 }); } } };
@@ -35,7 +39,10 @@ describe.skipIf(!hayEmulador)('aviso inmediato del sitio al publicar', () => {
     const t = unico('avi-ok').toLowerCase();
     await sembrar(t);
     const d = contador();
-    await crear(d.disparo).disparadorSitio.programar(t, PARA);
+    await crear().disparadorSitio.programar(t, PARA);
+    expect(d.c.n).toBe(0); // el callable nunca llama a GitHub
+    expect(typeof (await aviso(t))?.['pendienteAvisoEn']).toBe('number');
+    expect(await alEscribirMarca(t, d.disparo)).toBe('enviado');
     expect(d.c.n).toBe(1);
     const r = await recs(t);
     expect(r).toHaveLength(1);
@@ -50,8 +57,9 @@ describe.skipIf(!hayEmulador)('aviso inmediato del sitio al publicar', () => {
     const t = unico('avi-dup').toLowerCase();
     await sembrar(t);
     const d = contador();
-    const e = crear(d.disparo);
+    const e = crear();
     await e.disparadorSitio.programar(t, PARA);
+    expect(await alEscribirMarca(t, d.disparo)).toBe('enviado');
     reloj = PARA + 10_000;
     // El emulador es compartido: otros tenants de otras pruebas pueden hacer disparar al temporizador; aquí solo importa ESTE tenant.
     const r = await ejecutarTemporizadorSitio({ ...e, disparoSitio: contador().disparo });
@@ -66,12 +74,13 @@ describe.skipIf(!hayEmulador)('aviso inmediato del sitio al publicar', () => {
     const t = unico('avi-falla').toLowerCase();
     await sembrar(t);
     const malo = contador(false);
-    await expect(crear(malo.disparo).disparadorSitio.programar(t, PARA)).resolves.toBeUndefined();
+    await expect(crear().disparadorSitio.programar(t, PARA)).resolves.toBeUndefined();
+    expect(await alEscribirMarca(t, malo.disparo)).toBe('fallido');
     expect(malo.c.n).toBe(1);
     expect((await recs(t)).filter((x) => x.data()['estado'] === 'pendiente')).toHaveLength(1);
     expect(typeof (await aviso(t))?.['pendienteAvisoEn']).toBe('number');
     const bueno = contador();
-    const e2 = crear(bueno.disparo);
+    const e2 = crear();
     reloj = AHORA + 30_000; // muy pronto: no pisa un aviso en vuelo
     expect(await reintentarAvisosPendientes(e2, bueno.disparo)).toBe(0);
     reloj = AHORA + 120_000;
@@ -86,7 +95,8 @@ describe.skipIf(!hayEmulador)('aviso inmediato del sitio al publicar', () => {
     reloj = AHORA;
     const t = unico('avi-lanza').toLowerCase();
     await sembrar(t);
-    await expect(crear({ disparar: () => Promise.reject(new Error('x')) }).disparadorSitio.programar(t, PARA)).resolves.toBeUndefined();
+    await expect(crear().disparadorSitio.programar(t, PARA)).resolves.toBeUndefined();
+    expect(await alEscribirMarca(t, { disparar: () => Promise.reject(new Error('x')) })).toBe('fallido');
     expect(typeof (await aviso(t))?.['pendienteAvisoEn']).toBe('number');
   });
 
@@ -96,7 +106,8 @@ describe.skipIf(!hayEmulador)('aviso inmediato del sitio al publicar', () => {
     await sembrar(t);
     await h.firestore.doc(`tenants/${t}/sitio/aviso-github`).set({ dia: '2026-12-02', n: 60 });
     const d = contador();
-    await crear(d.disparo).disparadorSitio.programar(t, PARA);
+    await crear().disparadorSitio.programar(t, PARA);
+    expect(await alEscribirMarca(t, d.disparo)).toBe('sin-marca');
     expect(d.c.n).toBe(0);
     expect(await recs(t)).toHaveLength(0);
     expect((await h.firestore.doc(`tenants/${t}/publicado/estado`).get()).data()?.['reconstruccion']).toMatchObject({ programadaPara: PARA });
@@ -108,9 +119,22 @@ describe.skipIf(!hayEmulador)('aviso inmediato del sitio al publicar', () => {
     const t = unico('avi-otra').toLowerCase();
     await sembrar(t);
     const d = contador();
-    await crear(d.disparo).disparadorSitio.programar(t, PARA + 5000);
+    await crear().disparadorSitio.programar(t, PARA + 5000);
+    expect(await alEscribirMarca(t, d.disparo)).toBe('sin-marca');
     expect(d.c.n).toBe(0);
     expect(await recs(t)).toHaveLength(0);
+  });
+
+  it('la marca borrada o el contador no avisan; una marca nueva entre medio no se borra', async () => {
+    const t = unico('avi-marca').toLowerCase();
+    await sembrar(t);
+    const d = contador();
+    expect(await avisarMarcaEscrita(h.firestore, t, { dia: 'x', n: 1 }, d.disparo)).toBe('sin-marca');
+    expect(await avisarMarcaEscrita(h.firestore, t, undefined, d.disparo)).toBe('sin-marca');
+    await h.firestore.doc(`tenants/${t}/sitio/aviso-github`).set({ pendienteAvisoEn: 222 });
+    expect(await avisarMarcaEscrita(h.firestore, t, { pendienteAvisoEn: 111 }, d.disparo)).toBe('enviado');
+    expect((await aviso(t))?.['pendienteAvisoEn']).toBe(222);
+    expect(d.c.n).toBe(1);
   });
 
   it('sin disparo de GitHub: igual que antes (solo `prog-*`)', async () => {
