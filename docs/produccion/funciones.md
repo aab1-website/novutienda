@@ -16,6 +16,7 @@ según las reglas de Firestore. Región `us-east1` en todo. No hay identificador
 | `cotizacion` | programada | 07:00, 13:00 y 19:00 de La Paz: BO y AR por tenant (§7). |
 | `limpiezaSubidas` | programada | Cada hora: libera reservas vencidas y reintenta borrados. |
 | `temporizadorSitio` | programada | Cada 5 minutos: encola la reconstrucción del sitio agendada. |
+| `avisoSitioInmediato` | Firestore (`tenants/{t}/sitio/aviso-github`) | Modo `github`: al publicar, avisa a GitHub en el acto (un intento, 5 s) y borra la marca; si falla, lo reintenta el temporizador. Con el secreto `GITHUB_DISPARO_SITIO`. |
 
 Cloud Scheduler: 3 trabajos (el plan gratuito incluye 3 por cuenta; verificar el límite vigente en la documentación oficial al desplegar).
 `maxInstances` 10 por función (3 en las de medios): tope de costo.
