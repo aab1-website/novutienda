@@ -123,10 +123,24 @@ export const accionesRecibos: TablaImplementaciones = {
     esquema: objeto({ reciboId: RECIBO_ID, codigoPais: z.string().regex(/^\d{1,3}$/).optional() }),
     ejecutar: async (c, d) => {
       const recibo = await leerRecibo(c, d.reciboId);
-      const enlacePdf = await c.e.emisorEnlacePdf.publicar(c.tenantId, d.reciboId, generarPdfRecibo(recibo));
-      return enviarRecibo(c.e.ejecutorRecibos, new EnviadorWaMe(d.codigoPais ?? '591'), {
-        tenantId: c.tenantId, reciboId: d.reciboId, actor: actorPos(c), enlacePdf, ahora: () => new Date(c.e.ahora()).toISOString(),
-      });
+      const base = { tenantId: c.tenantId, reciboId: d.reciboId, actor: actorPos(c), ahora: () => new Date(c.e.ahora()).toISOString() };
+      let pdf: Uint8Array;
+      try {
+        pdf = generarPdfRecibo(recibo);
+      } catch (e) {
+        logger.error('recibo: no se pudo generar el PDF', { alerta: 'recibo-pdf', tenantId: c.tenantId, reciboId: d.reciboId, error: e instanceof Error ? e.message : 'desconocido' });
+        return enviarRecibo(c.e.ejecutorRecibos, new EnviadorWaMe(d.codigoPais ?? '591'), { ...base, fallaPrevia: 'pdf_no_generado' });
+      }
+      let enlacePdf: string;
+      try {
+        enlacePdf = await c.e.emisorEnlacePdf.publicar(c.tenantId, d.reciboId, pdf);
+      } catch (e) {
+        logger.error('recibo: no se pudo guardar el PDF o firmar su enlace', { alerta: 'recibo-enlace', tenantId: c.tenantId, reciboId: d.reciboId, error: e instanceof Error ? e.message : 'desconocido' });
+        return enviarRecibo(c.e.ejecutorRecibos, new EnviadorWaMe(d.codigoPais ?? '591'), { ...base, fallaPrevia: 'firma_enlace' });
+      }
+      const r = await enviarRecibo(c.e.ejecutorRecibos, new EnviadorWaMe(d.codigoPais ?? '591'), { ...base, enlacePdf });
+      if (r.estado === 'fallido') logger.warn('recibo: envío fallido', { alerta: 'recibo-envio', tenantId: c.tenantId, reciboId: d.reciboId, motivo: 'motivo' in r ? r.motivo : undefined });
+      return r;
     },
   }),
   /**

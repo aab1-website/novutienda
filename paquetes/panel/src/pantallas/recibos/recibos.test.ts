@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { AHORA, crearEntorno, uuid, type Entorno } from '../../ayuda-pruebas.js';
 import type { EstadoEnvio, Recibo } from '../../api/tipos.js';
 import { ReciboVista } from './recibo-vista.js';
+import { textoFalloEnvio } from './motivos-envio.js';
 import { PantallaRecibos, TOPE_LISTA, textoEnvio } from './recibos.js';
 
 afterEach(() => {
@@ -119,6 +120,39 @@ describe('Archivo de recibos', () => {
     await u.click(await screen.findByRole('button', { name: 'Preparar WhatsApp' }));
     await waitFor(() => expect(document.querySelectorAll('.aviso-error').length).toBeGreaterThan(0));
     expect(within(screen.getByRole('dialog')).getByRole('alert')).toBeTruthy();
+  });
+});
+
+describe('Preparar WhatsApp fallido: mensajes explícitos', () => {
+  const casos: ReadonlyArray<[string, { motivo?: 'enlace_invalido' | 'telefono_corto' | 'telefono_largo' | 'pdf_no_generado' | 'firma_enlace' | 'error_envio'; digitos?: number }, RegExp]> = [
+    ['telefono_corto', { motivo: 'telefono_corto', digitos: 4 }, /tiene solo 4 dígitos.*Corrija el teléfono en la venta/],
+    ['telefono_largo', { motivo: 'telefono_largo', digitos: 16 }, /tiene 16 dígitos.*Corrija el teléfono/],
+    ['pdf_no_generado', { motivo: 'pdf_no_generado' }, /No se pudo generar el PDF.*Imprima el recibo.*avisó al administrador/],
+    ['firma_enlace', { motivo: 'firma_enlace' }, /no se pudo guardar o su enlace seguro no se pudo firmar/],
+    ['enlace_invalido', { motivo: 'enlace_invalido' }, /formato que WhatsApp no admite/],
+    ['error_envio', { motivo: 'error_envio' }, /error inesperado/],
+    ['sin motivo', {}, /el servidor no indicó la causa/],
+  ];
+
+  it.each(casos)('el texto del motivo %s dice la causa y qué hacer', (_n, r, patron) => {
+    const t = textoFalloEnvio(r);
+    expect(t).toMatch(patron);
+    expect(t).not.toBe('No se pudo preparar el enlace.');
+  });
+
+  it('en pantalla, el aviso muestra el texto del motivo que devuelve el servidor (caso teléfono de 5 dígitos)', async () => {
+    const { e, base } = await conRecibo();
+    const original = e.api.llamar.bind(e.api);
+    vi.spyOn(e.api, 'llamar').mockImplementation((async (n: string, en: never) => {
+      if (n === 'enviarRecibo') return { estado: 'fallido', motivo: 'telefono_corto', digitos: 5 };
+      return original(n as never, en);
+    }) as never);
+    const u = userEvent.setup();
+    render(e.envolver(h(PantallaRecibos, {})));
+    await u.click(await screen.findByRole('button', { name: `Ver recibo ${base.numero}` }));
+    await u.click(await screen.findByRole('button', { name: 'Preparar WhatsApp' }));
+    await waitFor(() => expect(document.querySelectorAll('.aviso-error').length).toBeGreaterThan(0));
+    expect(document.querySelector('.aviso-error')?.textContent).toMatch(/tiene solo 5 dígitos/);
   });
 });
 

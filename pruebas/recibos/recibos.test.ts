@@ -436,13 +436,53 @@ describe('envío por WhatsApp', () => {
   it('wa.me rechaza enlaces no https y teléfonos absurdos; no envía anulados ni de otro tenant', async () => {
     const e = new EnviadorWaMe();
     const base = { tenantId: 't1', reciboId: 'r', numero: 'A-1', nombreNegocio: '', total: '1.00 BOB', telefono: '70000000', enlacePdf };
-    expect((await e.enviar({ ...base, enlacePdf: 'http://x.test/a.pdf' })).estado).toBe('fallido');
-    expect((await e.enviar({ ...base, telefono: '12' })).estado).toBe('fallido');
+    expect(await e.enviar({ ...base, enlacePdf: 'http://x.test/a.pdf' })).toEqual({ estado: 'fallido', motivo: 'enlace_invalido' });
+    expect(await e.enviar({ ...base, telefono: '12' })).toEqual({ estado: 'fallido', motivo: 'telefono_corto', digitos: 2 });
+    expect(await e.enviar({ ...base, telefono: '1234567890123456' })).toEqual({ estado: 'fallido', motivo: 'telefono_largo', digitos: 16 });
     const db = new DobleDb();
     await manejarVentaConfirmada(db, eventoVenta('t1', 'v1'), AHORA);
     await expect(enviarRecibo(db, e, { tenantId: 't2', reciboId: 'recibo-v1', actor, enlacePdf })).rejects.toBeInstanceOf(ReciboNoEncontrado);
     await manejarVentaAnulada(db, eventoAnulada('t1', 'v1'), AHORA);
     await expect(enviarRecibo(db, e, { tenantId: 't1', reciboId: 'recibo-v1', actor, enlacePdf })).rejects.toBeInstanceOf(AccionNoPermitida);
+  });
+});
+
+describe('motivos del envío fallido', () => {
+  const actor = { uid: 'u-caj', rol: 'caj' } as const;
+  const enlacePdf = 'https://archivos.test/r/v1.pdf';
+  const baseSol = { tenantId: 't1', reciboId: 'r', numero: 'A-1', nombreNegocio: '', total: '1.00 BOB', telefono: '70000000' };
+
+  it('caso A-000014: un enlace firmado de Cloud Storage (más de 900 caracteres) y un teléfono local de 8 dígitos sí se aceptan', async () => {
+    const firmado = `https://storage.googleapis.com/bucket-ejemplo.firebasestorage.app/tenants/tenant-ejemplo/privado/recibos/recibo-3f9bcd80-9061-4d23-a990-596cf7edb1b3.pdf?X-Goog-Algorithm=GOOG4-RSA-SHA256&X-Goog-Credential=${'a'.repeat(70)}%40proyecto-ejemplo.iam.gserviceaccount.com%2F20261203%2Fauto%2Fstorage%2Fgoog4_request&X-Goog-Date=20261203T025202Z&X-Goog-Expires=604740&X-Goog-SignedHeaders=host&X-Goog-Signature=${'ab'.repeat(256)}`;
+    expect(firmado.length).toBeGreaterThan(900);
+    const r = await new EnviadorWaMe().enviar({ ...baseSol, enlacePdf: firmado });
+    expect(r.estado).toBe('enlace_generado');
+    expect(r.enlace).toContain('https://wa.me/59170000000?text=');
+  });
+
+  it('un enlace con espacios, no https o absurdamente largo es enlace_invalido', async () => {
+    const e = new EnviadorWaMe();
+    expect((await e.enviar({ ...baseSol, enlacePdf: 'https://x.test/a b.pdf' })).motivo).toBe('enlace_invalido');
+    expect((await e.enviar({ ...baseSol, enlacePdf: `https://x.test/${'a'.repeat(2100)}` })).motivo).toBe('enlace_invalido');
+  });
+
+  it('si el puerto lanza, el motivo es error_envio y queda guardado en el comprobante', async () => {
+    const db = new DobleDb();
+    await manejarVentaConfirmada(db, eventoVenta('t1', 'v1'), AHORA);
+    const roto = { enviar: () => Promise.reject(new Error('caído')) };
+    const r = await enviarRecibo(db, roto, { tenantId: 't1', reciboId: 'recibo-v1', actor, enlacePdf });
+    expect(r).toEqual({ estado: 'fallido', motivo: 'error_envio' });
+    expect(recibo(db, 't1', 'v1').envioWhatsapp).toMatchObject({ estado: 'fallido', motivo: 'error_envio' });
+  });
+
+  it.each(['pdf_no_generado', 'firma_enlace'] as const)('una falla previa %s se registra como fallido con ese motivo, sin llamar al puerto', async (motivo) => {
+    const db = new DobleDb();
+    await manejarVentaConfirmada(db, eventoVenta('t1', 'v1'), AHORA);
+    const sim = new EnviadorSimulado();
+    const r = await enviarRecibo(db, sim, { tenantId: 't1', reciboId: 'recibo-v1', actor, fallaPrevia: motivo });
+    expect(r).toEqual({ estado: 'fallido', motivo });
+    expect(sim.solicitudes).toHaveLength(0);
+    expect(recibo(db, 't1', 'v1').envioWhatsapp).toMatchObject({ estado: 'fallido', motivo });
   });
 });
 

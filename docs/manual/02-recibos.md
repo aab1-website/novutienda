@@ -54,7 +54,9 @@ Un cliente volvió al día siguiente porque perdió su recibo de dos parlantes d
 
 - **«No hay recibos que coincidan»** → Revise lo escrito en la búsqueda o amplíe las fechas.
 - **«La venta no tiene teléfono del cliente.»** (al pulsar «Preparar WhatsApp») → La venta se hizo sin teléfono. Pida el número al cliente; el panel no permite agregarlo después, así que imprima el recibo.
-- **«No se pudo preparar el enlace.»** → Pulse «Preparar WhatsApp» de nuevo. Si sigue igual, imprima el recibo y avise al administrador.
+- **«El teléfono del cliente tiene solo N dígitos…»** o **«…más de los que admite WhatsApp»** → Corrija el teléfono en la venta y vuelva a pulsar «Preparar WhatsApp», o imprima el recibo.
+- **«No se pudo generar el PDF…»**, **«…no se pudo guardar o su enlace seguro no se pudo firmar…»** o **«El enlace al PDF… formato que WhatsApp no admite»** → Es un error del servidor: imprima el recibo; ya se avisó al administrador.
+- **«Falló la preparación del mensaje de WhatsApp por un error inesperado.»** → Pulse «Preparar WhatsApp» de nuevo. Si sigue igual, imprima el recibo y avise al administrador.
 - **«Esta venta todavía no tiene recibo emitido. Pruebe de nuevo en unos instantes.»** (al ver el recibo desde «Ventas y anulaciones») → Espere unos segundos y ábralo otra vez.
 - **«No se encontró el comprobante.»** → Busque de nuevo; si no aparece, avise al administrador.
 - **«Esa acción no está permitida para este comprobante.»** → Por ejemplo, no se puede preparar WhatsApp en un recibo anulado.
