@@ -691,7 +691,7 @@ describe('catálogo: fotos propias de la portada', () => {
     await userEvent.click(screen.getAllByRole('radio').find((r) => (r as HTMLInputElement).value === otra) as HTMLElement);
     const propia = [...e.api.estado.medios.values()].find((m) => m.productoId === '_portada');
     expect(propia).toBeDefined();
-    await userEvent.click(await screen.findByRole('button', { name: 'Agregar foto propia 1' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Poner en el carrusel la foto propia 1' }));
     await userEvent.type(await screen.findByLabelText('Texto alternativo de la foto 1'), 'Otra');
     await userEvent.click(screen.getByRole('button', { name: 'Borrar foto' }));
     await userEvent.click(await screen.findByRole('button', { name: 'Sí, borrar' }));
@@ -706,16 +706,50 @@ describe('catálogo: fotos propias de la portada', () => {
     expect(screen.queryByText(/No quedó guardado/)).toBeNull();
     expect(e.api.llamadas.some((l) => l.nombre === 'guardarCarrusel' && JSON.stringify(l.entrada).includes(propia?.id ?? 'x'))).toBe(false);
   });
-  it('con el carrusel lleno, «Subir foto a la portada» queda apagado con su motivo', async () => {
+  it('con el carrusel lleno, subir otra foto avisa la causa exacta y la foto queda en «Fotos propias» sin entrar al carrusel', async () => {
     const e = crearEntorno('adm');
+    const r = await e.api.llamar('reservarSubida', { subidaId: uuid(), productoId: 'tv-55', tipo: 'foto', bytes: 10 });
+    await e.api.llamar('finalizarSubida', { subidaId: r.subidaId });
     ver(e);
-    for (let i = 0; i < 8; i += 1) {
+    const u = userEvent.setup();
+    await u.type(await screen.findByRole('combobox', { name: 'Producto de la foto' }), 'Televisor');
+    await u.click(await screen.findByRole('option', { name: /Televisor/ }));
+    await u.click(await screen.findByRole('button', { name: /^Agregar foto/ }));
+    for (let i = 0; i < 7; i += 1) {
       await subir(`f${String(i)}.jpg`);
-      await waitFor(() => expect(screen.queryByLabelText(`Texto alternativo de la foto ${String(i + 1)}`)).toBeTruthy());
+      await waitFor(() => expect(screen.queryByLabelText(`Texto alternativo de la foto ${String(i + 2)}`)).toBeTruthy());
       await waitFor(() => expect(screen.queryByText(/Procesando la foto/)).toBeNull());
     }
-    expect(await screen.findByText('El carrusel ya tiene 8 fotos: quite una para agregar otra')).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Subir foto a la portada' }).getAttribute('aria-disabled')).toBe('true');
+    expect(screen.getByText('El carrusel tiene 8 de 8 fotos.')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Subir foto a la portada' }).getAttribute('aria-disabled')).not.toBe('true');
+    await subir('octava.jpg');
+    expect(await screen.findByText(/El carrusel ya tiene 8 fotos: quite una para agregar esta\. La foto quedó subida/)).toBeTruthy();
+    expect(screen.queryByLabelText('Texto alternativo de la foto 9')).toBeNull();
+    expect(await screen.findByText('El carrusel ya tiene 8 fotos: quite una para agregar esta.')).toBeTruthy();
+  });
+  it('las dos vías se ven con títulos claros, y una foto subida sale del vacío: el recuadro nunca dice «no tiene fotos» con fotos', async () => {
+    const e = crearEntorno('adm');
+    ver(e);
+    expect(await screen.findByText('El carrusel no tiene fotos')).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'Usar la foto de un producto' })).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'Subir una foto propia (local, promoción, tarjeta navideña)' })).toBeTruthy();
+    await subir();
+    await screen.findByLabelText('Texto alternativo de la foto 1');
+    expect(screen.queryByText('El carrusel no tiene fotos')).toBeNull();
+    expect(await screen.findByText('En el carrusel')).toBeTruthy();
+    expect(screen.getByText('El carrusel tiene 1 de 8 fotos.')).toBeTruthy();
+    expect(screen.getByText(/Cambió el carrusel, pero todavía no está guardado/)).toBeTruthy();
+  });
+  it('quitar una foto propia del carrusel la deja subida con «Poner en el carrusel», que la vuelve a poner', async () => {
+    const e = crearEntorno('adm');
+    ver(e);
+    await subir();
+    await screen.findByLabelText('Texto alternativo de la foto 1');
+    await userEvent.click(screen.getByRole('button', { name: 'Quitar foto 1' }));
+    expect(await screen.findByText('El carrusel no tiene fotos')).toBeTruthy();
+    await userEvent.click(await screen.findByRole('button', { name: 'Poner en el carrusel la foto propia 1' }));
+    expect(await screen.findByLabelText('Texto alternativo de la foto 1')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /Poner en el carrusel/ })).toBeNull();
   });
   it('al superar el cupo del plan muestra el motivo del servidor', async () => {
     const e = crearEntorno('adm');
