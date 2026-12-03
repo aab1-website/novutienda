@@ -251,7 +251,7 @@ function Apariencia(): JSX.Element {
         </div>
         <Casilla etiqueta="Mostrar el convertidor de precios en el pie del sitio" marcado={c.mostrarConvertidor !== false} onCambio={(v) => cfgB.poner({ ...c, mostrarConvertidor: v })} />
       </Seccion>
-      <CarruselEditor plantilla={c.plantillaActiva} items={items} setItems={setItems} quitarDeTodos={quitarDeTodos} productos={datos.datos.productos.map((p) => ({ id: p.id, nombre: p.nombre }))} />
+      <CarruselEditor plantilla={c.plantillaActiva} items={items} setItems={setItems} quitarDeTodos={quitarDeTodos} sinGuardar={editadas.includes(c.plantillaActiva)} productos={datos.datos.productos.map((p) => ({ id: p.id, nombre: p.nombre }))} />
       <Boton ocupado={accion.ocupado} motivo={motivo} onClick={guardar}>
         Guardar apariencia
       </Boton>
@@ -259,7 +259,7 @@ function Apariencia(): JSX.Element {
   );
 }
 
-function CarruselEditor({ plantilla, items, setItems, quitarDeTodos, productos }: { plantilla: PlantillaSitio; items: Items; setItems: (i: Items) => void; quitarDeTodos: (medioId: string) => void; productos: { id: string; nombre: string }[] }): JSX.Element {
+function CarruselEditor({ plantilla, items, setItems, quitarDeTodos, sinGuardar, productos }: { plantilla: PlantillaSitio; items: Items; setItems: (i: Items) => void; quitarDeTodos: (medioId: string) => void; sinGuardar: boolean; productos: { id: string; nombre: string }[] }): JSX.Element {
   const { api } = useApp();
   // Medios vistos en esta sesión: permiten mostrar la miniatura de las fotos que ya se agregaron.
   const conocidos = useRef(new Map<string, Medio>());
@@ -298,7 +298,10 @@ function CarruselEditor({ plantilla, items, setItems, quitarDeTodos, productos }
   const subida = useSubidaPortada((m) => {
     conocidos.current.set(m.id, m);
     propias.recargar();
-    if (items.length < 8 && !items.some((i) => i.medioId === m.id)) setItems([...items, { medioId: m.id, alt: '' }]);
+    // La foto subida entra al carrusel en el acto; si no hay lugar, se dice la causa y la foto queda en «Fotos propias».
+    if (items.some((i) => i.medioId === m.id)) return;
+    if (items.length < 8) setItems([...items, { medioId: m.id, alt: '' }]);
+    else avisos.error('El carrusel ya tiene 8 fotos: quite una para agregar esta. La foto quedó subida en «Fotos propias».');
   });
   const mover = (i: number, d: number): void => {
     const n = [...items];
@@ -330,7 +333,9 @@ function CarruselEditor({ plantilla, items, setItems, quitarDeTodos, productos }
   const nombreProducto = productos.find((p) => p.id === productoId)?.nombre ?? '';
   return (
     <Seccion titulo={`Carrusel de portada (${PALETAS[plantilla].nombre})`}>
-      {items.length === 0 && <Vacio titulo="El carrusel no tiene fotos" detalle="Agregue hasta 8 fotos, de los productos o subidas aquí." />}
+      {items.length === 0 && <Vacio titulo="El carrusel no tiene fotos" detalle="Agregue hasta 8 fotos: la foto de un producto o una foto propia que suba aquí abajo." />}
+      {items.length > 0 && <p class="texto-suave">El carrusel tiene {items.length} de 8 fotos.</p>}
+      {sinGuardar && <Alerta tipo="info">Cambió el carrusel, pero todavía no está guardado. Escriba el texto alternativo de cada foto y pulse «Guardar apariencia» (al final de esta página). Después hay que publicar el sitio.</Alerta>}
       <ol class="lista-simple">
         {items.map((it, i) => (
           <li key={it.medioId} class="fila fila-alinear">
@@ -343,6 +348,7 @@ function CarruselEditor({ plantilla, items, setItems, quitarDeTodos, productos }
           </li>
         ))}
       </ol>
+      {items.length < 8 && <h3>Usar la foto de un producto</h3>}
       {items.length < 8 && (
         <div class="fila fila-alinear">
           <SelectorBuscable etiqueta="Producto de la foto" valor={productoId} onCambio={setProductoId} opciones={productos.map((p) => ({ valor: p.id, texto: p.nombre }))} ayuda="Escriba para buscar el producto y luego elija la foto." />
@@ -354,19 +360,21 @@ function CarruselEditor({ plantilla, items, setItems, quitarDeTodos, productos }
           ))}
         </div>
       )}
-      <h3>Fotos propias de la portada</h3>
-      <p class="texto-suave">Fotos que no son de un producto (el local, una campaña). JPG, PNG, WebP o HEIC, hasta 15 MB; la cantidad máxima depende de su plan. Se guardan al subirlas; el orden y el texto alternativo se guardan con «Guardar apariencia».</p>
+      <h3>Subir una foto propia (local, promoción, tarjeta navideña)</h3>
+      <p class="texto-suave">No hace falta que sea de un producto. La foto entra al carrusel apenas se sube. JPG, PNG, WebP o HEIC, hasta 15 MB; la cantidad máxima depende de su plan. La foto queda subida desde ese momento; el orden y el texto alternativo se guardan con «Guardar apariencia».</p>
       <div class="fila fila-alinear">
-        <Boton onClick={() => entradaPortada.current?.click()} motivo={subida.enCurso ? 'Hay una subida en curso' : items.length >= 8 ? 'El carrusel ya tiene 8 fotos: quite una para agregar otra' : undefined}>Subir foto a la portada</Boton>
+        <Boton onClick={() => entradaPortada.current?.click()} motivo={subida.enCurso ? 'Hay una subida en curso' : undefined}>Subir foto a la portada</Boton>
         <input ref={entradaPortada} type="file" hidden aria-label="Archivo de la foto de portada" accept="image/jpeg,image/png,image/webp,image/heic,image/heif,.jpg,.jpeg,.png,.webp,.heic,.heif" onChange={(e) => { const input = e.currentTarget; const f = input.files?.[0]; input.value = ''; if (f !== undefined) subida.elegir(f); }} />
       </div>
       <ul class="lista-simple">
         {(propias.datos ?? []).filter((m) => m.tipo === 'foto').map((m, n) => (
           <li key={m.id} class="fila fila-alinear">
             <Miniatura medio={m} alt={`Foto propia ${n + 1} de la portada`} respaldo={`Foto propia ${n + 1}`} />
-            {!items.some((i) => i.medioId === m.id) && items.length < 8 && (
-              <Boton chico variante="secundario" etiqueta={`Agregar foto propia ${n + 1}`} onClick={() => setItems([...items, { medioId: m.id, alt: '' }])}>Agregar foto propia {n + 1}</Boton>
-            )}
+            {items.some((i) => i.medioId === m.id)
+              ? <span class="texto-suave">En el carrusel</span>
+              : items.length < 8
+                ? <Boton chico variante="secundario" etiqueta={`Poner en el carrusel la foto propia ${n + 1}`} onClick={() => setItems([...items, { medioId: m.id, alt: '' }])}>Poner en el carrusel</Boton>
+                : <span class="texto-suave">El carrusel ya tiene 8 fotos: quite una para agregar esta.</span>}
             <BotonConfirmado chico peligro texto="Borrar foto" pregunta="¿Borrar la foto propia de la portada?" resumen="Se borra para siempre y se libera su lugar. Si está en un carrusel guardado, también se quita de ahí; el sitio la deja de mostrar con la próxima publicación." textoConfirmar="Sí, borrar" deshabilitado={borrando.ocupado} onConfirmar={() => borrarPropia(m.id)} />
           </li>
         ))}
