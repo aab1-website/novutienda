@@ -19,7 +19,7 @@ import {
   crearLecturaRecibos, crearLectorDisponibilidad, crearProcesadorMedios, recaptchaEnterprise, recaptchaSimulado,
   type BaseDatosFirestore, type Bucket,
 } from '../../conectores/firebase/index.js';
-import type { AlmacenMedios, ConsultaSubidas } from '@novutienda/consola';
+import { diaLaPaz, LIMITES_CONSOLA, type AlmacenMedios, type ConsultaSubidas } from '@novutienda/consola';
 import { monedaCostoDe, type AlmacenCotizaciones, type AuthMin, type IndiceInvitaciones, type LimiteTasa } from '@novutienda/nucleo';
 import type { LectorHojas } from '@novutienda/inventarios';
 import type { DepsPos } from '@novutienda/pos';
@@ -27,6 +27,7 @@ import type { EjecutorRecibos, LecturaRecibos } from '@novutienda/recibos';
 import type { AlmacenVistas, GuardarContacto, LectorDisponibilidad, VerificadorAppCheck, VerificadorRecaptcha } from '@novutienda/website';
 import { exigirBucketPublico, exigirConfiguracionConstructor, modoConstructorSitio, PARAMETROS, REGION, SECRETOS } from './config.js';
 import { almacenConstruccionFirestore, type DepsTareaConstruccion } from './construccion-sitio.js';
+import { conAvisoInmediato } from './aviso-inmediato-sitio.js';
 import { crearDisparadorSitio } from './disparador-sitio.js';
 import { emisorEnlaceEmulador, emisorEnlaceFirmado, type EmisorEnlacePdf } from './enlace-pdf.js';
 import { MAXIMO_BUSQUEDAS_SERIE_POR_HORA, MAXIMO_BUSQUEDAS_SERIE_POR_MINUTO } from './llamadas/inventarios.js';
@@ -48,7 +49,10 @@ export interface Entorno {
   readonly almacenMedios: AlmacenMedios;
   readonly procesador: ProcesadorMedios;
   readonly consultaSubidas: ConsultaSubidas;
+  /** Disparador del sitio para todo lo que agenda (precio vivo, medios, temporizador, diaria): agrupa, sin aviso inmediato. */
   readonly disparadorSitio: DisparadorSitio;
+  /** Disparador solo de «Publicar el sitio»: con el aviso inmediato (modo `github`), sale en el acto; sin él, es el mismo `disparadorSitio`. */
+  readonly disparadorPublicacion: DisparadorSitio;
   /**
    * Aviso a GitHub para reconstruir el sitio sin esperar el sondeo (S7-3). Opcional: sin él (emulador, pruebas, parámetro o
    * secreto sin cargar) no se avisa y el trabajo `pendiente` lo recoge el sondeo. Solo lo arma `disparoSitioDeConfiguracion`.
@@ -114,6 +118,8 @@ export interface OpcionesEntorno {
   readonly mediosBaseUrl?: string;
   /** Disparo de GitHub (doble en pruebas); ausente = sin aviso. */
   readonly disparoSitio?: DisparoGithub;
+  /** Aviso inmediato al publicar (modo `github`): el callable deja el trabajo y la marca; el aviso lo envía `avisoSitioInmediato`. Ausente = como siempre. */
+  readonly avisoInmediato?: boolean;
   /** Cola de tareas del sitio (modo `google`); ausente = el disparador solo escribe `prog-*`, como siempre. */
   readonly colaSitio?: ColaSitio;
   /** Habilita el plan `pruebas` (`PLAN_PRUEBAS_HABILITADO=si`); ausente o `false`: un tenant con ese plan es inválido. */
@@ -128,6 +134,7 @@ export function crearEntorno(o: OpcionesEntorno): Entorno {
   const redondeoDelTenant = lectorRedondeoDe(db, ahora, comercialDelTenant);
   const emulador = env['FUNCTIONS_EMULATOR'] === 'true';
   const lectoresModulos = crearLectoresModulos(o.firestore, ahora, undefined, o.planPruebasHabilitado === true);
+  const disparadorBase = crearDisparadorSitio(o.firestore, ahora, o.colaSitio);
   return {
     firestore: o.firestore,
     auth: o.auth,
@@ -141,7 +148,14 @@ export function crearEntorno(o: OpcionesEntorno): Entorno {
     almacenMedios: crearAlmacenMedios(o.bucket, o.bucketPublico ?? o.bucket),
     procesador: o.procesador ?? crearProcesadorMedios(o.bucket, env),
     consultaSubidas: crearConsultaSubidas(o.firestore),
-    disparadorSitio: crearDisparadorSitio(o.firestore, ahora, o.colaSitio),
+    disparadorSitio: disparadorBase,
+    // Solo «Publicar el sitio» avisa en el acto (decisión de Andres del 03/12/2026): los cambios de precio, redondeo, logo y medios siguen
+    // agrupados por el temporizador, así una carga masiva no gasta el tope diario de avisos que necesitan las publicaciones.
+    disparadorPublicacion: o.avisoInmediato !== true
+      ? disparadorBase
+      : conAvisoInmediato(disparadorBase, {
+        firestore: o.firestore, ahora, topeDiario: LIMITES_CONSOLA.construccionesPorDia, diaDe: diaLaPaz,
+      }),
     ...(o.disparoSitio === undefined ? {} : { disparoSitio: o.disparoSitio }),
     emisorEnlacePdf: o.emisorEnlacePdf ?? (emulador ? emisorEnlaceEmulador(o.bucket) : emisorEnlaceFirmado(o.bucket, ahora)),
     lectorHojas: crearLectorHojas(),
@@ -184,6 +198,7 @@ export function disparoSitioDeConfiguracion(
   env: Readonly<Record<string, string | undefined>>,
   avisar: (mensaje: string) => void,
   ambiente = 'staging',
+  rapido = false,
 ): DisparoGithub | undefined {
   if (esEntornoDePruebas(env)) return undefined;
   const r = repo.trim();
@@ -201,13 +216,31 @@ export function disparoSitioDeConfiguracion(
     avisar('disparo de reconstrucción deshabilitado: CONSTRUCTOR_SITIO_APP_ENV no es staging ni production');
     return undefined;
   }
-  return crearDisparoGithub({ repo: r, token: t, ambiente: a });
+  return crearDisparoGithub({ repo: r, token: t, ambiente: a, ...(rapido ? { intentos: 1, tiempoMaximoMs: TIEMPO_AVISO_INMEDIATO_MS } : {}) });
+}
+
+/** Tiempo máximo del único intento del aviso inmediato: quien publica nunca espera más de esto por GitHub. */
+export const TIEMPO_AVISO_INMEDIATO_MS = 5000;
+
+let disparoRapidoUnico: { readonly valor: DisparoGithub | undefined } | undefined;
+
+/** Disparo del aviso inmediato (un intento, 5 s, sin reintentos); el temporizador conserva los suyos. */
+export function disparoInmediatoDeLaInstancia(): DisparoGithub | undefined {
+  if (process.env['GITHUB_DISPARO_SITIO'] === undefined) return undefined; // función sin el secreto vinculado: ni se lee ni hace ruido
+  disparoRapidoUnico ??= {
+    valor: disparoSitioDeConfiguracion(
+      PARAMETROS.githubRepoSitio.value(), SECRETOS.disparoSitio.value(), process.env, () => undefined,
+      PARAMETROS.constructorSitioAppEnv.value(), true,
+    ),
+  };
+  return disparoRapidoUnico.valor;
 }
 
 let disparoUnico: { readonly valor: DisparoGithub | undefined } | undefined;
 
-/** Disparo de esta instancia (una sola construcción y un solo log informativo por instancia). Solo `temporizadorSitio` tiene el secreto. */
+/** Disparo de esta instancia (una sola construcción y un solo log informativo por instancia). Solo `temporizadorSitio` y `avisoSitioInmediato` tienen el secreto. */
 export function disparoSitioDeLaInstancia(): DisparoGithub | undefined {
+  if (process.env['GITHUB_DISPARO_SITIO'] === undefined) return undefined; // función sin el secreto vinculado: ni se lee ni hace ruido
   disparoUnico ??= {
     valor: disparoSitioDeConfiguracion(
       PARAMETROS.githubRepoSitio.value(), SECRETOS.disparoSitio.value(), process.env, (m) => logger.info(m),
@@ -288,12 +321,17 @@ export function construccionDeLaInstancia(e: Entorno, delegar = false): DepsTare
   };
 }
 
+/** El aviso inmediato rige solo en modo `github`, con repositorio configurado y fuera de pruebas (ahí nunca se toca la red). */
+export const avisoInmediatoActivo = (): boolean =>
+  !constructorSitioEsGoogle() && !esEntornoDePruebas(process.env) && PARAMETROS.githubRepoSitio.value().trim() !== '';
+
 let unico: Entorno | undefined;
 
 /** El plan `pruebas` solo se habilita con el valor exacto `si` (sin mayúsculas, espacios ni sinónimos). */
 export function planPruebasHabilitado(valor: string): boolean {
   return valor === 'si';
 }
+
 
 /** Entorno de producción (o del emulador): una sola instancia por proceso. */
 export function entorno(): Entorno {
@@ -311,7 +349,7 @@ export function entorno(): Entorno {
     const bucketPublico = nombrePublico === '' ? bucket : almacenamiento.bucket(nombrePublico);
     const procesador = crearProcesadorMedios(bucket, env, esEntornoDePruebas(process.env) ? undefined : logger);
     unico = crearEntorno({ firestore: getFirestore(), auth: getAuth(), bucket, bucketPublico, env, procesador, mediosBaseUrl: PARAMETROS.mediosBaseUrl.value(), planPruebasHabilitado: planPruebasHabilitado(PARAMETROS.planPruebasHabilitado.value()),
-      ...(constructorSitioEsGoogle() ? { colaSitio: colaSitioReal() } : {}) });
+      ...(constructorSitioEsGoogle() ? { colaSitio: colaSitioReal() } : { avisoInmediato: avisoInmediatoActivo() }) });
   }
   return unico;
 }
