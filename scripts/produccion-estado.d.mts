@@ -1,4 +1,4 @@
-export interface Contexto { proyecto: string; numero: string; sitios?: { panel?: string; sitio?: string } }
+export interface Contexto { proyecto: string; numero: string; sitios?: { panel?: string; sitio?: string }; sujeto?: string; extra?: string[] }
 export interface Bucket { nombre?: string; ubicacion: string; ubla: boolean; pap: string; versionado: boolean; iam: Set<string> }
 export interface Estado {
   errores: string[];
@@ -18,14 +18,17 @@ export interface Estado {
   firestore?: { existe: boolean; ubicacion?: string; tipo?: string };
   artefactos?: { existe: boolean; limpieza: boolean };
   wif?: Map<string, { pool: string; condicion: string; mapeo: string }>;
+  scheduler?: Map<string, TareaScheduler>;
 }
+export interface TareaScheduler { horario: string; zona: string; estado: string; metodo: string; uri: string; audiencia: string; cuenta: string; plazo: string; reintentos: string }
+export const CAMPOS_SCHEDULER: string[];
 export type Fase = 'antes-del-primer-tag' | 'publicada';
 export interface Diferencia { categoria: string; clave: string; tipo: 'falta' | 'sobra' | 'distinto' | 'regla'; detalle?: string; noBloquea?: boolean; porque?: string; bloquea?: boolean }
 export interface ListaDestino { requeridas: string[]; opcionales: string[]; prohibidas: { nombre: string; valor?: string }[] }
 type ListaPorDestino = { variables: ListaDestino; secretos: ListaDestino };
 export type ListaDocumento = { repositorio: ListaPorDestino; production: ListaPorDestino; 'produccion-sitio': ListaPorDestino } & Record<string, ListaPorDestino>;
 export interface DestinoGithub { variables: Map<string, string>; secretos: Set<string> }
-export interface EstadoGithub { repositorio: DestinoGithub; production: DestinoGithub; 'produccion-sitio': DestinoGithub; staging: DestinoGithub; publicada: boolean }
+export interface EstadoGithub { repositorio: DestinoGithub; production: DestinoGithub; 'produccion-sitio': DestinoGithub; staging: DestinoGithub; publicada: boolean; sujeto?: string; idsRepo?: string[] }
 export const REGION: string;
 export const ID_PROYECTO: RegExp;
 export const CUENTA_REAL_PROD: Record<string, string>;
@@ -39,6 +42,8 @@ export function rolLogico(rol: string): string;
 export function bucketLogico(nombre: string, ctx: Contexto): string;
 export function sitioLogico(id: string, tipo: string, ctx: { sitios: { panel?: string; sitio?: string } }): string;
 export function dominioLogico(dominio: string, ctx: { proyecto: string; sitios: { panel?: string; sitio?: string } }): string;
+export function sanearError(texto: string, ...contextos: (Partial<Contexto> & { extra?: string[] } | undefined)[]): string;
+export const PERMISOS_FIJOS_ROL_DESPLIEGUE: string[];
 export function sanear(texto: string, ...contextos: (Partial<Contexto> | undefined)[]): string;
 export function leerListaDocumento(texto: string): ListaDocumento;
 export function cargarListaDocumento(ruta?: string | URL): ListaDocumento;

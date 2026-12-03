@@ -18,10 +18,16 @@ export const ID_PROYECTO = /^[a-z][a-z0-9-]{4,28}[a-z0-9]$/;
 export const CUENTA_REAL_PROD = { 'sa:despliegue': 'deploy-production', 'sa:despliegue-sitio': 'deploy-sitio-production' };
 /** Permisos que el rol propio de producción suma a los de staging (staging los obtiene de `roles/run.admin`, que producción no da). */
 export const PERMISOS_EXTRA_ROL_DESPLIEGUE = ['run.services.getIamPolicy', 'run.services.setIamPolicy'];
+/** Permisos que el rol propio debe tener siempre, tenga staging lo que tenga (pase-a-staging.md 5.2 y el primer pase de producción). */
+export const PERMISOS_FIJOS_ROL_DESPLIEGUE = [
+  'cloudfunctions.functions.getIamPolicy', 'cloudfunctions.functions.setIamPolicy',
+  'cloudtasks.queues.create', 'cloudtasks.queues.get', 'cloudtasks.queues.getIamPolicy', 'cloudtasks.queues.setIamPolicy', 'cloudtasks.queues.update',
+  'pubsub.topics.create', 'pubsub.topics.get',
+];
 export const ROL_DESPLIEGUE = 'despliegueFuncionesIam';
 /** Roles que ninguna cuenta de servicio propia puede tener en producción. */
 const ROLES_AMPLIOS = new Set(['roles/editor', 'roles/owner']);
-const CUENTAS_PROPIAS = ['sa:despliegue', 'sa:despliegue-sitio', 'sa:novutienda-funciones', 'sa:fn-constructor-sitio', 'sa:computo'];
+const PUBLICOS = new Set(['allUsers', 'allAuthenticatedUsers']);
 
 // ---------------------------------------------------------------------------------------------------------------- nombres lógicos
 
@@ -31,10 +37,12 @@ export function miembroLogico(miembro, ctx) {
   if (/^(user|group|domain|deleted):/.test(miembro)) return 'persona';
   const conv = /^project(Owner|Editor|Viewer):/.exec(miembro);
   if (conv) return `proyecto:${conv[1].toLowerCase()}`;
-  const wif = /^principal:\/\/iam\.googleapis\.com\/projects\/\d+\/locations\/global\/workloadIdentityPools\/[^/]+\/subject\/(.*)$/.exec(miembro);
+  const wif = /^principal:\/\/iam\.googleapis\.com\/projects\/(\d+)\/locations\/global\/workloadIdentityPools\/[^/]+\/subject\/(.*)$/.exec(miembro);
   if (wif) {
-    const env = /:environment:([A-Za-z0-9_.-]+)$/.exec(wif[1]);
-    return env ? `wif:subject:${env[1]}` : 'wif:subject:otro';
+    // Solo cuenta como el subject de un Environment si es del pool de ESTE proyecto y del subject inmutable de ESTE repositorio.
+    const env = /:environment:([A-Za-z0-9_.-]+)$/.exec(wif[2]);
+    const propio = wif[1] === ctx.numero && ctx.sujeto && env && wif[2] === `${ctx.sujeto}:environment:${env[1]}`;
+    return propio ? `wif:subject:${env[1]}` : 'wif:subject:otro';
   }
   if (/^principalSet:\/\/iam\.googleapis\.com\/projects\/\d+\/locations\/global\/workloadIdentityPools\/[^/]+\/attribute\.repository\//.test(miembro)) return 'wif:repositorio';
   if (miembro.startsWith('principalSet:') || miembro.startsWith('principal:')) return 'wif:otro';
@@ -114,6 +122,7 @@ export function sanear(texto, ...contextos) {
   const pares = [];
   for (const c of contextos) {
     if (!c) continue;
+    for (const x of c.extra ?? []) if (x) pares.push([x, '<ID>']);
     if (c.numero) pares.push([c.numero, '<NUM>']);
     if (c.proyecto) pares.push([c.proyecto, '<PROYECTO>']);
     for (const [k, v] of Object.entries(c.sitios ?? {})) if (v) pares.push([v, `<SITIO-${k.toUpperCase()}>`]);
@@ -122,6 +131,9 @@ export function sanear(texto, ...contextos) {
   for (const [id, marca] of pares) t = t.split(id).join(marca);
   return t;
 }
+
+/** Para mensajes de herramientas externas (stderr de gcloud): además borra todo correo (p. ej. el del operador). */
+export const sanearError = (texto, ...contextos) => sanear(texto, ...contextos).replace(/[^\s@'"<>]+@[^\s'"<>]+/g, '<CORREO>');
 
 // ---------------------------------------------------------------------------------------------------------------- lectura (GCP)
 
@@ -187,14 +199,14 @@ const vinculos = (politica, ctx, filtroRol = () => true) => {
  * Lee el estado de un proyecto. `sitios` = `{ panel, sitio }` (ids reales, de las variables de su Environment) para nombrar Hosting.
  * Nunca escribe. Cada categoría que no se puede leer queda en `errores` y la comparación la trata como bloqueante.
  */
-export async function leerEstado({ proyecto, sitios = {}, token, cliente = clienteGcp(token, proyecto) }) {
+export async function leerEstado({ proyecto, sitios = {}, sujeto, token, cliente = clienteGcp(token, proyecto) }) {
   const { llamar, paginar } = cliente;
   const e = { errores: [] };
   const intentar = async (categoria, fn) => {
     try { await fn(); } catch (err) { e.errores.push(err instanceof ErrorLectura ? `${err.categoria} (HTTP ${err.codigo})` : `${categoria} (${err.message})`); }
   };
   const p = await llamar('proyecto', `https://cloudresourcemanager.googleapis.com/v1/projects/${proyecto}`);
-  const ctx = { proyecto, numero: String(p.projectNumber), sitios };
+  const ctx = { proyecto, numero: String(p.projectNumber), sitios, sujeto };
   e.ctx = ctx;
 
   await Promise.all([
@@ -259,10 +271,25 @@ export async function leerEstado({ proyecto, sitios = {}, token, cliente = clien
         e.run.set(s.name.split('/').pop(), vinculos(pol, ctx, (r) => r === 'roles/run.invoker'));
       }));
     }),
+    intentar('scheduler', async () => {
+      const jobs = await paginar('scheduler', `https://cloudscheduler.googleapis.com/v1/projects/${proyecto}/locations/${REGION}/jobs?pageSize=100`, 'jobs');
+      const norm = (u) => (u ? sanear(u, { proyecto, numero: ctx.numero }) : '');
+      e.scheduler = new Map(jobs.map((j) => [j.name.split('/').pop(), {
+        horario: j.schedule ?? '',
+        zona: j.timeZone ?? '',
+        estado: j.state ?? '',
+        metodo: j.httpTarget?.httpMethod ?? '',
+        uri: norm(j.httpTarget?.uri),
+        audiencia: norm(j.httpTarget?.oidcToken?.audience),
+        cuenta: j.httpTarget?.oidcToken?.serviceAccountEmail ? cuentaLogica(j.httpTarget.oidcToken.serviceAccountEmail, ctx) : '',
+        plazo: j.attemptDeadline ?? '',
+        reintentos: j.retryConfig ? JSON.stringify(j.retryConfig) : '',
+      }]));
+    }),
     intentar('hosting', async () => {
-      const r = await llamar('hosting', `https://firebasehosting.googleapis.com/v1beta1/projects/${proyecto}/sites?pageSize=100`);
+      const sitios = await paginar('hosting', `https://firebasehosting.googleapis.com/v1beta1/projects/${proyecto}/sites?pageSize=100`, 'sites');
       e.hosting = new Map();
-      await Promise.all((r.sites ?? []).map(async (s) => {
+      await Promise.all(sitios.map(async (s) => {
         const id = s.name.split('/').pop();
         const rel = await llamar('hosting-versiones', `https://firebasehosting.googleapis.com/v1beta1/sites/${id}/releases?pageSize=1`);
         const l = sitioLogico(id, s.type, ctx);
@@ -343,8 +370,16 @@ export function repoPorDefecto() {
  */
 export function leerGithub(repo, ejecutar = gh) {
   const json = (ruta) => JSON.parse(ejecutar(['api', ruta]));
-  const vars = (ruta) => new Map((json(`${ruta}?per_page=100`).variables ?? []).map((v) => [v.name, v.value]));
-  const secretos = (ruta) => new Set((json(`${ruta}?per_page=100`).secrets ?? []).map((s) => s.name));
+  const todas = (ruta, campo) => {
+    const out = [];
+    for (let pagina = 1; ; pagina += 1) {
+      const r = json(`${ruta}?per_page=100&page=${pagina}`);
+      out.push(...(r[campo] ?? []));
+      if ((r[campo] ?? []).length < 100) return out;
+    }
+  };
+  const vars = (ruta) => new Map(todas(ruta, 'variables').map((v) => [v.name, v.value]));
+  const secretos = (ruta) => new Set(todas(ruta, 'secrets').map((s) => s.name));
   const env = (n) => ({ variables: vars(`repos/${repo}/environments/${n}/variables`), secretos: secretos(`repos/${repo}/environments/${n}/secrets`) });
   const r = {
     repositorio: { variables: vars(`repos/${repo}/actions/variables`), secretos: secretos(`repos/${repo}/actions/secrets`) },
@@ -352,8 +387,16 @@ export function leerGithub(repo, ejecutar = gh) {
     'produccion-sitio': env('produccion-sitio'),
     staging: env('staging'),
   };
-  const despliegues = json(`repos/${repo}/deployments?environment=production&per_page=30`);
-  r.publicada = despliegues.some((d) => json(`repos/${repo}/deployments/${d.id}/statuses?per_page=30`).some((s) => s.state === 'success'));
+  const despliegues = [];
+  for (let pagina = 1; ; pagina += 1) {
+    const lote = json(`repos/${repo}/deployments?environment=production&per_page=100&page=${pagina}`);
+    despliegues.push(...lote);
+    if (lote.length < 100) break;
+  }
+  const info = json(`repos/${repo}`);
+  r.sujeto = `repo:${info.owner.login}@${info.owner.id}/${info.name}@${info.id}`;
+  r.idsRepo = [String(info.owner.id), String(info.id)];
+  r.publicada = despliegues.some((d) => json(`repos/${repo}/deployments/${d.id}/statuses?per_page=100`).some((s) => s.state === 'success'));
   return r;
 }
 
@@ -441,6 +484,9 @@ const SOLO_PROD = [
   { categoria: /^rol-propio-permiso$/, clave: new RegExp(`^${ROL_DESPLIEGUE}\\|(${PERMISOS_EXTRA_ROL_DESPLIEGUE.join('|').replace(/\./g, '\\.')})$`), porque: 'Reemplazan a run.admin, que producción no da (sin ellos firebase-tools no puede fijar el invocador de Cloud Run).' },
 ];
 
+/** Campos de una tarea de Cloud Scheduler que deben coincidir (URI y audiencia con el proyecto reemplazado por `<PROYECTO>`). */
+export const CAMPOS_SCHEDULER = ['horario', 'zona', 'estado', 'metodo', 'uri', 'audiencia', 'cuenta', 'plazo', 'reintentos'];
+
 const conjunto = (x) => (x instanceof Set ? x : new Set(x ?? []));
 
 /** Compara dos conjuntos de claves y agrega diferencias `falta` (solo staging) y `sobra` (solo producción). */
@@ -493,6 +539,16 @@ export function diferenciasParidad(stg, prod, { fase }) {
     compararConjuntos(d, 'run-invoker', v, p, `${svc}|`);
   }
   for (const svc of prod.run?.keys() ?? []) if (!stg.run?.has(svc)) d.push({ categoria: 'funcion', clave: svc, tipo: 'sobra' });
+  for (const [job, v] of stg.scheduler ?? []) {
+    const p = prod.scheduler?.get(job);
+    if (!p) {
+      d.push({ categoria: 'scheduler', clave: job, tipo: 'falta', ...(fase === 'antes-del-primer-tag' ? { noBloquea: true, porque: 'La crea el primer tag junto con su función programada.' } : {}) });
+      continue;
+    }
+    const distintos = CAMPOS_SCHEDULER.filter((c) => p[c] !== v[c]);
+    if (distintos.length) d.push({ categoria: 'scheduler', clave: job, tipo: 'distinto', detalle: `difiere en ${distintos.join(', ')}`, campos: distintos });
+  }
+  for (const job of prod.scheduler?.keys() ?? []) if (!stg.scheduler?.has(job)) d.push({ categoria: 'scheduler', clave: job, tipo: 'sobra' });
   compararConjuntos(d, 'hosting', [...(stg.hosting?.keys() ?? [])].filter((k) => !k.startsWith('otro-')), [...(prod.hosting?.keys() ?? [])].filter((k) => !k.startsWith('otro-')));
   if (stg.auth && prod.auth) {
     compararConjuntos(d, 'auth-dominio', stg.auth.dominios, prod.auth.dominios);
@@ -540,8 +596,16 @@ export function reglasProduccion(prod, { fase, sitiosProd }) {
   }
   for (const x of conjunto(prod.iamProyecto)) {
     const [miembro, rol] = x.split('|');
-    if (CUENTAS_PROPIAS.includes(miembro) && ROLES_AMPLIOS.has(rol)) r(`amplio|${miembro}|${rol}`, 'una cuenta propia tiene un rol amplio en el proyecto');
-    if ((miembro === 'allUsers' || miembro === 'allAuthenticatedUsers')) r(`publico|proyecto|${rol}`, 'el proyecto da un rol a cualquiera');
+    // Editor u Owner solo para personas (no se listan) y para la cuenta de Google que administra el proyecto.
+    if (ROLES_AMPLIOS.has(rol) && miembro !== 'sa:apis-google') r(`amplio|${miembro}|${rol}`, 'un rol amplio (Editor/Owner) en el proyecto para una cuenta');
+    if (PUBLICOS.has(miembro)) r(`publico|proyecto|${rol}`, 'el proyecto da un rol a cualquiera');
+  }
+  for (const [cuenta, v] of prod.iamCuentas ?? []) for (const x of v) if (PUBLICOS.has(x.split('|')[0])) r(`publico|cuenta|${cuenta}|${x}`, 'cualquiera puede actuar sobre la cuenta');
+  for (const [s, v] of prod.secretos ?? []) for (const x of v.iam) if (PUBLICOS.has(x.split('|')[0])) r(`publico|secreto|${s}|${x}`, 'cualquiera puede leer el secreto');
+  for (const [svc, v] of prod.run ?? []) for (const x of v) if (PUBLICOS.has(x.split('|')[0]) && x !== 'allUsers|roles/run.invoker') r(`publico|run|${svc}|${x}`, 'acceso público a Cloud Run distinto de invocar');
+  for (const [b, v] of prod.buckets ?? []) {
+    if (b === 'medios' || b === 'predeterminado') continue; // reglas propias abajo
+    for (const x of v.iam) if (PUBLICOS.has(x.split('|')[0])) r(`publico|bucket-${b}|${x}`, 'bucket público que no es el de medios');
   }
   const pred = prod.buckets?.get('predeterminado');
   if (!pred) r('bucket|predeterminado', 'falta el bucket por defecto de Firebase Storage (pantalla de la consola)');
@@ -566,6 +630,8 @@ export function reglasProduccion(prod, { fase, sitiosProd }) {
   if (prod.firestore && !prod.firestore.existe) r('firestore|base', 'no existe la base (default) de Firestore');
   if (!prod.secretos?.has('GITHUB_DISPARO_SITIO')) r('secreto|GITHUB_DISPARO_SITIO', 'firebase-tools rechaza el despliegue si un defineSecret no existe');
   for (const [s, v] of prod.secretos ?? []) if (v.ubicacion !== REGION) r(`secreto-replica|${s}`, `la réplica no es ${REGION}`);
+  const fijosFaltan = PERMISOS_FIJOS_ROL_DESPLIEGUE.filter((p) => !prod.rolesPropios?.get(ROL_DESPLIEGUE)?.has(p));
+  if (fijosFaltan.length) r(`rol-propio|${ROL_DESPLIEGUE}|fijos`, `al rol propio le faltan ${fijosFaltan.join(', ')}`, { permisos: fijosFaltan });
   if (!PERMISOS_EXTRA_ROL_DESPLIEGUE.every((p) => prod.rolesPropios?.get(ROL_DESPLIEGUE)?.has(p)) && !conjunto(prod.iamProyecto).has('sa:despliegue|roles/run.admin')) {
     r(`rol-propio|${ROL_DESPLIEGUE}|run`, `el rol propio no tiene ${PERMISOS_EXTRA_ROL_DESPLIEGUE.join(' ni ')}: el despliegue no puede fijar el invocador de Cloud Run`);
   }

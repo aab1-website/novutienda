@@ -23,10 +23,11 @@ import { createInterface } from 'node:readline/promises';
 import { pathToFileURL } from 'node:url';
 import { evaluar, leerArgumentos as leerArgumentosParidad } from './paridad-produccion.mjs';
 import {
-  CUENTA_REAL_PROD, PERMISOS_EXTRA_ROL_DESPLIEGUE, REGION, ROL_DESPLIEGUE, clienteGcp, gh, miembroReal, repoPorDefecto, sanear, tokenGcp,
+  CUENTA_REAL_PROD, PERMISOS_EXTRA_ROL_DESPLIEGUE, PERMISOS_FIJOS_ROL_DESPLIEGUE, REGION, ROL_DESPLIEGUE, clienteGcp, miembroReal, repoPorDefecto, sanear, sanearError, tokenGcp,
 } from './produccion-estado.mjs';
 
-const ORDEN = ['api', 'firestore', 'cuenta', 'rol-propio', 'iam-proyecto', 'iam-cuenta', 'wif', 'bucket', 'iam-bucket', 'secreto', 'iam-secreto', 'hosting', 'auth', 'artefactos', 'run-invoker', 'github', 'manual'];
+export const USO_ARMAR = 'uso: node scripts/armar-produccion.mjs --proyecto <id-produccion> [--staging <id>] [--repo <dueño/repo>] [--sitio-panel <id> --sitio <id>] [--aplicar --confirmar-produccion [--confirmar-plan <huella>]]\nSimulacro por omisión. Varias corridas: cada una crea lo que la anterior habilitó, hasta que el plan queda vacío.';
+const ORDEN = ['api', 'firestore', 'cuenta', 'rol-propio', 'iam-proyecto', 'iam-cuenta', 'wif', 'bucket', 'iam-bucket', 'secreto', 'iam-secreto', 'hosting', 'auth', 'artefactos', 'run-invoker', 'scheduler', 'github', 'manual'];
 const SECRETO_MARCADOR = { GITHUB_DISPARO_SITIO: 'pendiente' };
 
 export function leerArgumentos(args, env = process.env) {
@@ -41,7 +42,9 @@ export function leerArgumentos(args, env = process.env) {
       i += 1;
     } else resto.push(args[i]);
   }
-  const r = { ...leerArgumentosParidad(resto, env), aplicar: propios.includes('--aplicar'), confirmarProduccion: propios.includes('--confirmar-produccion'), huella };
+  const base = leerArgumentosParidad(resto, env);
+  if (base.ayuda) return { ayuda: true };
+  const r = { ...base, aplicar: propios.includes('--aplicar'), confirmarProduccion: propios.includes('--confirmar-produccion'), huella };
   if (r.json) throw new Error('--json no aplica a este script');
   if (r.aplicar && !r.confirmarProduccion) throw new Error('aplicar en producción exige --confirmar-produccion');
   if (!r.aplicar && (r.confirmarProduccion || huella)) throw new Error('--confirmar-produccion y --confirmar-plan solo valen con --aplicar');
@@ -51,6 +54,29 @@ export function leerArgumentos(args, env = process.env) {
 const gcloud = (...a) => ({ programa: 'gcloud', args: a });
 const firebase = (...a) => ({ programa: 'firebase', args: a });
 const ghCmd = (...a) => ({ programa: 'gh', args: a });
+
+/** Roles de proyecto que este script nunca da solo, aunque staging los tenga: los decide Andres (paso manual). */
+const ROLES_SOLO_MANUAL = /^roles\/(editor|owner|iam\.serviceAccountUser|iam\.serviceAccountTokenCreator|iam\.securityAdmin|resourcemanager\..*)$/;
+/** `*.admin` de proyecto permitidos (los que documenta pase-a-staging.md 5-6 y primer-tag.md); cualquier otro, manual. */
+const ADMIN_PERMITIDOS = new Set(['sa:despliegue|roles/firebasehosting.admin', 'sa:despliegue-sitio|roles/firebasehosting.admin', 'sa:despliegue|roles/cloudscheduler.admin', 'sa:despliegue|roles/firebaserules.admin', 'sa:novutienda-funciones|roles/firebaseauth.admin']);
+
+/**
+ * Motivo por el que un vínculo copiado de staging NO se aplica solo (o undefined si se puede). Evita copiar a producción algo
+ * amplio o público que staging tenga por error: lo público solo se acepta en la lectura de un objeto de medios y en invocar Cloud Run.
+ */
+export function motivoManual(categoria, miembro, rol, recurso) {
+  if (miembro === 'allUsers' || miembro === 'allAuthenticatedUsers') {
+    if (categoria === 'iam-bucket' && recurso === 'medios' && miembro === 'allUsers' && rol === 'roles/storage.legacyObjectReader') return undefined;
+    if (categoria === 'run-invoker' && miembro === 'allUsers' && rol === 'roles/run.invoker') return undefined;
+    return 'acceso público que no es la lectura de medios ni la invocación de una función: decisión de Andres';
+  }
+  if (categoria === 'iam-proyecto') {
+    if (ROLES_SOLO_MANUAL.test(rol)) return 'rol amplio a nivel de proyecto: decisión de Andres (la documentación lo da sobre una cuenta, no sobre el proyecto)';
+    if (/\.admin$/.test(rol) && !ADMIN_PERMITIDOS.has(`${miembro}|${rol}`)) return 'rol de administración no documentado: decisión de Andres';
+  }
+  if ((categoria === 'iam-cuenta' || categoria === 'iam-secreto') && /^roles\/(owner|editor)$/.test(rol)) return 'rol amplio: decisión de Andres';
+  return undefined;
+}
 
 /**
  * Traduce las diferencias que bloquean a pasos. `ctx` = `{ proyecto, numero, staging, repo, sujeto, prod, stg, sitiosProd }`.
@@ -78,7 +104,7 @@ export function planificar(diferencias, ctx) {
         break;
       }
       case 'rol-propio': {
-        const permisos = [...(ctx.stg.rolesPropios?.get(d.clave) ?? []), ...(d.clave === ROL_DESPLIEGUE ? PERMISOS_EXTRA_ROL_DESPLIEGUE : [])].sort();
+        const permisos = [...new Set([...(ctx.stg.rolesPropios?.get(d.clave) ?? []), ...(d.clave === ROL_DESPLIEGUE ? [...PERMISOS_FIJOS_ROL_DESPLIEGUE, ...PERMISOS_EXTRA_ROL_DESPLIEGUE] : [])])].sort();
         add({ id: `rol-propio:${d.clave}`, grupo: 'rol-propio', descripcion: `crear el rol propio ${d.clave} con ${permisos.length} permisos (${permisos.join(', ')})`, comando: gcloud('iam', 'roles', 'create', d.clave, '--project', P, `--title=NovuTienda ${d.clave}`, `--permissions=${permisos.join(',')}`, '--stage=GA') });
         break;
       }
@@ -89,6 +115,8 @@ export function planificar(diferencias, ctx) {
         const [miembro, rol, cond] = partes;
         const real = miembroReal(miembro, ctx);
         if (cond || !real) { manual(d, 'vínculo con condición o miembro sin traducción: darlo a mano en IAM del proyecto'); break; }
+        const motivo = motivoManual('iam-proyecto', miembro, rol);
+        if (motivo) { manual(d, motivo); break; }
         add({ id: `iam-proyecto:${d.clave}`, grupo: 'iam-proyecto', descripcion: `dar ${rol} a ${miembro} en el proyecto`, comando: gcloud('projects', 'add-iam-policy-binding', P, `--member=${real}`, `--role=${rolReal(rol)}`, '--condition=None', '--quiet') });
         break;
       }
@@ -97,6 +125,9 @@ export function planificar(diferencias, ctx) {
         const correo = cuentaCorreo(cuenta);
         const real = miembroReal(miembro, ctx);
         if (!correo || !real) { manual(d, 'vínculo sobre una cuenta o con un miembro sin traducción'); break; }
+        if (miembro.startsWith('wif:')) { manual(d, 'identidad federada: la gestiona la regla de WIF'); break; }
+        const motivo = motivoManual('iam-cuenta', miembro, rol);
+        if (motivo) { manual(d, motivo); break; }
         add({ id: `iam-cuenta:${d.clave}`, grupo: 'iam-cuenta', descripcion: `dar ${rol} a ${miembro} sobre la cuenta ${cuenta}`, comando: gcloud('iam', 'service-accounts', 'add-iam-policy-binding', correo, '--project', P, `--member=${real}`, `--role=${rol}`, '--condition=None') });
         break;
       }
@@ -108,6 +139,8 @@ export function planificar(diferencias, ctx) {
         const [s, miembro, rol] = partes;
         const real = miembroReal(miembro, ctx);
         if (!real) { manual(d, 'miembro sin traducción'); break; }
+        const motivo = motivoManual('iam-secreto', miembro, rol);
+        if (motivo) { manual(d, motivo); break; }
         add({ id: `iam-secreto:${d.clave}`, grupo: 'iam-secreto', descripcion: `dar ${rol} a ${miembro} sobre el secreto ${s}`, comando: gcloud('secrets', 'add-iam-policy-binding', s, '--project', P, `--member=${real}`, `--role=${rol}`, '--condition=None') });
         break;
       }
@@ -120,7 +153,8 @@ export function planificar(diferencias, ctx) {
         const nombre = ctx.prod.buckets?.get(b)?.nombre ?? (b === 'medios' ? `${P}-medios` : undefined);
         const real = miembroReal(miembro, ctx);
         if (!nombre || !real) { manual(d, 'bucket o miembro sin traducción'); break; }
-        if (b === 'predeterminado' && /^all(Authenticated)?Users$/.test(miembro)) { manual(d, 'nunca se abre el bucket por defecto'); break; }
+        const motivo = motivoManual('iam-bucket', miembro, rol, b);
+        if (motivo) { manual(d, motivo); break; }
         add({ id: `iam-bucket:${d.clave}`, grupo: 'iam-bucket', descripcion: `dar ${rol} a ${miembro} sobre el bucket ${b}`, comando: gcloud('storage', 'buckets', 'add-iam-policy-binding', `gs://${nombre}`, `--member=${real}`, `--role=${rol}`) });
         break;
       }
@@ -128,7 +162,18 @@ export function planificar(diferencias, ctx) {
         const [svc, miembro, rol] = partes;
         const real = miembroReal(miembro, ctx);
         if (!real) { manual(d, 'miembro sin traducción'); break; }
+        const motivo = motivoManual('run-invoker', miembro, rol);
+        if (motivo) { manual(d, motivo); break; }
         add({ id: `run-invoker:${d.clave}`, grupo: 'run-invoker', descripcion: `dar ${rol} a ${miembro} sobre la función ${svc} (firebase-tools solo lo pone al crearla)`, comando: gcloud('run', 'services', 'add-iam-policy-binding', svc, '--project', P, `--region=${REGION}`, `--member=${real}`, `--role=${rol}`) });
+        break;
+      }
+      case 'scheduler': {
+        const v = ctx.stg.scheduler?.get(d.clave);
+        if (!v || d.tipo === 'sobra') { manual(d, 'tarea que solo está en producción: revisar a mano'); break; }
+        const args = argsScheduler(v, ctx);
+        if (!args) { manual(d, 'la tarea usa una cuenta o un formato que no se traduce'); break; }
+        const verbo = d.tipo === 'falta' ? 'create' : 'update';
+        add({ id: `scheduler:${d.clave}`, grupo: 'scheduler', descripcion: `${verbo === 'create' ? 'crear' : 'igualar'} la tarea de Cloud Scheduler ${d.clave} como en staging (${v.horario}, ${v.zona})`, comando: gcloud('scheduler', 'jobs', verbo, 'http', d.clave, '--project', P, `--location=${REGION}`, ...args) });
         break;
       }
       case 'artefactos':
@@ -148,7 +193,7 @@ export function planificar(diferencias, ctx) {
         manual(d, 'la función existe en staging y no en producción: la crea el tag (no este script)');
         break;
       case 'wif':
-        manual(d, 'pool o proveedor de WIF: /home/andres-alberdi/SeguridadGeneral/03-scripts/setup-oidc-gcp.sh (pase-a-staging.md 5) y luego atar por subject');
+        manual(d, 'pool o proveedor de WIF: setup-oidc-gcp.sh del estándar (pase-a-staging.md 5) y luego atar por subject');
         break;
       case 'auth-proveedor':
         manual(d, 'proveedor de Auth: consola de Firebase → Authentication (pase-a-staging.md 3.3)');
@@ -161,6 +206,24 @@ export function planificar(diferencias, ctx) {
     }
   }
   return [...pasos.values()].sort((a, b) => ORDEN.indexOf(a.grupo) - ORDEN.indexOf(b.grupo) || a.id.localeCompare(b.id));
+}
+
+/** Banderas de `gcloud scheduler jobs create|update http` con los valores de staging, traducidos al proyecto de producción. */
+export function argsScheduler(v, ctx) {
+  const real = (u) => u.split('<PROYECTO>').join(ctx.proyecto).split('<NUM>').join(ctx.numero);
+  const cuenta = miembroReal(v.cuenta, ctx)?.replace(/^serviceAccount:/, '');
+  if (!cuenta || !v.uri || /<[A-Z]/.test(real(v.uri))) return undefined;
+  const a = [`--schedule=${v.horario}`, `--time-zone=${v.zona}`, `--uri=${real(v.uri)}`, `--http-method=${v.metodo || 'POST'}`, `--oidc-service-account-email=${cuenta}`, `--oidc-token-audience=${real(v.audiencia || v.uri)}`];
+  if (v.plazo) a.push(`--attempt-deadline=${v.plazo}`);
+  if (v.reintentos) {
+    const r = JSON.parse(v.reintentos);
+    if (r.retryCount !== undefined) a.push(`--max-retry-attempts=${r.retryCount}`);
+    if (r.maxRetryDuration) a.push(`--max-retry-duration=${r.maxRetryDuration}`);
+    if (r.minBackoffDuration) a.push(`--min-backoff=${r.minBackoffDuration}`);
+    if (r.maxBackoffDuration) a.push(`--max-backoff=${r.maxBackoffDuration}`);
+    if (r.maxDoublings !== undefined) a.push(`--max-doublings=${r.maxDoublings}`);
+  }
+  return a;
 }
 
 function pasoSecreto(nombre, P) {
@@ -196,8 +259,8 @@ function reglaAPaso(d, partes, ctx, { add, manual, subject }) {
   else if (tipo === 'firestore' && a === 'base') add({ id: 'firestore:base', grupo: 'firestore', descripcion: `crear la base (default) de Firestore en ${REGION}`, comando: gcloud('firestore', 'databases', 'create', '--project', P, `--location=${REGION}`, '--type=firestore-native') });
   else if (tipo === 'rol-propio') {
     const actuales = ctx.prod.rolesPropios?.get(ROL_DESPLIEGUE);
-    const faltan = PERMISOS_EXTRA_ROL_DESPLIEGUE.filter((p) => !actuales?.has(p));
-    if (actuales) add({ id: `rol-propio-permiso:${ROL_DESPLIEGUE}|run`, grupo: 'rol-propio', descripcion: `agregar ${faltan.join(', ')} al rol propio ${ROL_DESPLIEGUE}`, comando: gcloud('iam', 'roles', 'update', ROL_DESPLIEGUE, '--project', P, `--add-permissions=${faltan.join(',')}`) });
+    const faltan = (b === 'fijos' ? d.permisos : PERMISOS_EXTRA_ROL_DESPLIEGUE).filter((p) => !actuales?.has(p));
+    if (actuales) add({ id: `rol-propio-permiso:${ROL_DESPLIEGUE}|${b}|${faltan.join(',')}`, grupo: 'rol-propio', descripcion: `agregar ${faltan.join(', ')} al rol propio ${ROL_DESPLIEGUE}`, comando: gcloud('iam', 'roles', 'update', ROL_DESPLIEGUE, '--project', P, `--add-permissions=${faltan.join(',')}`) });
     else manual(d, 'el rol propio se crea en su propio paso (rol-propio)');
   } else if (tipo === 'hosting' && (a === 'panel' || a === 'sitio') && partes.length === 2) {
     const id = ctx.sitiosProd?.[a];
@@ -207,9 +270,9 @@ function reglaAPaso(d, partes, ctx, { add, manual, subject }) {
     const papel = a.split('.')[0];
     const id = ctx.sitiosProd[papel];
     if (!id) { manual(d, 'indique --sitio-panel y --sitio'); return; }
-    add({ id: `auth:${a}`, grupo: 'auth', descripcion: `agregar ${a} a los dominios autorizados de Auth`, accion: async () => agregarDominioAuth(ctx, `${id}.web.app`) });
+    add({ id: `auth:${a}:${id}`, grupo: 'auth', descripcion: `agregar ${a} a los dominios autorizados de Auth`, accion: async () => agregarDominioAuth(ctx, `${id}.web.app`) });
   } else if (tipo === 'hosting' && b === 'portada-previa') {
-    manual(d, 'Hosting no borra versiones. Decisión de Andres: usar un sitio nuevo para el tenant, o deshabilitar el sitio (`firebase hosting:disable`) y confirmar que el arranque lo acepta');
+    manual(d, 'Hosting no borra versiones (deshabilitar el sitio también crea una). Decisión de Andres: un sitio nuevo para el tenant (pase-a-staging.md 4) y actualizar FIREBASE_SITE_SITIO y SITIOS_TENANT');
   } else if (tipo === 'facturacion') {
     manual(d, `Andres vincula la facturación: https://console.cloud.google.com/billing/linkedaccount?project=${P}`);
   } else if (tipo === 'bucket' && a === 'predeterminado') {
@@ -253,25 +316,36 @@ async function agregarDominioAuth(ctx, dominio) {
   await llamar('auth', `${url}?updateMask=authorizedDomains`, { metodo: 'PATCH', cuerpo: { authorizedDomains: [...dominios, dominio] } });
 }
 
+/**
+ * Cómo se confirma cada paso. Con --confirmar-plan la huella debe coincidir SIEMPRE (con o sin terminal); sin ella, solo en una
+ * terminal se pregunta paso por paso. Devuelve `{ interactivo }` o `{ rechazo }`.
+ */
+export function modoConfirmacion({ tty, huellaArg, huella }) {
+  if (huellaArg !== undefined) return huellaArg === huella ? { interactivo: false } : { rechazo: 'la huella no coincide con el plan actual: el plan cambió, vuelva a correr el simulacro' };
+  if (!tty) return { rechazo: 'sin terminal, el plan se confirma con --confirmar-plan y la huella del simulacro' };
+  return { interactivo: true };
+}
+
 /** Huella del plan: cambia si cambia cualquier paso automático (id o comando). Los valores de secretos no entran (se generan al aplicar). */
 export function huellaPlan(pasos) {
   const h = createHash('sha256');
-  for (const p of pasos.filter((x) => !x.manual)) h.update(`${p.id}\n${p.comando ? [p.comando.programa, ...p.comando.args].join(' ') : 'accion'}\n`);
+  for (const p of pasos.filter((x) => !x.manual)) h.update(`${p.id}\n${p.comando ? [p.comando.programa, ...p.comando.args].join(' ') : `accion:${p.descripcion}`}\n`);
   return h.digest('hex').slice(0, 12);
 }
 
 const mostrarComando = (c) => (c ? `${c.programa} ${c.args.map((a) => (/\s/.test(a) ? JSON.stringify(a) : a)).join(' ')}${c.entrada ? '  (valor por stdin, no se muestra)' : ''}` : '(llamada a la API de Identity Toolkit)');
 
-async function ejecutar(p) {
+async function ejecutar(p, contextos) {
   if (p.accion) return p.accion();
   const r = spawnSync(p.comando.programa, p.comando.args, { input: p.comando.entrada ? p.comando.entrada() : undefined, stdio: ['pipe', 'ignore', 'pipe'], encoding: 'utf8' });
-  if (r.status !== 0) throw new Error(`falló (código ${r.status}): ${(r.stderr ?? '').split('\n').filter(Boolean).slice(-2).join(' ')}`);
+  if (r.status !== 0) throw new Error(`falló (código ${r.status}): ${sanearError((r.stderr ?? '').split('\n').filter(Boolean).slice(-2).join(' '), ...contextos)}`);
 }
 
 async function main() {
   let a;
   try {
     a = leerArgumentos(process.argv.slice(2));
+    if (a.ayuda) { console.log(USO_ARMAR); process.exit(0); }
     a.repo ??= repoPorDefecto();
     if (!a.repo) throw new Error('indique --repo <dueño/repo>');
   } catch (e) {
@@ -286,12 +360,12 @@ async function main() {
     console.error(sanear(`armar-produccion: ${e.message}`, { proyecto: a.proyecto }, { proyecto: a.staging }));
     process.exit(2);
   }
-  const s = (t) => sanear(t, r.ctxProd, r.ctxStg, { sitios: r.sitiosProd });
-  const repoInfo = JSON.parse(gh(['api', `repos/${a.repo}`]));
+  const ctxSanear = [r.ctxProd, r.ctxStg, { sitios: r.sitiosProd, extra: r.idsRepo }];
+  const s = (t) => sanear(t, ...ctxSanear);
   const pool = [...(r.prod.wif?.values() ?? [])][0]?.pool;
   const ctx = {
     proyecto: a.proyecto, numero: r.ctxProd.numero, repo: a.repo, token, stg: r.stg, prod: r.prod, sitiosProd: r.sitiosProd, pool,
-    sujeto: `repo:${repoInfo.owner.login}@${repoInfo.owner.id}/${repoInfo.name}@${repoInfo.id}`,
+    sujeto: r.ghEstado.sujeto,
   };
   const pasos = planificar(r.diferencias, ctx);
   const huella = huellaPlan(pasos);
@@ -308,12 +382,12 @@ async function main() {
     console.log(s(`\nSimulacro: nada escrito. Para aplicar este plan exacto: --aplicar --confirmar-produccion --confirmar-plan ${huella}`));
     process.exit(pasos.length ? 1 : 0);
   }
-  const tty = process.stdin.isTTY && process.stdout.isTTY;
-  if (!tty && a.huella !== huella) {
-    console.error(`armar-produccion: sin terminal, cada paso se confirma con --confirmar-plan y la huella del simulacro; ${a.huella ? 'la huella no coincide: el plan cambió, vuelva a correr el simulacro' : 'falta --confirmar-plan'}. No se aplicó nada.`);
+  const modo = modoConfirmacion({ tty: Boolean(process.stdin.isTTY && process.stdout.isTTY), huellaArg: a.huella, huella });
+  if (modo.rechazo) {
+    console.error(`armar-produccion: ${modo.rechazo}. No se aplicó nada.`);
     process.exit(1);
   }
-  const rl = tty && !a.huella ? createInterface({ input: process.stdin, output: process.stdout }) : undefined;
+  const rl = modo.interactivo ? createInterface({ input: process.stdin, output: process.stdout }) : undefined;
   let aplicados = 0;
   let rechazados = 0;
   for (const p of auto) {
@@ -321,9 +395,9 @@ async function main() {
     if (rl) {
       const resp = (await rl.question('  ¿Aplicar este paso? Escriba «si» para aplicarlo: ')).trim().toLowerCase();
       if (resp !== 'si' && resp !== 'sí') { rechazados += 1; console.log('  omitido'); continue; }
-    } else console.log(`  confirmado por la huella ${huella}`);
+    } else console.log(`  confirmado por la huella ${huella} (coincide con el plan actual)`);
     try {
-      await ejecutar(p);
+      await ejecutar(p, ctxSanear);
       aplicados += 1;
       console.log('  hecho');
     } catch (e) {
@@ -334,7 +408,8 @@ async function main() {
     }
   }
   rl?.close();
-  console.log(`\nAplicados: ${aplicados} · omitidos: ${rechazados} · manuales pendientes: ${manuales.length}. Verifique con scripts/paridad-produccion.mjs.`);
+  console.log(`\nAplicados: ${aplicados} · omitidos: ${rechazados} · manuales pendientes: ${manuales.length}.`);
+  console.log('Vuelva a correr el simulacro: lo que depende de un recurso recién creado (permisos sobre cuentas o buckets nuevos, la lectura pública de medios) aparece recién en la corrida siguiente. Termina cuando el plan queda vacío y scripts/paridad-produccion.mjs da verde.');
   process.exit(rechazados || manuales.length ? 1 : 0);
 }
 

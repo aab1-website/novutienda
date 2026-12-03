@@ -30,8 +30,8 @@ corrido contra un staging real. Requisitos antes de crearlo:
    ```
 
    Debe terminar con código 0 («Resultado: VERDE (0 diferencias que bloqueen)»). Compara el proyecto de producción con staging pieza
-   por pieza (APIs, cuentas y roles, roles propios, `run.invoker` por función, secretos, buckets, Hosting y sus versiones, Auth,
-   App Check, Firestore, limpieza de imágenes, WIF) y las variables y secretos de GitHub con las listas de este documento, que son su
+   por pieza (APIs, cuentas y roles, roles propios, `run.invoker` por función, tareas de Cloud Scheduler con horario, zona, URI,
+   cuenta OIDC, plazo y reintentos, secretos, buckets, Hosting y sus versiones, Auth, App Check, Firestore, limpieza de imágenes, WIF) y las variables y secretos de GitHub con las listas de este documento, que son su
    fuente: si se agrega una variable o un secreto a «Variables y secretos para el primer despliegue», el script la exige sin otro
    cambio (respetar el formato de viñetas: nombres entre comillas invertidas al comienzo; «Opcionales:», «(opcional» y «Solo si»
    marcan opcionales; «**No cargar**:» marca prohibidas). Código 1: hay diferencias que bloquean, y las lista. Código 2: no pudo
@@ -41,7 +41,11 @@ corrido contra un staging real. Requisitos antes de crearlo:
 
    Para un cliente nuevo, `scripts/armar-produccion.mjs` crea lo que la paridad exige: simulacro por omisión (imprime cada paso, su
    comando y la huella del plan); `--aplicar --confirmar-produccion` pide confirmación por paso, o aplica exactamente el plan del
-   simulacro con `--confirmar-plan <huella>`. Cada aplicación requiere el «sí» de Andres. Lo que exige a una persona (facturación,
+   simulacro con `--confirmar-plan <huella>` (si el plan cambió, no aplica nada). Cada aplicación requiere el «sí» de Andres. Se
+   corre varias veces: lo que depende de un recurso recién creado (permisos sobre una cuenta o un bucket nuevos, la lectura pública
+   de medios) aparece en la corrida siguiente; termina cuando el plan queda vacío. Nunca copia de staging un rol amplio (Editor,
+   Owner, `serviceAccountUser` o `TokenCreator` de proyecto, `*.admin` no documentado) ni un acceso público distinto de la lectura
+   de medios o la invocación de una función: esos salen como pasos manuales. Lo que exige a una persona (facturación,
    bucket por defecto de Storage, apps web y reCAPTCHA, el token del disparo, `SITIOS_TENANT` y los textos del negocio) sale como
    paso manual. Origen: el primer pase del primer cliente falló cinco veces (02-03/12/2026), una por cada pieza que staging tenía y
    nadie había anotado.

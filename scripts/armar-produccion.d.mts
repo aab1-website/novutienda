@@ -6,4 +6,8 @@ export function planificar(
   d: (Diferencia & { bloquea: boolean })[],
   ctx: { proyecto: string; numero: string; repo: string; sujeto?: string; pool?: string; stg: Estado; prod: Estado; sitiosProd?: { panel?: string; sitio?: string }; token?: string },
 ): Paso[];
+export function argsScheduler(v: import('./produccion-estado.mjs').TareaScheduler, ctx: { proyecto: string; numero: string }): string[] | undefined;
 export function huellaPlan(pasos: readonly Paso[]): string;
+export function modoConfirmacion(o: { tty: boolean; huellaArg?: string; huella: string }): { interactivo?: boolean; rechazo?: string };
+export function motivoManual(categoria: string, miembro: string, rol: string, recurso?: string): string | undefined;
+export const USO_ARMAR: string;

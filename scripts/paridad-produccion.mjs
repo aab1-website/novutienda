@@ -23,6 +23,8 @@ import {
   repoPorDefecto, sanear, tokenGcp,
 } from './produccion-estado.mjs';
 
+export const USO = 'uso: node scripts/paridad-produccion.mjs --proyecto <id-produccion> [--staging <id>] [--repo <dueño/repo>] [--sitio-panel <id> --sitio <id>] [--json]\nSolo lectura. Salida 0 = verde; 1 = hay diferencias que bloquean; 2 = error o lectura incompleta.';
+
 export function leerArgumentos(args, env = process.env) {
   const r = { proyecto: env.GCP_PROJECT_ID_PROD?.trim() || undefined, staging: env.GCP_PROJECT_ID_STAGING?.trim() || undefined, repo: undefined, sitioPanel: undefined, sitio: undefined, json: false };
   const valor = (i, nombre) => {
@@ -38,6 +40,7 @@ export function leerArgumentos(args, env = process.env) {
     else if (a === '--sitio-panel') r.sitioPanel = valor(i++, a);
     else if (a === '--sitio') r.sitio = valor(i++, a);
     else if (a === '--json') r.json = true;
+    else if (a === '--help' || a === '-h') return { ayuda: true };
     else throw new Error(`argumento desconocido: ${a}`);
   }
   if (!r.proyecto) throw new Error('indique --proyecto <id> o defina GCP_PROJECT_ID_PROD');
@@ -45,6 +48,8 @@ export function leerArgumentos(args, env = process.env) {
   if (!ID_PROYECTO.test(r.proyecto) || !ID_PROYECTO.test(r.staging)) throw new Error('el id de proyecto no tiene un formato válido');
   if (r.proyecto === r.staging) throw new Error('producción y staging son el mismo proyecto');
   if ((r.sitioPanel === undefined) !== (r.sitio === undefined)) throw new Error('--sitio-panel y --sitio van juntos');
+  if (r.sitioPanel !== undefined && (!ID_PROYECTO.test(r.sitioPanel) || !ID_PROYECTO.test(r.sitio))) throw new Error('el id de un sitio no tiene un formato válido');
+  if (r.repo !== undefined && !/^[\w.-]+\/[\w.-]+$/.test(r.repo)) throw new Error('--repo debe ser dueño/repo');
   return r;
 }
 
@@ -60,8 +65,8 @@ export async function evaluar({ proyecto, staging, repo, sitioPanel, sitio, leer
   // Un cliente nuevo aún no tiene despliegues propios: la fase solo vale para el cliente del Environment.
   const faseCliente = esteCliente ? fase : 'antes-del-primer-tag';
   const [stg, prod] = await Promise.all([
-    leerEstado({ proyecto: staging, sitios: sitiosStg, token }),
-    leerEstado({ proyecto, sitios: sitiosProd, token }),
+    leerEstado({ proyecto: staging, sitios: sitiosStg, sujeto: ghEstado.sujeto, token }),
+    leerEstado({ proyecto, sitios: sitiosProd, sujeto: ghEstado.sujeto, token }),
   ]);
   const lista = cargarListaDocumento();
   const crudas = [
@@ -70,7 +75,7 @@ export async function evaluar({ proyecto, staging, repo, sitioPanel, sitio, leer
     ...reglasGithub(ghEstado, lista, { proyectoProd: proyecto }),
   ];
   const errores = [...stg.errores.map((x) => `staging: ${x}`), ...prod.errores.map((x) => `producción: ${x}`)];
-  return { diferencias: clasificar(crudas, prod), errores, fase: faseCliente, ctxStg: stg.ctx, ctxProd: prod.ctx, stg, prod, ghEstado, sitiosProd };
+  return { diferencias: clasificar(crudas, prod), errores, idsRepo: ghEstado.idsRepo, fase: faseCliente, ctxStg: stg.ctx, ctxProd: prod.ctx, stg, prod, ghEstado, sitiosProd };
 }
 
 export function informe({ diferencias, errores, fase }) {
@@ -103,6 +108,7 @@ async function main() {
   let a;
   try {
     a = leerArgumentos(process.argv.slice(2));
+    if (a.ayuda) { console.log(USO); process.exit(0); }
     a.repo ??= repoPorDefecto();
     if (!a.repo) throw new Error('indique --repo <dueño/repo>');
   } catch (e) {
@@ -116,7 +122,7 @@ async function main() {
     console.error(sanear(`paridad-produccion: ${e.message}`, { proyecto: a.proyecto }, { proyecto: a.staging }));
     process.exit(2);
   }
-  const ctx = [r.ctxProd, r.ctxStg, { sitios: r.sitiosProd }];
+  const ctx = [r.ctxProd, r.ctxStg, { sitios: r.sitiosProd, extra: r.idsRepo }];
   if (a.json) {
     console.log(sanear(JSON.stringify({ fase: r.fase, errores: r.errores, diferencias: r.diferencias }, null, 2), ...ctx));
   } else {

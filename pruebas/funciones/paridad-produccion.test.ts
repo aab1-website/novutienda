@@ -1,16 +1,16 @@
 // Paridad producción ↔ staging (`scripts/produccion-estado.mjs`, `paridad-produccion.mjs`, `armar-produccion.mjs`): estados en memoria,
 // sin red. Cada una de las cinco piezas que faltaron en el primer pase del primer cliente (02-03/12/2026) debe bloquear.
 import { describe, expect, it } from 'vitest';
-import { huellaPlan, leerArgumentos as argsArmar, planificar } from '../../scripts/armar-produccion.mjs';
+import { argsScheduler, huellaPlan, leerArgumentos as argsArmar, modoConfirmacion, motivoManual, planificar } from '../../scripts/armar-produccion.mjs';
 import { informe, leerArgumentos as argsParidad } from '../../scripts/paridad-produccion.mjs';
 import {
-  bucketLogico, cargarListaDocumento, clasificar, cuentaLogica, diferenciasParidad, dominioLogico, leerListaDocumento, miembroLogico,
+  PERMISOS_FIJOS_ROL_DESPLIEGUE, bucketLogico, cargarListaDocumento, clasificar, cuentaLogica, diferenciasParidad, dominioLogico, leerListaDocumento, miembroLogico,
   miembroReal, reglasGithub, reglasProduccion, sanear,
   type Estado, type EstadoGithub, type Fase,
 } from '../../scripts/produccion-estado.mjs';
 
-const CTX = { proyecto: 'tienda-prod', numero: '111', sitios: { panel: 'tienda-panel', sitio: 'tienda-prod' } };
-const permisosStg = ['cloudfunctions.functions.getIamPolicy', 'cloudfunctions.functions.setIamPolicy', 'cloudtasks.queues.create', 'pubsub.topics.create'];
+const CTX = { proyecto: 'tienda-prod', numero: '111', sitios: { panel: 'tienda-panel', sitio: 'tienda-prod' }, sujeto: 'repo:o@1/r@2' };
+const permisosStg = [...PERMISOS_FIJOS_ROL_DESPLIEGUE];
 
 function staging(): Estado {
   return {
@@ -42,6 +42,10 @@ function staging(): Estado {
     appCheck: { apps: 2, conRecaptcha: 2, exigencia: new Map() },
     firestore: { existe: true, ubicacion: 'us-east1', tipo: 'FIRESTORE_NATIVE' },
     artefactos: { existe: true, limpieza: true },
+    scheduler: new Map([['firebase-schedule-cotizacion-us-east1', {
+      horario: '0 7,13,19 * * *', zona: 'America/La_Paz', estado: 'ENABLED', metodo: 'POST', uri: 'https://us-east1-<PROYECTO>.cloudfunctions.net/cotizacion',
+      audiencia: 'https://us-east1-<PROYECTO>.cloudfunctions.net/cotizacion', cuenta: 'sa:novutienda-funciones', plazo: '300s', reintentos: '{"retryCount":1,"minBackoffDuration":"5s"}',
+    }]]),
     wif: new Map([['github/github', { pool: 'github', condicion: "assertion.repository_owner == 'x'", mapeo: 'attribute.repository,google.subject' }]]),
   };
 }
@@ -80,6 +84,8 @@ describe('nombres lógicos', () => {
     expect(miembroLogico('user:persona@example.com', CTX)).toBe('persona');
     expect(miembroLogico('projectOwner:tienda-prod', CTX)).toBe('proyecto:owner');
     expect(miembroLogico('principal://iam.googleapis.com/projects/111/locations/global/workloadIdentityPools/github/subject/repo:o@1/r@2:environment:production', CTX)).toBe('wif:subject:production');
+    expect(miembroLogico('principal://iam.googleapis.com/projects/111/locations/global/workloadIdentityPools/github/subject/repo:otro@9/r@2:environment:production', CTX)).toBe('wif:subject:otro');
+    expect(miembroLogico('principal://iam.googleapis.com/projects/999/locations/global/workloadIdentityPools/github/subject/repo:o@1/r@2:environment:production', CTX)).toBe('wif:subject:otro');
     expect(miembroLogico('principalSet://iam.googleapis.com/projects/111/locations/global/workloadIdentityPools/github/attribute.repository/o/r', CTX)).toBe('wif:repositorio');
   });
   it('la traducción inversa da el miembro real de producción', () => {
@@ -116,7 +122,14 @@ describe('las cinco piezas del primer pase bloquean', () => {
   it('1b. un permiso de Cloud Tasks o Pub/Sub que staging tiene y el rol de producción no', () => {
     const p = produccion();
     p.rolesPropios!.get('despliegueFuncionesIam')!.delete('pubsub.topics.create');
-    expect(bloquean(staging(), p)).toEqual(['rol-propio-permiso:despliegueFuncionesIam|pubsub.topics.create']);
+    expect(bloquean(staging(), p)).toEqual(['rol-propio-permiso:despliegueFuncionesIam|pubsub.topics.create', 'regla:rol-propio|despliegueFuncionesIam|fijos']);
+  });
+  it('1c. los permisos fijos bloquean aunque staging tampoco los tenga', () => {
+    const s = staging();
+    const p = produccion();
+    s.rolesPropios!.get('despliegueFuncionesIam')!.delete('cloudtasks.queues.update');
+    p.rolesPropios!.get('despliegueFuncionesIam')!.delete('cloudtasks.queues.update');
+    expect(bloquean(s, p)).toEqual(['regla:rol-propio|despliegueFuncionesIam|fijos']);
   });
   it('2. la cuenta de cómputo sin cloudbuild.builds.builder', () => {
     const p = produccion();
@@ -149,7 +162,39 @@ describe('las cinco piezas del primer pase bloquean', () => {
   });
 });
 
+describe('Cloud Scheduler', () => {
+  it('una tarea que falta bloquea (publicada) y una distinta nombra los campos', () => {
+    const p = produccion();
+    p.scheduler = new Map();
+    expect(bloquean(staging(), p)).toEqual(['scheduler:firebase-schedule-cotizacion-us-east1']);
+    const q = produccion();
+    q.scheduler = new Map([['firebase-schedule-cotizacion-us-east1', { ...staging().scheduler!.get('firebase-schedule-cotizacion-us-east1')!, zona: 'UTC', cuenta: 'sa:computo' }]]);
+    const d = evaluarEstados(staging(), q).filter((x) => x.bloquea);
+    expect(d.map((x) => x.detalle)).toEqual(['difiere en zona, cuenta']);
+  });
+  it('armar la recrea con los valores de staging en el proyecto de producción', () => {
+    const v = staging().scheduler!.get('firebase-schedule-cotizacion-us-east1')!;
+    const a = argsScheduler(v, CTX)!;
+    expect(a).toEqual(expect.arrayContaining([
+      '--schedule=0 7,13,19 * * *', '--time-zone=America/La_Paz', '--uri=https://us-east1-tienda-prod.cloudfunctions.net/cotizacion',
+      '--oidc-service-account-email=novutienda-funciones@tienda-prod.iam.gserviceaccount.com', '--attempt-deadline=300s', '--max-retry-attempts=1', '--min-backoff=5s',
+    ]));
+  });
+});
+
 describe('reglas propias de producción', () => {
+  it('lo público solo en medios (lectura) e invocación de funciones; Editor en cualquier cuenta bloquea', () => {
+    const p = produccion();
+    p.secretos!.get('GITHUB_DISPARO_SITIO')!.iam.add('allUsers|roles/secretmanager.secretAccessor');
+    p.iamCuentas!.get('sa:novutienda-funciones')!.add('allAuthenticatedUsers|roles/iam.serviceAccountTokenCreator');
+    p.iamProyecto!.add('sa:appengine|roles/editor');
+    const b = bloquean(staging(), p);
+    expect(b).toEqual(expect.arrayContaining([
+      'regla:publico|secreto|GITHUB_DISPARO_SITIO|allUsers|roles/secretmanager.secretAccessor',
+      'regla:publico|cuenta|sa:novutienda-funciones|allAuthenticatedUsers|roles/iam.serviceAccountTokenCreator',
+      'regla:amplio|sa:appengine|roles/editor',
+    ]));
+  });
   it('WIF: la cuenta de despliegue atada a todo el repositorio bloquea', () => {
     const p = produccion();
     p.iamCuentas!.get('sa:despliegue')!.add('wif:repositorio|roles/iam.workloadIdentityUser');
@@ -269,6 +314,29 @@ describe('armar-produccion', () => {
     const b = planificar(evaluarEstados(staging(), p), ctx(p));
     expect(huellaPlan(a)).toMatch(/^[0-9a-f]{12}$/);
     expect(huellaPlan(a)).not.toBe(huellaPlan(b));
+  });
+  it('la huella se exige siempre que se pasa, con o sin terminal', () => {
+    expect(modoConfirmacion({ tty: true, huellaArg: 'aaaaaaaaaaaa', huella: 'bbbbbbbbbbbb' }).rechazo).toBeDefined();
+    expect(modoConfirmacion({ tty: false, huellaArg: 'aaaaaaaaaaaa', huella: 'bbbbbbbbbbbb' }).rechazo).toBeDefined();
+    expect(modoConfirmacion({ tty: true, huellaArg: 'bbbbbbbbbbbb', huella: 'bbbbbbbbbbbb' })).toEqual({ interactivo: false });
+    expect(modoConfirmacion({ tty: false, huella: 'bbbbbbbbbbbb' }).rechazo).toBeDefined();
+    expect(modoConfirmacion({ tty: true, huella: 'bbbbbbbbbbbb' })).toEqual({ interactivo: true });
+  });
+  it('nunca copia de staging algo amplio o público: queda manual', () => {
+    expect(motivoManual('iam-proyecto', 'sa:computo', 'roles/editor')).toBeDefined();
+    expect(motivoManual('iam-proyecto', 'sa:despliegue', 'roles/iam.serviceAccountUser')).toBeDefined();
+    expect(motivoManual('iam-proyecto', 'sa:despliegue', 'roles/run.admin')).toBeDefined();
+    expect(motivoManual('iam-proyecto', 'sa:despliegue', 'roles/firebasehosting.admin')).toBeUndefined();
+    expect(motivoManual('iam-bucket', 'allUsers', 'roles/storage.objectViewer', 'medios')).toBeDefined();
+    expect(motivoManual('iam-bucket', 'allUsers', 'roles/storage.legacyObjectReader', 'medios')).toBeUndefined();
+    expect(motivoManual('iam-bucket', 'allUsers', 'roles/storage.legacyObjectReader', 'predeterminado')).toBeDefined();
+    expect(motivoManual('run-invoker', 'allUsers', 'roles/run.invoker')).toBeUndefined();
+    expect(motivoManual('iam-secreto', 'allUsers', 'roles/secretmanager.secretAccessor')).toBeDefined();
+    const s = staging();
+    s.iamProyecto!.add('sa:computo|roles/editor');
+    const p = produccion();
+    const pasos = planificar(evaluarEstados(s, p), { proyecto: 'tienda-prod', numero: '111', repo: 'o/r', sujeto: 'repo:o@1/r@2', pool: 'github', stg: s, prod: p, sitiosProd: SITIOS });
+    expect(pasos.map((x) => x.id)).toEqual(['manual:iam-proyecto:sa:computo|roles/editor']);
   });
   it('argumentos: simulacro por omisión; aplicar exige --confirmar-produccion', () => {
     const env = { GCP_PROJECT_ID_STAGING: 'tienda-stg' };
