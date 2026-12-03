@@ -81,7 +81,9 @@ export const TEXTOS_AYUDA: Readonly<Record<string, TextoAyuda>> = {
     siFalla: [
       { problema: '«No hay recibos que coincidan»', solucion: 'Revise lo escrito en la búsqueda o amplíe las fechas.' },
       { problema: '«La venta no tiene teléfono del cliente.»', solucion: 'No se puede agregar el teléfono después; imprima el recibo.' },
-      { problema: '«No se pudo preparar el enlace.»', solucion: 'Pulse «Preparar WhatsApp» de nuevo. Si sigue igual, imprima el recibo y avise al administrador.' },
+      { problema: '«El teléfono del cliente tiene solo N dígitos…» o «…más de los que admite WhatsApp»', solucion: 'Corrija el teléfono en la venta y vuelva a pulsar «Preparar WhatsApp», o imprima el recibo.' },
+      { problema: '«No se pudo generar el PDF del recibo…», «El PDF del recibo no se pudo guardar o su enlace seguro no se pudo firmar…» o «El enlace al PDF del recibo salió en un formato que WhatsApp no admite…»', solucion: 'Es un error del sistema: imprima el recibo. Ya se avisó al administrador; si era un fallo pasajero, «Preparar WhatsApp» de nuevo puede funcionar.' },
+      { problema: '«Falló la preparación del mensaje de WhatsApp por un error inesperado.»', solucion: 'Pulse «Preparar WhatsApp» de nuevo. Si sigue igual, imprima el recibo y avise al administrador.' },
       { problema: '«Esta venta todavía no tiene recibo emitido. Pruebe de nuevo en unos instantes.»', solucion: 'Espere unos segundos y ábralo otra vez.' },
       { problema: '«Se muestran los 50 recibos más recientes; puede haber más.»', solucion: 'Acote la búsqueda por número, cliente o fechas para ver el resto.' },
     ],
