@@ -1,0 +1,26 @@
+import { describe, expect, it } from 'vitest';
+import { enlacePdfEsDelRecibo } from '../../plataforma/funciones/servidor/llamadas/recibos.js';
+
+const B = 'bucket-ejemplo.firebasestorage.app';
+const ruta = 'tenants/tenant-a/privado/recibos/recibo-1.pdf';
+const ok = `https://storage.googleapis.com/${B}/${ruta}?X-Goog-Signature=abc`;
+
+describe('enlace firmado del recibo: validación en el borde', () => {
+  it('acepta el enlace del PDF de este comprobante (también con la ruta codificada)', () => {
+    expect(enlacePdfEsDelRecibo(ok, B, 'tenant-a', 'recibo-1')).toBe(true);
+    expect(enlacePdfEsDelRecibo(`https://storage.googleapis.com/${B}/${ruta.replaceAll('/', '%2F')}?x=1`, B, 'tenant-a', 'recibo-1')).toBe(true);
+  });
+
+  it.each([
+    ['http', ok.replace('https', 'http')],
+    ['otro host', ok.replace('storage.googleapis.com', 'evil.test')],
+    ['host con prefijo', ok.replace('storage.googleapis.com', 'storage.googleapis.com.evil.test')],
+    ['otro bucket', ok.replace(B, 'otro-bucket')],
+    ['otro tenant', ok.replace('tenant-a', 'tenant-b')],
+    ['otro recibo', ok.replace('recibo-1', 'recibo-2')],
+    ['no es URL', 'esto no es una url'],
+    ['codificación rota', `https://storage.googleapis.com/${B}/%E0%A4%A`],
+  ])('rechaza: %s', (_n, enlace) => {
+    expect(enlacePdfEsDelRecibo(enlace, B, 'tenant-a', 'recibo-1')).toBe(false);
+  });
+});

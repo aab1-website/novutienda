@@ -82,7 +82,7 @@ export class EnviadorSimulado implements EnviadorRecibo {
 export async function enviarRecibo(
   ejecutor: EjecutorRecibos,
   enviador: EnviadorRecibo,
-  p: { tenantId: string; reciboId: string; actor: ActorAuditado; enlacePdf?: string; fallaPrevia?: 'pdf_no_generado' | 'firma_enlace'; ahora?: () => string },
+  p: { tenantId: string; reciboId: string; actor: ActorAuditado; enlacePdf?: string; fallaPrevia?: 'pdf_no_generado' | 'firma_enlace' | 'enlace_invalido'; ahora?: () => string },
 ): Promise<ResultadoEnvio | { estado: 'sin_telefono' }> {
   const ruta = rutaRecibo(p.tenantId, p.reciboId);
   const datos = await ejecutor.transaccion((tx) => tx.leer(ruta));
