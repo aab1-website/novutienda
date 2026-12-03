@@ -91,7 +91,7 @@ export function enlacePdfEsDelRecibo(enlace: string, bucket: string, tenantId: s
   }
   if (u.protocol !== 'https:' || u.hostname !== 'storage.googleapis.com') return false;
   try {
-    return decodeURIComponent(u.pathname).startsWith(`/${bucket}/tenants/${tenantId}/privado/recibos/${reciboId}.pdf`);
+    return decodeURIComponent(u.pathname) === `/${bucket}/tenants/${tenantId}/privado/recibos/${reciboId}.pdf`;
   } catch {
     return false;
   }

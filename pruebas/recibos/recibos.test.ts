@@ -475,7 +475,7 @@ describe('motivos del envío fallido', () => {
     expect(recibo(db, 't1', 'v1').envioWhatsapp).toMatchObject({ estado: 'fallido', motivo: 'error_envio' });
   });
 
-  it.each(['pdf_no_generado', 'firma_enlace'] as const)('una falla previa %s se registra como fallido con ese motivo, sin llamar al puerto', async (motivo) => {
+  it.each(['pdf_no_generado', 'firma_enlace', 'enlace_invalido'] as const)('una falla previa %s se registra como fallido con ese motivo, sin llamar al puerto', async (motivo) => {
     const db = new DobleDb();
     await manejarVentaConfirmada(db, eventoVenta('t1', 'v1'), AHORA);
     const sim = new EnviadorSimulado();

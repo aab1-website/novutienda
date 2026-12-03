@@ -18,6 +18,7 @@ describe('enlace firmado del recibo: validación en el borde', () => {
     ['otro bucket', ok.replace(B, 'otro-bucket')],
     ['otro tenant', ok.replace('tenant-a', 'tenant-b')],
     ['otro recibo', ok.replace('recibo-1', 'recibo-2')],
+    ['ruta que sigue después del .pdf', ok.replace('recibo-1.pdf', 'recibo-1.pdf%2F..%2Fotro')],
     ['no es URL', 'esto no es una url'],
     ['codificación rota', `https://storage.googleapis.com/${B}/%E0%A4%A`],
   ])('rechaza: %s', (_n, enlace) => {
