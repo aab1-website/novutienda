@@ -280,7 +280,8 @@ jobs:
                 || { echo "::error::el último despliegue correcto de production no es un tag vX.Y.Z estable; no se compila."; exit 1; }
               # El SHA del commit del tag (anotado o ligero): todos los jobs compilan
               # exactamente ese commit aunque el tag se moviera durante el run.
-              ref="$(gh api "repos/$REPO/commits/tags/$vivo" --jq .sha)"
+              # `commits/refs/tags/<tag>` (no `commits/tags/<tag>`, que la API rechaza con 422).
+              ref="$(gh api "repos/$REPO/commits/refs/tags/$vivo" --jq .sha)"
               [[ "$ref" =~ ^[0-9a-f]{40}$ ]] \
                 || { echo "::error::no se pudo resolver el commit del tag $vivo."; exit 1; }
               version="${vivo}-${ref}"
