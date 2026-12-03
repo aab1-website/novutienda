@@ -106,7 +106,12 @@ describe('exportaciones de las Functions frente al registro', () => {
 
   it('no hay otras exportaciones de disparadores', () => {
     const todas = [...codigo.matchAll(/^export const (\w+) = (on\w+)\(/gm)].map((x) => x[1] as string).sort();
-    expect(todas).toEqual(ordenados([...exportadas('onCall'), ...exportadas('onSchedule'), 'api', 'eventos', 'subidaFinalizada']));
+    expect(todas).toEqual(ordenados([...exportadas('onCall'), ...exportadas('onSchedule'), 'api', 'avisoSitioInmediato', 'eventos', 'subidaFinalizada']));
+  });
+
+  it('el secreto del disparo de GitHub no está en el callable consola: lo tiene avisoSitioInmediato', () => {
+    expect(codigo).toMatch(/export const consola = onCall\(\{ invoker: 'public', memory: '512MiB' \},/);
+    expect(codigo).toMatch(/export const avisoSitioInmediato = onDocumentWritten\([\s\S]{0,200}?secrets: \[SECRETOS\.disparoSitio\]/);
   });
 
   it('los bordes reales y el registro coinciden: cada callable compone sin sobrar ni faltar acciones', () => {

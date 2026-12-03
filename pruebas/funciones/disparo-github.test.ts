@@ -195,3 +195,35 @@ describe('disparo de GitHub: configuración', () => {
     expect(avisos).toEqual(['disparo de reconstrucción deshabilitado: CONSTRUCTOR_SITIO_APP_ENV no es staging ni production']);
   });
 });
+
+describe('disparo de GitHub: un solo intento (aviso inmediato al publicar)', () => {
+  const REPO = 'org/repo';
+  const TOKEN = `ghp_${'a'.repeat(30)}`;
+
+  it('tiempo agotado: un único intento, sin reintentos ni esperas, y devuelve fallo', async () => {
+    let llamadas = 0;
+    const esperas: number[] = [];
+    const fetchFn: FetchDisparo = (_u, init) => {
+      llamadas += 1;
+      return new Promise((_ok, rechazar) => init.signal.addEventListener('abort', () => rechazar(new Error('abortado'))));
+    };
+    const d = crearDisparoGithub({ repo: REPO, token: TOKEN, fetchFn, intentos: 1, tiempoMaximoMs: 30, esperar: (ms) => { esperas.push(ms); return Promise.resolve(); } });
+    expect(await d.disparar()).toEqual({ ok: false, estado: 'red' });
+    expect(llamadas).toBe(1);
+    expect(esperas).toEqual([]);
+  });
+
+  it('un 503 con un solo intento no reintenta', async () => {
+    let llamadas = 0;
+    const d = crearDisparoGithub({ repo: REPO, token: TOKEN, intentos: 1, fetchFn: () => { llamadas += 1; return Promise.resolve({ status: 503 }); }, esperar: () => Promise.resolve() });
+    expect(await d.disparar()).toEqual({ ok: false, estado: 503 });
+    expect(llamadas).toBe(1);
+  });
+
+  it('por defecto conserva los 3 intentos del temporizador', async () => {
+    let llamadas = 0;
+    const d = crearDisparoGithub({ repo: REPO, token: TOKEN, fetchFn: () => { llamadas += 1; return Promise.resolve({ status: 503 }); }, esperar: () => Promise.resolve() });
+    await d.disparar();
+    expect(llamadas).toBe(3);
+  });
+});
