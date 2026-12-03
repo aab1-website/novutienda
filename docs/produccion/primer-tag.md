@@ -23,6 +23,29 @@ corrido contra un staging real. Requisitos antes de crearlo:
 6. **Quién puede crear la versión**: `.github/workflows/release.yml` falla en su primer paso, antes de crear tag o Release, si `github.actor` o
    `github.triggering_actor` no están en `vars.APROBADORES_PROD` (comparación exacta, lista separada por comas) o si esa variable está vacía.
 
+7. **Paridad con staging en verde, antes de CUALQUIER tag** (el primero y todos los siguientes). Se corre en solo lectura:
+
+   ```bash
+   node scripts/paridad-produccion.mjs --proyecto "$GCP_PROJECT_ID_PROD" --staging "$GCP_PROJECT_ID_STAGING"
+   ```
+
+   Debe terminar con código 0 («Resultado: VERDE (0 diferencias que bloqueen)»). Compara el proyecto de producción con staging pieza
+   por pieza (APIs, cuentas y roles, roles propios, `run.invoker` por función, secretos, buckets, Hosting y sus versiones, Auth,
+   App Check, Firestore, limpieza de imágenes, WIF) y las variables y secretos de GitHub con las listas de este documento, que son su
+   fuente: si se agrega una variable o un secreto a «Variables y secretos para el primer despliegue», el script la exige sin otro
+   cambio (respetar el formato de viñetas: nombres entre comillas invertidas al comienzo; «Opcionales:», «(opcional» y «Solo si»
+   marcan opcionales; «**No cargar**:» marca prohibidas). Código 1: hay diferencias que bloquean, y las lista. Código 2: no pudo
+   leer todo (un análisis incompleto nunca equivale a verde). Lo que no bloquea sale explicado (por ejemplo, lo que es solo del modo
+   google del constructor). Una diferencia nueva que sea legítima se explica en `EXPLICADAS` de `scripts/produccion-estado.mjs`, con
+   su porqué, en un PR revisado por `seguridad`; nunca se salta el paso.
+
+   Para un cliente nuevo, `scripts/armar-produccion.mjs` crea lo que la paridad exige: simulacro por omisión (imprime cada paso, su
+   comando y la huella del plan); `--aplicar --confirmar-produccion` pide confirmación por paso, o aplica exactamente el plan del
+   simulacro con `--confirmar-plan <huella>`. Cada aplicación requiere el «sí» de Andres. Lo que exige a una persona (facturación,
+   bucket por defecto de Storage, apps web y reCAPTCHA, el token del disparo, `SITIOS_TENANT` y los textos del negocio) sale como
+   paso manual. Origen: el primer pase del primer cliente falló cinco veces (02-03/12/2026), una por cada pieza que staging tenía y
+   nadie había anotado.
+
 No se relaja la exigencia vaciando la variable ni quitando el job: configurar
 staging es parte del pase a producción (ver `/pase-a-produccion`).
 

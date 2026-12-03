@@ -1,0 +1,9 @@
+import type { ArgumentosParidad } from './paridad-produccion.mjs';
+import type { Diferencia, Estado } from './produccion-estado.mjs';
+export interface Paso { id: string; grupo: string; descripcion: string; comando?: { programa: string; args: string[]; entrada?: () => string }; accion?: () => Promise<void>; manual?: string }
+export function leerArgumentos(args: readonly string[], env?: Record<string, string | undefined>): ArgumentosParidad & { aplicar: boolean; confirmarProduccion: boolean; huella?: string };
+export function planificar(
+  d: (Diferencia & { bloquea: boolean })[],
+  ctx: { proyecto: string; numero: string; repo: string; sujeto?: string; pool?: string; stg: Estado; prod: Estado; sitiosProd?: { panel?: string; sitio?: string }; token?: string },
+): Paso[];
+export function huellaPlan(pasos: readonly Paso[]): string;
