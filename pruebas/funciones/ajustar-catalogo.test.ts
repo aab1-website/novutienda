@@ -46,7 +46,7 @@ describe('ajustarCatalogo', () => {
     const i = await e.correr({ aplicar: false });
     expect(i.aplicado).toBe(false);
     expect(i.productos).toEqual({ pedidos: 4, inactivados: 2, yaInactivos: 1, noExisten: 1 });
-    expect(i.fichas).toEqual({ total: 5, vaciadas: 2, yaVacias: 2, invalidas: 1 });
+    expect(i.fichas).toEqual({ total: 5, vaciadas: 2, yaVacias: 1, invalidas: 2 });
     expect(e.fotografia()).toBe(antes);
   });
 
@@ -99,7 +99,7 @@ describe('ajustarCatalogo', () => {
     const despues = e.fotografia();
     const i = await e.correr({ aplicar: true });
     expect(i.productos).toMatchObject({ inactivados: 0, yaInactivos: 3 });
-    expect(i.fichas).toMatchObject({ vaciadas: 0, yaVacias: 4 });
+    expect(i.fichas).toMatchObject({ vaciadas: 0, yaVacias: 3, invalidas: 2 });
     expect(e.fotografia()).toBe(despues);
   });
 

@@ -118,8 +118,9 @@ export async function ajustarCatalogo(o: OpcionesAjuste): Promise<InformeAjuste>
         const ruta = rutaT(t, `fichasWeb/${id}`);
         const previa = (await tx.get(ruta)).data();
         const seo = previa?.['seo'];
-        if (previa === undefined || !esObjeto(seo)) return 'invalida';
-        if (seo['titulo'] === '' || seo['titulo'] === undefined) return 'ya-vacia';
+        // Sin `seo.titulo` de texto la ficha no pasa `validarFichaWeb`: no se toca y se cuenta como inválida.
+        if (previa === undefined || !esObjeto(seo) || typeof seo['titulo'] !== 'string') return 'invalida';
+        if (seo['titulo'] === '') return 'ya-vacia';
         const estado = (await tx.get(rutaT(t, 'sitio/estado'))).data() ?? {};
         if (!o.aplicar) return 'vaciada';
         const instante = ahora().toISOString();
