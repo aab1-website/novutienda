@@ -174,7 +174,7 @@ export function planificar(diferencias, ctx) {
         const args = argsScheduler(v, ctx);
         if (!args) { manual(d, 'la tarea usa una cuenta o un formato que no se traduce'); break; }
         const verbo = d.tipo === 'falta' ? 'create' : 'update';
-        if (verbo === 'update' && !v.reintentos) args.push('--clear-retry-config');
+        if (verbo === 'update' && !v.reintentos) args.push('--clear-max-retry-attempts', '--clear-max-retry-duration', '--clear-min-backoff', '--clear-max-backoff', '--clear-max-doublings');
         add({ id: `scheduler:${d.clave}`, grupo: 'scheduler', descripcion: `${verbo === 'create' ? 'crear' : 'igualar'} la tarea de Cloud Scheduler ${d.clave} como en staging (${v.horario}, ${v.zona})`, comando: gcloud('scheduler', 'jobs', verbo, 'http', d.clave, '--project', P, `--location=${REGION}`, ...args) });
         break;
       }

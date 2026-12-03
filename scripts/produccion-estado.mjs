@@ -283,7 +283,8 @@ export async function leerEstado({ proyecto, sitios = {}, sujeto, token, cliente
         audiencia: norm(j.httpTarget?.oidcToken?.audience),
         cuenta: j.httpTarget?.oidcToken?.serviceAccountEmail ? cuentaLogica(j.httpTarget.oidcToken.serviceAccountEmail, ctx) : '',
         plazo: j.attemptDeadline ?? '',
-        reintentos: j.retryConfig ? JSON.stringify(j.retryConfig) : '',
+        // Sin reintentos (retryCount ausente o 0) es lo mismo con o sin los valores de espera que la API deja por defecto.
+        reintentos: (j.retryConfig?.retryCount ?? 0) > 0 ? JSON.stringify(j.retryConfig) : '',
       }]));
     }),
     intentar('hosting', async () => {
