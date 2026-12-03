@@ -115,6 +115,8 @@ export interface OpcionesEntorno {
   readonly mediosBaseUrl?: string;
   /** Disparo de GitHub (doble en pruebas); ausente = sin aviso. */
   readonly disparoSitio?: DisparoGithub;
+  /** Disparo del aviso inmediato al publicar (un intento, 5 s); ausente = se usa `disparoSitio`. */
+  readonly disparoInmediato?: DisparoGithub;
   /** Cola de tareas del sitio (modo `google`); ausente = el disparador solo escribe `prog-*`, como siempre. */
   readonly colaSitio?: ColaSitio;
   /** Habilita el plan `pruebas` (`PLAN_PRUEBAS_HABILITADO=si`); ausente o `false`: un tenant con ese plan es inválido. */
@@ -146,7 +148,7 @@ export function crearEntorno(o: OpcionesEntorno): Entorno {
     disparadorSitio: o.disparoSitio === undefined
       ? crearDisparadorSitio(o.firestore, ahora, o.colaSitio)
       : conAvisoInmediato(crearDisparadorSitio(o.firestore, ahora, o.colaSitio), {
-        firestore: o.firestore, ahora, disparo: o.disparoSitio, topeDiario: LIMITES_CONSOLA.construccionesPorDia, diaDe: diaLaPaz,
+        firestore: o.firestore, ahora, disparo: o.disparoInmediato ?? o.disparoSitio, topeDiario: LIMITES_CONSOLA.construccionesPorDia, diaDe: diaLaPaz,
       }),
     ...(o.disparoSitio === undefined ? {} : { disparoSitio: o.disparoSitio }),
     emisorEnlacePdf: o.emisorEnlacePdf ?? (emulador ? emisorEnlaceEmulador(o.bucket) : emisorEnlaceFirmado(o.bucket, ahora)),
@@ -190,6 +192,7 @@ export function disparoSitioDeConfiguracion(
   env: Readonly<Record<string, string | undefined>>,
   avisar: (mensaje: string) => void,
   ambiente = 'staging',
+  rapido = false,
 ): DisparoGithub | undefined {
   if (esEntornoDePruebas(env)) return undefined;
   const r = repo.trim();
@@ -207,7 +210,23 @@ export function disparoSitioDeConfiguracion(
     avisar('disparo de reconstrucción deshabilitado: CONSTRUCTOR_SITIO_APP_ENV no es staging ni production');
     return undefined;
   }
-  return crearDisparoGithub({ repo: r, token: t, ambiente: a });
+  return crearDisparoGithub({ repo: r, token: t, ambiente: a, ...(rapido ? { intentos: 1, tiempoMaximoMs: TIEMPO_AVISO_INMEDIATO_MS } : {}) });
+}
+
+/** Tiempo máximo del único intento del aviso inmediato: quien publica nunca espera más de esto por GitHub. */
+export const TIEMPO_AVISO_INMEDIATO_MS = 5000;
+
+let disparoRapidoUnico: { readonly valor: DisparoGithub | undefined } | undefined;
+
+/** Disparo del aviso inmediato (un intento, 5 s, sin reintentos); el temporizador conserva los suyos. */
+export function disparoInmediatoDeLaInstancia(): DisparoGithub | undefined {
+  disparoRapidoUnico ??= {
+    valor: disparoSitioDeConfiguracion(
+      PARAMETROS.githubRepoSitio.value(), SECRETOS.disparoSitio.value(), process.env, () => undefined,
+      PARAMETROS.constructorSitioAppEnv.value(), true,
+    ),
+  };
+  return disparoRapidoUnico.valor;
 }
 
 let disparoUnico: { readonly valor: DisparoGithub | undefined } | undefined;
@@ -301,7 +320,8 @@ export function planPruebasHabilitado(valor: string): boolean {
   return valor === 'si';
 }
 
-const conDisparo = (disparoSitio: DisparoGithub | undefined): { disparoSitio?: DisparoGithub } => (disparoSitio === undefined ? {} : { disparoSitio });
+const conDisparo = (disparoSitio: DisparoGithub | undefined, disparoInmediato: DisparoGithub | undefined): { disparoSitio?: DisparoGithub; disparoInmediato?: DisparoGithub } =>
+  (disparoSitio === undefined ? {} : { disparoSitio, ...(disparoInmediato === undefined ? {} : { disparoInmediato }) });
 
 /** Entorno de producción (o del emulador): una sola instancia por proceso. */
 export function entorno(): Entorno {
@@ -319,7 +339,7 @@ export function entorno(): Entorno {
     const bucketPublico = nombrePublico === '' ? bucket : almacenamiento.bucket(nombrePublico);
     const procesador = crearProcesadorMedios(bucket, env, esEntornoDePruebas(process.env) ? undefined : logger);
     unico = crearEntorno({ firestore: getFirestore(), auth: getAuth(), bucket, bucketPublico, env, procesador, mediosBaseUrl: PARAMETROS.mediosBaseUrl.value(), planPruebasHabilitado: planPruebasHabilitado(PARAMETROS.planPruebasHabilitado.value()),
-      ...(constructorSitioEsGoogle() ? { colaSitio: colaSitioReal() } : conDisparo(disparoSitioDeLaInstancia())) });
+      ...(constructorSitioEsGoogle() ? { colaSitio: colaSitioReal() } : conDisparo(disparoSitioDeLaInstancia(), disparoInmediatoDeLaInstancia())) });
   }
   return unico;
 }
