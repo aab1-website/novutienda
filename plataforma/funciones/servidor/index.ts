@@ -30,6 +30,7 @@ import { accionesRedondeo } from './llamadas/redondeo.js';
 import { accionesSistema } from './llamadas/sistema.js';
 import { accionesTipoCambio } from './llamadas/tipo-cambio.js';
 import { accionesUsuarios, manejadorActivarInvitaciones } from './llamadas/usuarios.js';
+import { reintentarAvisosPendientes } from './aviso-inmediato-sitio.js';
 import { ejecutarLimpiezaSubidas, ejecutarTemporizadorSitio } from './programadas/consola.js';
 import { ejecutarCotizaciones } from './programadas/cotizacion.js';
 import { procesarObjetoSubido } from './trigger-medios.js';
@@ -52,7 +53,8 @@ const callable = (modulo: string, implementaciones: TablaImplementaciones) =>
 export const pos = onCall({ invoker: 'public', memory: '512MiB' }, callable('pos', accionesPos));
 export const inventarios = onCall({ invoker: 'public', memory: '512MiB', timeoutSeconds: 120 }, callable('inventarios', accionesInventarios));
 // Las acciones de usuarios y de sistema (Central, `llamadas/usuarios.ts` y `llamadas/sistema.ts`) viajan en el callable `consola` para no cambiar el contrato del panel.
-export const consola = onCall({ invoker: 'public', memory: '512MiB' }, callable('consola', { ...accionesConsola, ...accionesUsuarios, ...accionesTipoCambio, ...accionesRedondeo, ...accionesSistema }));
+// El secreto del disparo de GitHub se vincula también aquí: publicar avisa a GitHub en el acto (modo `github`); sin él, el aviso queda al temporizador.
+export const consola = onCall({ invoker: 'public', memory: '512MiB', secrets: [SECRETOS.disparoSitio] }, callable('consola', { ...accionesConsola, ...accionesUsuarios, ...accionesTipoCambio, ...accionesRedondeo, ...accionesSistema }));
 // Activación de invitaciones al iniciar sesión: callable propio (sin tenant ni rol); el manejador exige App Check, token vigente y correo verificado.
 export const activarInvitaciones = onCall({ invoker: 'public', memory: '512MiB' }, manejadorActivarInvitaciones({ entorno, appCheckExigido }));
 export const recibos = onCall({ invoker: 'public', memory: '512MiB' }, callable('recibos', accionesRecibos));
@@ -190,6 +192,8 @@ export const temporizadorSitio = onSchedule({ ...horarioDe('temporizadorSitio'),
   }
   const disparoSitio = disparoSitioDeLaInstancia();
   await ejecutarTemporizadorSitio(disparoSitio === undefined ? e : { ...e, disparoSitio });
+  // Red del aviso inmediato: si el aviso al publicar no salió, se manda ahora (una sola vez para todos los sitios).
+  await reintentarAvisosPendientes(e, disparoSitio);
 });
 
 // ---- Construcción del sitio en Cloud Build (DR-CB) ----------------------------------------------------------------------------------------

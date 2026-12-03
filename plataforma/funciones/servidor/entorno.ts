@@ -19,7 +19,7 @@ import {
   crearLecturaRecibos, crearLectorDisponibilidad, crearProcesadorMedios, recaptchaEnterprise, recaptchaSimulado,
   type BaseDatosFirestore, type Bucket,
 } from '../../conectores/firebase/index.js';
-import type { AlmacenMedios, ConsultaSubidas } from '@novutienda/consola';
+import { diaLaPaz, LIMITES_CONSOLA, type AlmacenMedios, type ConsultaSubidas } from '@novutienda/consola';
 import { monedaCostoDe, type AlmacenCotizaciones, type AuthMin, type IndiceInvitaciones, type LimiteTasa } from '@novutienda/nucleo';
 import type { LectorHojas } from '@novutienda/inventarios';
 import type { DepsPos } from '@novutienda/pos';
@@ -27,6 +27,7 @@ import type { EjecutorRecibos, LecturaRecibos } from '@novutienda/recibos';
 import type { AlmacenVistas, GuardarContacto, LectorDisponibilidad, VerificadorAppCheck, VerificadorRecaptcha } from '@novutienda/website';
 import { exigirBucketPublico, exigirConfiguracionConstructor, modoConstructorSitio, PARAMETROS, REGION, SECRETOS } from './config.js';
 import { almacenConstruccionFirestore, type DepsTareaConstruccion } from './construccion-sitio.js';
+import { conAvisoInmediato } from './aviso-inmediato-sitio.js';
 import { crearDisparadorSitio } from './disparador-sitio.js';
 import { emisorEnlaceEmulador, emisorEnlaceFirmado, type EmisorEnlacePdf } from './enlace-pdf.js';
 import { MAXIMO_BUSQUEDAS_SERIE_POR_HORA, MAXIMO_BUSQUEDAS_SERIE_POR_MINUTO } from './llamadas/inventarios.js';
@@ -141,7 +142,12 @@ export function crearEntorno(o: OpcionesEntorno): Entorno {
     almacenMedios: crearAlmacenMedios(o.bucket, o.bucketPublico ?? o.bucket),
     procesador: o.procesador ?? crearProcesadorMedios(o.bucket, env),
     consultaSubidas: crearConsultaSubidas(o.firestore),
-    disparadorSitio: crearDisparadorSitio(o.firestore, ahora, o.colaSitio),
+    // Con disparo de GitHub (modo `github`), publicar avisa en el acto sin esperar al temporizador; sin él, todo igual que antes.
+    disparadorSitio: o.disparoSitio === undefined
+      ? crearDisparadorSitio(o.firestore, ahora, o.colaSitio)
+      : conAvisoInmediato(crearDisparadorSitio(o.firestore, ahora, o.colaSitio), {
+        firestore: o.firestore, ahora, disparo: o.disparoSitio, topeDiario: LIMITES_CONSOLA.construccionesPorDia, diaDe: diaLaPaz,
+      }),
     ...(o.disparoSitio === undefined ? {} : { disparoSitio: o.disparoSitio }),
     emisorEnlacePdf: o.emisorEnlacePdf ?? (emulador ? emisorEnlaceEmulador(o.bucket) : emisorEnlaceFirmado(o.bucket, ahora)),
     lectorHojas: crearLectorHojas(),
@@ -295,6 +301,8 @@ export function planPruebasHabilitado(valor: string): boolean {
   return valor === 'si';
 }
 
+const conDisparo = (disparoSitio: DisparoGithub | undefined): { disparoSitio?: DisparoGithub } => (disparoSitio === undefined ? {} : { disparoSitio });
+
 /** Entorno de producción (o del emulador): una sola instancia por proceso. */
 export function entorno(): Entorno {
   if (unico === undefined) {
@@ -311,7 +319,7 @@ export function entorno(): Entorno {
     const bucketPublico = nombrePublico === '' ? bucket : almacenamiento.bucket(nombrePublico);
     const procesador = crearProcesadorMedios(bucket, env, esEntornoDePruebas(process.env) ? undefined : logger);
     unico = crearEntorno({ firestore: getFirestore(), auth: getAuth(), bucket, bucketPublico, env, procesador, mediosBaseUrl: PARAMETROS.mediosBaseUrl.value(), planPruebasHabilitado: planPruebasHabilitado(PARAMETROS.planPruebasHabilitado.value()),
-      ...(constructorSitioEsGoogle() ? { colaSitio: colaSitioReal() } : {}) });
+      ...(constructorSitioEsGoogle() ? { colaSitio: colaSitioReal() } : conDisparo(disparoSitioDeLaInstancia())) });
   }
   return unico;
 }
