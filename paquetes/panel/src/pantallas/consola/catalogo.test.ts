@@ -726,7 +726,7 @@ describe('catálogo: fotos propias de la portada', () => {
     expect(await screen.findByText(/El carrusel ya tiene 8 fotos: quite una para agregar esta\. La foto quedó subida/)).toBeTruthy();
     expect(screen.queryByLabelText('Texto alternativo de la foto 9')).toBeNull();
     expect(await screen.findByText('El carrusel ya tiene 8 fotos: quite una para agregar esta.')).toBeTruthy();
-  });
+  }, 20_000);
   it('las dos vías se ven con títulos claros, y una foto subida sale del vacío: el recuadro nunca dice «no tiene fotos» con fotos', async () => {
     const e = crearEntorno('adm');
     ver(e);

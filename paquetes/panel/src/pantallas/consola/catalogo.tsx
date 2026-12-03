@@ -348,9 +348,9 @@ function CarruselEditor({ plantilla, items, setItems, quitarDeTodos, sinGuardar,
           </li>
         ))}
       </ol>
+      {items.length < 8 && <h3>Usar la foto de un producto</h3>}
       {items.length < 8 && (
         <div class="fila fila-alinear">
-          <h3>Usar la foto de un producto</h3>
           <SelectorBuscable etiqueta="Producto de la foto" valor={productoId} onCambio={setProductoId} opciones={productos.map((p) => ({ valor: p.id, texto: p.nombre }))} ayuda="Escriba para buscar el producto y luego elija la foto." />
           {(fotos.datos ?? []).filter((m) => m.tipo === 'foto').map((m, n) => ({ m, n })).filter(({ m }) => !items.some((i) => i.medioId === m.id)).map(({ m, n }) => (
             <Boton key={m.id} chico variante="secundario" etiqueta={`Agregar foto ${String(n + 1)}`} onClick={() => setItems([...items, { medioId: m.id, alt: nombreProducto }])}>
