@@ -74,6 +74,29 @@ function lecturaDelVendedor(c: Contexto): LecturaRecibos {
   };
 }
 
+/** Solo `name` y `code` del error: el mensaje puede traer la URL firmada o rutas. */
+function nombreYCodigo(e: unknown): string {
+  if (!(e instanceof Error)) return 'desconocido';
+  const code = (e as { code?: unknown }).code;
+  return `${e.name}${typeof code === 'string' || typeof code === 'number' ? ` ${String(code)}` : ''}`;
+}
+
+/** El enlace firmado debe ser https, de storage.googleapis.com y apuntar al PDF privado de ESTE comprobante. */
+export function enlacePdfEsDelRecibo(enlace: string, bucket: string, tenantId: string, reciboId: string): boolean {
+  let u: URL;
+  try {
+    u = new URL(enlace);
+  } catch {
+    return false;
+  }
+  if (u.protocol !== 'https:' || u.hostname !== 'storage.googleapis.com') return false;
+  try {
+    return decodeURIComponent(u.pathname) === `/${bucket}/tenants/${tenantId}/privado/recibos/${reciboId}.pdf`;
+  } catch {
+    return false;
+  }
+}
+
 export const accionesRecibos: TablaImplementaciones = {
   leerPlantilla: accion({
     esquema: VACIO,
@@ -123,10 +146,28 @@ export const accionesRecibos: TablaImplementaciones = {
     esquema: objeto({ reciboId: RECIBO_ID, codigoPais: z.string().regex(/^\d{1,3}$/).optional() }),
     ejecutar: async (c, d) => {
       const recibo = await leerRecibo(c, d.reciboId);
-      const enlacePdf = await c.e.emisorEnlacePdf.publicar(c.tenantId, d.reciboId, generarPdfRecibo(recibo));
-      return enviarRecibo(c.e.ejecutorRecibos, new EnviadorWaMe(d.codigoPais ?? '591'), {
-        tenantId: c.tenantId, reciboId: d.reciboId, actor: actorPos(c), enlacePdf, ahora: () => new Date(c.e.ahora()).toISOString(),
-      });
+      const base = { tenantId: c.tenantId, reciboId: d.reciboId, actor: actorPos(c), ahora: () => new Date(c.e.ahora()).toISOString() };
+      let pdf: Uint8Array;
+      try {
+        pdf = generarPdfRecibo(recibo);
+      } catch (e) {
+        logger.error('recibo: no se pudo generar el PDF', { alerta: 'recibo-pdf', tenantId: c.tenantId, reciboId: d.reciboId, error: nombreYCodigo(e) });
+        return enviarRecibo(c.e.ejecutorRecibos, new EnviadorWaMe(d.codigoPais ?? '591'), { ...base, fallaPrevia: 'pdf_no_generado' });
+      }
+      let enlacePdf: string;
+      try {
+        enlacePdf = await c.e.emisorEnlacePdf.publicar(c.tenantId, d.reciboId, pdf);
+      } catch (e) {
+        logger.error('recibo: no se pudo guardar el PDF o firmar su enlace', { alerta: 'recibo-enlace', tenantId: c.tenantId, reciboId: d.reciboId, error: nombreYCodigo(e) });
+        return enviarRecibo(c.e.ejecutorRecibos, new EnviadorWaMe(d.codigoPais ?? '591'), { ...base, fallaPrevia: 'firma_enlace' });
+      }
+      if (!enlacePdfEsDelRecibo(enlacePdf, c.e.bucket.name, c.tenantId, d.reciboId)) {
+        logger.error('recibo: el enlace firmado no apunta al PDF del comprobante', { alerta: 'recibo-enlace-invalido', tenantId: c.tenantId, reciboId: d.reciboId });
+        return enviarRecibo(c.e.ejecutorRecibos, new EnviadorWaMe(d.codigoPais ?? '591'), { ...base, fallaPrevia: 'enlace_invalido' });
+      }
+      const r = await enviarRecibo(c.e.ejecutorRecibos, new EnviadorWaMe(d.codigoPais ?? '591'), { ...base, enlacePdf });
+      if (r.estado === 'fallido') logger.warn('recibo: envío fallido', { alerta: 'recibo-envio', tenantId: c.tenantId, reciboId: d.reciboId, motivo: 'motivo' in r ? r.motivo : undefined });
+      return r;
     },
   }),
   /**
