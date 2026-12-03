@@ -173,6 +173,7 @@ export function planificar(diferencias, ctx) {
         const args = argsScheduler(v, ctx);
         if (!args) { manual(d, 'la tarea usa una cuenta o un formato que no se traduce'); break; }
         const verbo = d.tipo === 'falta' ? 'create' : 'update';
+        if (verbo === 'update' && !v.reintentos) args.push('--clear-retry-config');
         add({ id: `scheduler:${d.clave}`, grupo: 'scheduler', descripcion: `${verbo === 'create' ? 'crear' : 'igualar'} la tarea de Cloud Scheduler ${d.clave} como en staging (${v.horario}, ${v.zona})`, comando: gcloud('scheduler', 'jobs', verbo, 'http', d.clave, '--project', P, `--location=${REGION}`, ...args) });
         break;
       }
@@ -212,7 +213,10 @@ export function planificar(diferencias, ctx) {
 export function argsScheduler(v, ctx) {
   const real = (u) => u.split('<PROYECTO>').join(ctx.proyecto).split('<NUM>').join(ctx.numero);
   const cuenta = miembroReal(v.cuenta, ctx)?.replace(/^serviceAccount:/, '');
-  if (!cuenta || !v.uri || /<[A-Z]/.test(real(v.uri))) return undefined;
+  // Solo la forma que firebase-tools usa para las programadas v2: la URL de Functions de ESTE proyecto. Cualquier otra (p. ej. un
+  // `*.run.app`, cuyo hash es propio del proyecto de origen) haría que producción invoque otro proyecto: queda manual.
+  const propia = new RegExp(`^https://${REGION}-${ctx.proyecto.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\.cloudfunctions\\.net/[A-Za-z0-9_-]+$`);
+  if (!cuenta || !propia.test(real(v.uri)) || !propia.test(real(v.audiencia || v.uri))) return undefined;
   const a = [`--schedule=${v.horario}`, `--time-zone=${v.zona}`, `--uri=${real(v.uri)}`, `--http-method=${v.metodo || 'POST'}`, `--oidc-service-account-email=${cuenta}`, `--oidc-token-audience=${real(v.audiencia || v.uri)}`];
   if (v.plazo) a.push(`--attempt-deadline=${v.plazo}`);
   if (v.reintentos) {

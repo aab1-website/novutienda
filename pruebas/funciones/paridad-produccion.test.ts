@@ -179,6 +179,8 @@ describe('Cloud Scheduler', () => {
       '--schedule=0 7,13,19 * * *', '--time-zone=America/La_Paz', '--uri=https://us-east1-tienda-prod.cloudfunctions.net/cotizacion',
       '--oidc-service-account-email=novutienda-funciones@tienda-prod.iam.gserviceaccount.com', '--attempt-deadline=300s', '--max-retry-attempts=1', '--min-backoff=5s',
     ]));
+    expect(argsScheduler({ ...v, uri: 'https://cotizacion-abc123-ue.a.run.app', audiencia: 'https://cotizacion-abc123-ue.a.run.app' }, CTX)).toBeUndefined();
+    expect(argsScheduler({ ...v, audiencia: 'https://us-east1-otro.cloudfunctions.net/cotizacion' }, CTX)).toBeUndefined();
   });
 });
 
