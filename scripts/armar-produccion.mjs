@@ -170,6 +170,7 @@ export function planificar(diferencias, ctx) {
       case 'scheduler': {
         const v = ctx.stg.scheduler?.get(d.clave);
         if (!v || d.tipo === 'sobra') { manual(d, 'tarea que solo está en producción: revisar a mano'); break; }
+        if (d.campos?.includes('estado')) { manual(d, 'la tarea está pausada o activa distinto que en staging: `gcloud scheduler jobs pause|resume`, con el «sí» de Andres'); break; }
         const args = argsScheduler(v, ctx);
         if (!args) { manual(d, 'la tarea usa una cuenta o un formato que no se traduce'); break; }
         const verbo = d.tipo === 'falta' ? 'create' : 'update';
