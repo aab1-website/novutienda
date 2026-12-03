@@ -201,7 +201,8 @@ export const avisoSitioInmediato = onDocumentWritten(
   { document: 'tenants/{tenantId}/sitio/aviso-github', secrets: [SECRETOS.disparoSitio], retry: false, maxInstances: 5 },
   async (ev) => {
     const despues = ev.data?.after.data();
-    if (despues?.['pendienteAvisoEn'] === undefined) return; // contador o borrado de la marca: nada que avisar
+    // Solo una marca nueva o distinta avisa: el contador, el borrado o una escritura que deja la misma marca no repiten el aviso.
+    if (despues?.['pendienteAvisoEn'] === undefined || despues['pendienteAvisoEn'] === ev.data?.before.data()?.['pendienteAvisoEn']) return;
     const resultado = await avisarMarcaEscrita(entorno().firestore, ev.params.tenantId, despues, disparoInmediatoDeLaInstancia());
     logger.info('aviso inmediato del sitio', { resultado });
   },

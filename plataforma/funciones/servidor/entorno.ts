@@ -49,7 +49,10 @@ export interface Entorno {
   readonly almacenMedios: AlmacenMedios;
   readonly procesador: ProcesadorMedios;
   readonly consultaSubidas: ConsultaSubidas;
+  /** Disparador del sitio para todo lo que agenda (precio vivo, medios, temporizador, diaria): agrupa, sin aviso inmediato. */
   readonly disparadorSitio: DisparadorSitio;
+  /** Disparador solo de «Publicar el sitio»: con el aviso inmediato (modo `github`), sale en el acto; sin él, es el mismo `disparadorSitio`. */
+  readonly disparadorPublicacion: DisparadorSitio;
   /**
    * Aviso a GitHub para reconstruir el sitio sin esperar el sondeo (S7-3). Opcional: sin él (emulador, pruebas, parámetro o
    * secreto sin cargar) no se avisa y el trabajo `pendiente` lo recoge el sondeo. Solo lo arma `disparoSitioDeConfiguracion`.
@@ -131,6 +134,7 @@ export function crearEntorno(o: OpcionesEntorno): Entorno {
   const redondeoDelTenant = lectorRedondeoDe(db, ahora, comercialDelTenant);
   const emulador = env['FUNCTIONS_EMULATOR'] === 'true';
   const lectoresModulos = crearLectoresModulos(o.firestore, ahora, undefined, o.planPruebasHabilitado === true);
+  const disparadorBase = crearDisparadorSitio(o.firestore, ahora, o.colaSitio);
   return {
     firestore: o.firestore,
     auth: o.auth,
@@ -144,10 +148,12 @@ export function crearEntorno(o: OpcionesEntorno): Entorno {
     almacenMedios: crearAlmacenMedios(o.bucket, o.bucketPublico ?? o.bucket),
     procesador: o.procesador ?? crearProcesadorMedios(o.bucket, env),
     consultaSubidas: crearConsultaSubidas(o.firestore),
-    // Con el aviso inmediato (modo `github`), publicar deja el trabajo y la marca en el acto sin esperar al temporizador; sin él, todo igual que antes.
-    disparadorSitio: o.avisoInmediato !== true
-      ? crearDisparadorSitio(o.firestore, ahora, o.colaSitio)
-      : conAvisoInmediato(crearDisparadorSitio(o.firestore, ahora, o.colaSitio), {
+    disparadorSitio: disparadorBase,
+    // Solo «Publicar el sitio» avisa en el acto (decisión de Andres del 03/12/2026): los cambios de precio, redondeo, logo y medios siguen
+    // agrupados por el temporizador, así una carga masiva no gasta el tope diario de avisos que necesitan las publicaciones.
+    disparadorPublicacion: o.avisoInmediato !== true
+      ? disparadorBase
+      : conAvisoInmediato(disparadorBase, {
         firestore: o.firestore, ahora, topeDiario: LIMITES_CONSOLA.construccionesPorDia, diaDe: diaLaPaz,
       }),
     ...(o.disparoSitio === undefined ? {} : { disparoSitio: o.disparoSitio }),

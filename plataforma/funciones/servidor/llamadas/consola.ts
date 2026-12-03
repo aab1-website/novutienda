@@ -162,7 +162,7 @@ export const accionesConsola: TablaImplementaciones = {
   // ---- Publicación y tablero ------------------------------------------------------------------------------
   publicarSitio: accion({
     esquema: VACIO,
-    ejecutar: (c) => publicarSitio({ db: c.e.db, catalogo: c.e.catalogo, reloj: reloj(c), disparador: c.e.disparadorSitio }, { tenantId: c.tenantId, actor: c.actor }),
+    ejecutar: (c) => publicarSitio({ db: c.e.db, catalogo: c.e.catalogo, reloj: reloj(c), disparador: c.e.disparadorPublicacion }, { tenantId: c.tenantId, actor: c.actor }),
   }),
   tablero: accion({
     esquema: VACIO,

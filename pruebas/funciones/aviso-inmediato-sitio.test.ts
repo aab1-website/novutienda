@@ -39,7 +39,7 @@ describe.skipIf(!hayEmulador)('aviso inmediato del sitio al publicar', () => {
     const t = unico('avi-ok').toLowerCase();
     await sembrar(t);
     const d = contador();
-    await crear().disparadorSitio.programar(t, PARA);
+    await crear().disparadorPublicacion.programar(t, PARA);
     expect(d.c.n).toBe(0); // el callable nunca llama a GitHub
     expect(typeof (await aviso(t))?.['pendienteAvisoEn']).toBe('number');
     expect(await alEscribirMarca(t, d.disparo)).toBe('enviado');
@@ -58,7 +58,7 @@ describe.skipIf(!hayEmulador)('aviso inmediato del sitio al publicar', () => {
     await sembrar(t);
     const d = contador();
     const e = crear();
-    await e.disparadorSitio.programar(t, PARA);
+    await e.disparadorPublicacion.programar(t, PARA);
     expect(await alEscribirMarca(t, d.disparo)).toBe('enviado');
     reloj = PARA + 10_000;
     // El emulador es compartido: otros tenants de otras pruebas pueden hacer disparar al temporizador; aquí solo importa ESTE tenant.
@@ -74,7 +74,7 @@ describe.skipIf(!hayEmulador)('aviso inmediato del sitio al publicar', () => {
     const t = unico('avi-falla').toLowerCase();
     await sembrar(t);
     const malo = contador(false);
-    await expect(crear().disparadorSitio.programar(t, PARA)).resolves.toBeUndefined();
+    await expect(crear().disparadorPublicacion.programar(t, PARA)).resolves.toBeUndefined();
     expect(await alEscribirMarca(t, malo.disparo)).toBe('fallido');
     expect(malo.c.n).toBe(1);
     expect((await recs(t)).filter((x) => x.data()['estado'] === 'pendiente')).toHaveLength(1);
@@ -95,7 +95,7 @@ describe.skipIf(!hayEmulador)('aviso inmediato del sitio al publicar', () => {
     reloj = AHORA;
     const t = unico('avi-lanza').toLowerCase();
     await sembrar(t);
-    await expect(crear().disparadorSitio.programar(t, PARA)).resolves.toBeUndefined();
+    await expect(crear().disparadorPublicacion.programar(t, PARA)).resolves.toBeUndefined();
     expect(await alEscribirMarca(t, { disparar: () => Promise.reject(new Error('x')) })).toBe('fallido');
     expect(typeof (await aviso(t))?.['pendienteAvisoEn']).toBe('number');
   });
@@ -106,7 +106,7 @@ describe.skipIf(!hayEmulador)('aviso inmediato del sitio al publicar', () => {
     await sembrar(t);
     await h.firestore.doc(`tenants/${t}/sitio/aviso-github`).set({ dia: '2026-12-02', n: 60 });
     const d = contador();
-    await crear().disparadorSitio.programar(t, PARA);
+    await crear().disparadorPublicacion.programar(t, PARA);
     expect(await alEscribirMarca(t, d.disparo)).toBe('sin-marca');
     expect(d.c.n).toBe(0);
     expect(await recs(t)).toHaveLength(0);
@@ -119,7 +119,7 @@ describe.skipIf(!hayEmulador)('aviso inmediato del sitio al publicar', () => {
     const t = unico('avi-otra').toLowerCase();
     await sembrar(t);
     const d = contador();
-    await crear().disparadorSitio.programar(t, PARA + 5000);
+    await crear().disparadorPublicacion.programar(t, PARA + 5000);
     expect(await alEscribirMarca(t, d.disparo)).toBe('sin-marca');
     expect(d.c.n).toBe(0);
     expect(await recs(t)).toHaveLength(0);
@@ -135,6 +135,16 @@ describe.skipIf(!hayEmulador)('aviso inmediato del sitio al publicar', () => {
     expect(await avisarMarcaEscrita(h.firestore, t, { pendienteAvisoEn: 111 }, d.disparo)).toBe('enviado');
     expect((await aviso(t))?.['pendienteAvisoEn']).toBe(222);
     expect(d.c.n).toBe(1);
+  });
+
+  it('un cambio de precio, redondeo, logo o medios (disparadorSitio) no avisa en el acto: sigue agrupado por el temporizador', async () => {
+    reloj = AHORA;
+    const t = unico('avi-precio').toLowerCase();
+    await sembrar(t);
+    await crear().disparadorSitio.programar(t, PARA);
+    expect(await aviso(t)).toBeUndefined();
+    expect(await recs(t)).toHaveLength(0);
+    expect((await h.firestore.doc(`tenants/${t}/publicado/estado`).get()).data()?.['reconstruccion']).toMatchObject({ programadaPara: PARA });
   });
 
   it('sin disparo de GitHub: igual que antes (solo `prog-*`)', async () => {
