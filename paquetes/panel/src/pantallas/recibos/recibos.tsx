@@ -32,6 +32,11 @@ export function textoEnvio(estado: EstadoEnvio): string {
   return TEXTO_ENVIO[estado] ?? 'Estado desconocido';
 }
 
+/** Estado de WhatsApp de un recibo: en uno anulado no hay envío, y se dice la causa en vez de un estado viejo. */
+export function textoEnvioRecibo(r: Recibo): string {
+  return r.estado === 'ANULADO' ? 'No se envía: el recibo está anulado' : textoEnvio(r.envioWhatsapp.estado);
+}
+
 function textoEstado(r: Recibo): string {
   return `${r.estado === 'ANULADO' ? 'Anulado' : 'Emitido'}${r.facturaSuma ? ` · SUMA ${r.facturaSuma}` : ''}`;
 }
@@ -88,7 +93,7 @@ export function PantallaRecibos(): JSX.Element {
                 { id: 'cliente', titulo: 'Cliente', valor: (r) => r.cliente?.nombre ?? '—' },
                 { id: 'total', titulo: 'Total', valor: (r) => r.total, celda: (r) => formatearMonto(r.total, r.moneda) },
                 { id: 'estado', titulo: 'Estado', valor: (r) => textoEstado(r) },
-                { id: 'whatsapp', titulo: 'WhatsApp', valor: (r) => textoEnvio(r.envioWhatsapp.estado) },
+                { id: 'whatsapp', titulo: 'WhatsApp', valor: (r) => textoEnvioRecibo(r) },
               ]}
               acciones={(r) => (
                 <Boton chico variante="secundario" onClick={() => setElegido(r.reciboId)} etiqueta={`Ver recibo ${r.numero}`}>Ver</Boton>
@@ -99,7 +104,7 @@ export function PantallaRecibos(): JSX.Element {
       </Seccion>
       {sel && (
         <Dialogo titulo={`Recibo ${sel.numero}`} foco="cerrar" onCerrar={() => setElegido(null)}>
-          <p>WhatsApp: {textoEnvio(sel.envioWhatsapp.estado)}.</p>
+          <p>WhatsApp: {textoEnvioRecibo(sel)}.</p>
           <AccionesRecibo recibo={sel} alCambiar={lista.recargar} />
           <ReciboVista recibo={sel} registradoPor={{ qr: 'el vendedor' }} />
         </Dialogo>

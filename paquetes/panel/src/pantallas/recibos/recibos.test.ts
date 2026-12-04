@@ -168,3 +168,80 @@ describe('ReciboVista: cambio', () => {
     expect(screen.queryByText(/Cambio:/)).toBeNull();
   });
 });
+
+describe('Preparar WhatsApp sin teléfono en la venta y con recibo anulado', () => {
+  const sinTelefono = (base: Recibo): Recibo => {
+    const copia: { -readonly [K in keyof Recibo]?: Recibo[K] } = { ...base };
+    delete copia.cliente;
+    return copia as Recibo;
+  };
+
+  it('sin teléfono se muestra el campo, usa el número escrito y no lo guarda en el recibo', async () => {
+    const { e, base } = await conRecibo();
+    const original = e.api.llamar.bind(e.api);
+    const espia = vi.spyOn(e.api, 'llamar').mockImplementation((async (n: string, en: never) => {
+      if (n === 'buscarComprobantes') return [sinTelefono(base)];
+      if (n === 'enviarRecibo') return { estado: 'enlace_generado', enlace: 'https://wa.me/59170012345?text=x' };
+      return original(n as never, en);
+    }) as never);
+    const u = userEvent.setup();
+    render(e.envolver(h(PantallaRecibos, {})));
+    await u.click(await screen.findByRole('button', { name: `Ver recibo ${base.numero}` }));
+    const campo = await screen.findByLabelText(/Teléfono del cliente/);
+    await u.type(campo, '70012345');
+    await u.click(screen.getByRole('button', { name: 'Preparar WhatsApp' }));
+    await waitFor(() => expect(espia).toHaveBeenCalledWith('enviarRecibo', { reciboId: base.reciboId, telefono: '70012345' }));
+    expect(await screen.findByRole('link', { name: /Abrir WhatsApp/ })).toBeTruthy();
+  });
+
+  it('un teléfono inválido no llama al servidor y dice qué hacer', async () => {
+    const { e, base } = await conRecibo();
+    lista(e, [sinTelefono(base)]);
+    const espia = vi.spyOn(e.api, 'llamar');
+    const u = userEvent.setup();
+    render(e.envolver(h(PantallaRecibos, {})));
+    await u.click(await screen.findByRole('button', { name: `Ver recibo ${base.numero}` }));
+    await u.type(await screen.findByLabelText(/Teléfono del cliente/), '123');
+    await u.click(screen.getByRole('button', { name: 'Preparar WhatsApp' }));
+    expect(await screen.findAllByText(/El teléfono debe tener de 6 a 15 dígitos/)).not.toHaveLength(0);
+    expect(espia).not.toHaveBeenCalledWith('enviarRecibo', expect.anything());
+  });
+
+  it('si el servidor responde sin teléfono, el mensaje pide escribirlo arriba', async () => {
+    const { e, base } = await conRecibo();
+    const original = e.api.llamar.bind(e.api);
+    vi.spyOn(e.api, 'llamar').mockImplementation((async (n: string, en: never) => {
+      if (n === 'buscarComprobantes') return [sinTelefono(base)];
+      if (n === 'enviarRecibo') return { estado: 'sin_telefono' };
+      return original(n as never, en);
+    }) as never);
+    const u = userEvent.setup();
+    render(e.envolver(h(PantallaRecibos, {})));
+    await u.click(await screen.findByRole('button', { name: `Ver recibo ${base.numero}` }));
+    await u.click(await screen.findByRole('button', { name: 'Preparar WhatsApp' }));
+    expect(await screen.findAllByText('La venta no tiene teléfono del cliente. Escríbalo arriba y pulse «Preparar WhatsApp».')).not.toHaveLength(0);
+  });
+
+  it('con teléfono en la venta no se pide el campo', async () => {
+    const { e, base } = await conRecibo();
+    lista(e, [base]);
+    const u = userEvent.setup();
+    render(e.envolver(h(PantallaRecibos, {})));
+    await u.click(await screen.findByRole('button', { name: `Ver recibo ${base.numero}` }));
+    await screen.findByRole('button', { name: 'Preparar WhatsApp' });
+    expect(screen.queryByLabelText(/Teléfono del cliente/)).toBeNull();
+  });
+
+  it('un recibo anulado dice por qué no se envía, no un estado viejo', async () => {
+    const { e, base } = await conRecibo();
+    lista(e, [{ ...base, estado: 'ANULADO', envioWhatsapp: { estado: 'enlace_generado' } }]);
+    const u = userEvent.setup();
+    render(e.envolver(h(PantallaRecibos, {})));
+    await u.click(await screen.findByRole('button', { name: `Ver recibo ${base.numero}` }));
+    const dialogo = await screen.findByRole('dialog');
+    expect(within(dialogo).getByText('WhatsApp: No se envía: el recibo está anulado.')).toBeTruthy();
+    expect(within(dialogo).getByText('No se envía: el recibo está anulado.')).toBeTruthy();
+    expect(dialogo.textContent).not.toMatch(/Enlace preparado/);
+    expect((within(dialogo).getByRole('button', { name: 'Preparar WhatsApp' }) as HTMLButtonElement).disabled).toBe(true);
+  });
+});

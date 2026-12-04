@@ -104,7 +104,7 @@ export interface Contrato {
   // ---- Recibos ----
   buscarComprobantes: { entrada: { consulta: ConsultaArchivo }; salida: readonly Recibo[] };
   /** El servidor genera el PDF, lo guarda en una ruta privada y devuelve el enlace `wa.me` (que la persona abre y envía). */
-  enviarRecibo: { entrada: { reciboId: string; codigoPais?: string }; salida: ResultadoEnvio };
+  enviarRecibo: { entrada: { reciboId: string; codigoPais?: string; telefono?: string }; salida: ResultadoEnvio };
   referenciarFacturaSuma: { entrada: { reciboId: string; facturaSuma: string }; salida: Ok };
   guardarPlantilla: { entrada: { plantilla: PlantillaRecibo }; salida: Ok };
   // ---- Consola (catálogo y sitio; no crea, edita ni importa productos: eso es de Inventarios) ----

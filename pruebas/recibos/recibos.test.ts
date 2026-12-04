@@ -421,6 +421,28 @@ describe('envío por WhatsApp', () => {
     expect(recibo(db, 't1', 'v1').envioWhatsapp.estado).toBe('sin_telefono');
   });
 
+  it('sin teléfono en la venta usa el que se escribe al preparar el mensaje, sin guardarlo en el recibo', async () => {
+    const db = new DobleDb();
+    await manejarVentaConfirmada(db, eventoVenta('t1', 'v1', { cliente: undefined }), AHORA);
+    const res = await enviarRecibo(db, new EnviadorWaMe('591'), { tenantId: 't1', reciboId: 'recibo-v1', actor, enlacePdf, telefono: '7001 2345', ...AHORA });
+    expect(res).toMatchObject({ estado: 'enlace_generado' });
+    expect((res as { enlace: string }).enlace.startsWith('https://wa.me/59170012345?text=')).toBe(true);
+    expect(JSON.stringify(recibo(db, 't1', 'v1'))).not.toContain('70012345');
+    expect(JSON.stringify(db.coleccion('tenants/t1/auditoria'))).not.toContain('70012345');
+  });
+
+  it('el teléfono de la venta manda sobre el escrito; uno vacío cuenta como ausente; uno corto falla con su causa', async () => {
+    const db = new DobleDb();
+    await manejarVentaConfirmada(db, eventoVenta('t1', 'v1'), AHORA);
+    const sim = new EnviadorSimulado();
+    await enviarRecibo(db, sim, { tenantId: 't1', reciboId: 'recibo-v1', actor, enlacePdf, telefono: '99999999' });
+    expect(sim.solicitudes[0]).toMatchObject({ telefono: '70000000' });
+    const db2 = new DobleDb();
+    await manejarVentaConfirmada(db2, eventoVenta('t1', 'v2', { cliente: undefined }), AHORA);
+    expect(await enviarRecibo(db2, sim, { tenantId: 't1', reciboId: 'recibo-v2', actor, enlacePdf, telefono: '  ' })).toEqual({ estado: 'sin_telefono' });
+    expect(await enviarRecibo(db2, new EnviadorWaMe('591'), { tenantId: 't1', reciboId: 'recibo-v2', actor, enlacePdf, telefono: '123' })).toMatchObject({ estado: 'fallido', motivo: 'telefono_corto', digitos: 3 });
+  });
+
   it('el enviador simulado registra la solicitud; si el puerto lanza, queda fallido', async () => {
     const db = new DobleDb();
     await manejarVentaConfirmada(db, eventoVenta('t1', 'v1'), AHORA);

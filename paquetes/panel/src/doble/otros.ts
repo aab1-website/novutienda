@@ -140,7 +140,8 @@ export const handlersOtros: {
   enviarRecibo(c, e) {
     const r = recibo(c, e.reciboId);
     if (r.estado === 'ANULADO') throw fallo('accion-no-permitida', 'No se envía un comprobante anulado');
-    const tel = r.cliente?.telefono;
+    if (e.telefono !== undefined && !/^\+?[\d\s\-()]+$/u.test(e.telefono)) throw fallo('entrada-invalida', 'telefono inválido');
+    const tel = r.cliente?.telefono ?? (e.telefono !== undefined && e.telefono.trim() !== '' ? e.telefono : undefined);
     let res: Salida<'enviarRecibo'>;
     if (tel === undefined) res = { estado: 'sin_telefono' };
     else {
