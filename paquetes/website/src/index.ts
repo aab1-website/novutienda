@@ -15,6 +15,7 @@ export { cssPlantillas } from './plantillas/css.js';
 // Lógica pura del cliente
 export * from './lib/dinero.js';
 export * from './lib/whatsapp.js';
+export * from './lib/catalogo-vacio.js';
 export * from './lib/correo.js';
 export * from './lib/carrito.js';
 export * from './lib/almacen.js';

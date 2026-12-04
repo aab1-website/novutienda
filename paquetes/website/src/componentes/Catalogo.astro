@@ -8,6 +8,7 @@ import { marcasDe } from '../contenido/consultas';
 import type { Producto } from '../contenido/tipos';
 import { paginar } from '../lib/paginas';
 import { rutaCategoria } from '../lib/seo';
+import { motivoVacio } from '../lib/catalogo-vacio';
 
 interface Props {
   /** Todos los productos de la lista (la categoría, la marca o el catálogo entero): aquí se corta la página. */
@@ -23,14 +24,17 @@ const { productos, categoriaActual, marcaActual, base, pagina = 1 } = Astro.prop
 const { config } = contenido;
 const categorias = categoriasNavegables;
 const { items, total, pagina: actual } = paginar(productos, pagina);
+// Lista vacía: ¿no hay nada publicado o hay productos pero todos agotados (ocultos)?
+const publicados = contenido.productos.filter((p) => (categoriaActual === undefined || p.categoria === categoriaActual) && (marcaActual === undefined || p.marca === marcaActual)).length;
+const motivo = motivoVacio(publicados, productos.length);
 const marcas = marcasDe(categoriaActual === undefined ? enVenta : enVenta.filter((p) => p.categoria === categoriaActual));
 ---
 <nav class="nav-categorias" aria-label="Categorías">
   <a href="/productos" aria-current={categoriaActual === undefined && marcaActual === undefined ? 'page' : undefined}>Todos</a>
   {categorias.map((c) => <a href={rutaCategoria(c.id)} aria-current={categoriaActual === c.id ? 'page' : undefined}>{c.nombre}</a>)}
 </nav>
-{productos.length === 0 && enVenta.length === 0 ? (
-  <CatalogoVacio />
+{productos.length === 0 && (enVenta.length === 0 || motivo === 'sin-existencias') ? (
+  <CatalogoVacio motivo={motivo} />
 ) : productos.length === 0 ? (
   <p class="subtitulo">Por ahora no hay productos en esta categoría.</p>
 ) : (
