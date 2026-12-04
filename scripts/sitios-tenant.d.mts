@@ -10,3 +10,4 @@ export function entradasDeSolo(lista: string | undefined): string[];
 export function validarSolo(ambiente: string, lista: string | undefined, sitios?: readonly SitioTenant[]): string[];
 export function ejecutar(args: readonly string[], env?: Record<string, string | undefined>): { codigo: number; salida?: string; error?: string };
 export const RE_SOLO_STAGING: RegExp;
+export function sitiosPorDefecto(sitios: readonly SitioTenant[], proyecto: string | undefined): string[];

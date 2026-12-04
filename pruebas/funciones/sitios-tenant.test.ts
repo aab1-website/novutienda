@@ -1,6 +1,6 @@
 // scripts/sitios-tenant.mjs: matriz de reconstrucción y guardia de FIREBASE_DEPLOY_ONLY.
 import { describe, expect, it } from 'vitest';
-import { construirMatriz, ejecutar, ErrorSitios, parsearSitios, RE_SOLO_STAGING, validarSolo } from '../../scripts/sitios-tenant.mjs';
+import { construirMatriz, ejecutar, ErrorSitios, parsearSitios, RE_SOLO_STAGING, sitiosPorDefecto, validarSolo } from '../../scripts/sitios-tenant.mjs';
 
 const A = { clave: 'a1', tenant: 'tienda-a', sitio: 'sitio-aaaa', url: 'https://a.example.com' };
 const B = { clave: 'b2', tenant: 'tienda-b', sitio: 'sitio-bbbb', url: 'https://b.example.com/' };
@@ -162,5 +162,29 @@ describe('ejecutar', () => {
     const r = ejecutar(['validar-solo', '--ambiente', 'staging', '--solo', 'functions'], { SITIOS_TENANT: json([{ ...A, tenant: 'MAL-VALOR' }]) });
     expect(r.codigo).toBe(1);
     expect(r.error).not.toContain('MAL-VALOR');
+  });
+});
+
+describe('sitio por defecto del proyecto', () => {
+  const POR_DEFECTO = { ...A, sitio: 'proyecto-uno' };
+  it('detecta el sitio con el mismo id que el proyecto, sin imprimir ids', () => {
+    const p = sitiosPorDefecto([B, POR_DEFECTO], 'proyecto-uno');
+    expect(p).toHaveLength(1);
+    expect(p[0]).toContain('entrada 2 (clave a1)');
+    expect(p[0]).toContain('sitio por defecto del proyecto');
+    expect(p[0]).not.toContain('proyecto-uno');
+    expect(sitiosPorDefecto([A, B], 'proyecto-uno')).toEqual([]);
+    expect(sitiosPorDefecto([A], undefined)).toEqual([]);
+  });
+  it('verificar falla (1) con el sitio por defecto, por --proyecto o por variable del ambiente', () => {
+    const r = ejecutar(['verificar', '--ambiente', 'production', '--sitios', json([POR_DEFECTO])], { GCP_PROJECT_ID_PROD: 'proyecto-uno' });
+    expect(r.codigo).toBe(1);
+    expect(r.error).not.toContain('proyecto-uno');
+    expect(ejecutar(['verificar', '--ambiente', 'staging', '--proyecto', 'proyecto-uno', '--sitios', json([POR_DEFECTO])], {}).codigo).toBe(1);
+  });
+  it('verificar pasa con sitios propios y exige conocer el proyecto', () => {
+    expect(ejecutar(['verificar', '--ambiente', 'production', '--sitios', json([A, B])], { GCP_PROJECT_ID_PROD: 'proyecto-uno' }).codigo).toBe(0);
+    expect(ejecutar(['verificar', '--ambiente', 'production', '--sitios', json([A])], {}).codigo).toBe(2);
+    expect(ejecutar(['verificar', '--sitios', json([A])], {}).codigo).toBe(2);
   });
 });
