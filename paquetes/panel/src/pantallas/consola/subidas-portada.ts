@@ -7,23 +7,25 @@ import { esperarSubida, mensajeDeSubida } from './esperar.js';
 import { validarArchivo } from './validar-archivo.js';
 
 /**
- * Subida de una foto propia para el carrusel de portada (no es de ningún producto): revisando, reservando, subiendo,
- * procesando y listo (o error). Una a la vez. Usa la subida de las fotos con el destino fijo `_portada`; el cupo sale del plan
- * y el servidor lo hace valer al reservar. «Reintentar» solo existe para fallas de red o de subida (mismo `subidaId`).
+ * Subida de fotos propias para el carrusel de portada (no son de ningún producto). Las fotos elegidas forman una cola FIFO y
+ * se suben de una en una: cada una pasa por en cola, revisando, reservando, subiendo, procesando y listo (o error), con su
+ * propio `subidaId`. Un error de una no frena las siguientes: queda visible con su motivo. Usa la subida de las fotos con el
+ * destino fijo `_portada`; el cupo sale del plan y el servidor lo hace valer al reservar (su rechazo se muestra con su motivo).
+ * «Reintentar» solo existe para fallas de red o de subida (mismo `subidaId`); lo demás se descarta o se reemplaza por otra foto.
  */
 
-export type FasePortada = 'reposo' | 'revisando' | 'reservando' | 'subiendo' | 'procesando' | 'listo' | 'error';
+export type FasePortada = 'en-cola' | 'revisando' | 'reservando' | 'subiendo' | 'procesando' | 'listo' | 'error';
 
-export interface EstadoSubidaPortada {
-  readonly fase: FasePortada;
+export interface ItemSubidaPortada {
+  readonly id: string;
   readonly nombre: string;
+  readonly fase: FasePortada;
   /** 0 a 100, en la fase `subiendo`. */
   readonly progreso: number;
   readonly motivo: string | undefined;
   readonly reintentable: boolean;
 }
 
-const REPOSO: EstadoSubidaPortada = { fase: 'reposo', nombre: '', progreso: 0, motivo: undefined, reintentable: false };
 const EN_CURSO: readonly FasePortada[] = ['revisando', 'reservando', 'subiendo', 'procesando'];
 
 function esReintentable(e: unknown, fase: FasePortada): boolean {
@@ -32,19 +34,25 @@ function esReintentable(e: unknown, fase: FasePortada): boolean {
   return e.codigoHttps === 'unavailable' || e.codigoHttps === 'deadline-exceeded' || e.detalle.codigo === 'no-disponible';
 }
 
-export interface SubidaPortada extends EstadoSubidaPortada {
+export interface SubidaPortada {
+  readonly items: readonly ItemSubidaPortada[];
+  /** Hay una foto subiéndose o esperando su turno. */
   readonly enCurso: boolean;
-  readonly elegir: (archivo: File) => void;
-  readonly reintentar: () => void;
-  readonly descartar: () => void;
+  /** Fotos que esperan su turno (sin contar la que se está subiendo). */
+  readonly enCola: number;
+  readonly elegir: (archivos: readonly File[]) => void;
+  readonly reintentar: (id: string) => void;
+  readonly descartar: (id: string) => void;
 }
 
 export function useSubidaPortada(alListo: (medio: Medio) => void): SubidaPortada {
   const { api, almacen } = useApp();
-  const [estado, setEstado] = useState<EstadoSubidaPortada>(REPOSO);
-  const archivo = useRef<File | null>(null);
-  const subidaId = useRef('');
-  const subido = useRef(false);
+  const [items, setItems] = useState<readonly ItemSubidaPortada[]>([]);
+  const ref = useRef<readonly ItemSubidaPortada[]>([]);
+  const archivos = useRef(new Map<string, File>());
+  const revisados = useRef(new Set<string>());
+  const subidos = useRef(new Set<string>());
+  const ocupado = useRef(false);
   const abandonado = useRef(false);
   const alListoRef = useRef(alListo);
   alListoRef.current = alListo;
@@ -52,83 +60,129 @@ export function useSubidaPortada(alListo: (medio: Medio) => void): SubidaPortada
   useEffect(
     () => () => {
       abandonado.current = true;
-      archivo.current = null;
+      archivos.current.clear();
     },
     [],
   );
 
-  const cambiar = useCallback((c: Partial<EstadoSubidaPortada>): void => setEstado((s) => ({ ...s, ...c })), []);
+  const poner = useCallback((f: (s: readonly ItemSubidaPortada[]) => readonly ItemSubidaPortada[]): void => {
+    ref.current = f(ref.current);
+    setItems(ref.current);
+  }, []);
+  const cambiar = useCallback((id: string, c: Partial<ItemSubidaPortada>): void => poner((s) => s.map((x) => (x.id === id ? { ...x, ...c } : x))), [poner]);
 
-  const correr = useCallback(async (): Promise<void> => {
-    const a = archivo.current;
-    if (a === null) return;
-    const id = subidaId.current;
-    let fase: FasePortada = 'revisando';
-    const ir = (f: FasePortada, c: Partial<EstadoSubidaPortada> = {}): void => {
-      fase = f;
-      cambiar({ fase: f, ...c });
-    };
-    try {
-      if (!subido.current) {
-        ir('reservando');
-        const r = await api.llamar('reservarSubida', { subidaId: id, productoId: ID_PORTADA, tipo: 'portada', bytes: a.size });
-        if (abandonado.current) return;
-        ir('subiendo', { progreso: 0 });
-        await almacen.subir(r.rutaOriginal, a, (p) => {
-          if (!abandonado.current) cambiar({ progreso: p });
+  const correr = useCallback(
+    async (id: string): Promise<void> => {
+      const a = archivos.current.get(id);
+      if (a === undefined) return;
+      let fase: FasePortada = 'revisando';
+      const ir = (f: FasePortada, c: Partial<ItemSubidaPortada> = {}): void => {
+        fase = f;
+        cambiar(id, { fase: f, ...c });
+      };
+      try {
+        if (!revisados.current.has(id)) {
+          ir('revisando');
+          const falla = await validarArchivo(a, 'foto');
+          if (abandonado.current) return;
+          if (falla !== undefined) {
+            archivos.current.delete(id);
+            ir('error', { motivo: falla, reintentable: false });
+            return;
+          }
+          revisados.current.add(id);
+        }
+        if (!subidos.current.has(id)) {
+          ir('reservando');
+          const r = await api.llamar('reservarSubida', { subidaId: id, productoId: ID_PORTADA, tipo: 'portada', bytes: a.size });
+          if (abandonado.current) return;
+          ir('subiendo', { progreso: 0 });
+          await almacen.subir(r.rutaOriginal, a, (p) => {
+            if (!abandonado.current) cambiar(id, { progreso: p });
+          });
+          if (abandonado.current) return;
+          subidos.current.add(id);
+        }
+        ir('procesando');
+        const medio = await esperarSubida(api, id, {
+          esperar: async (ms) => {
+            if (abandonado.current) throw new Error('subida abandonada');
+            await new Promise<void>((r) => setTimeout(r, ms));
+          },
         });
         if (abandonado.current) return;
-        subido.current = true;
-      }
-      ir('procesando');
-      const medio = await esperarSubida(api, id, {
-        esperar: async (ms) => {
-          if (abandonado.current) throw new Error('subida abandonada');
-          await new Promise<void>((r) => setTimeout(r, ms));
-        },
-      });
-      if (abandonado.current) return;
-      archivo.current = null;
-      ir('listo', { motivo: undefined });
-      alListoRef.current(medio);
-    } catch (e) {
-      if (abandonado.current) return;
-      cambiar({ fase: 'error', motivo: mensajeDeSubida(e), reintentable: esReintentable(e, fase) });
-    }
-  }, [api, almacen, cambiar]);
-
-  const elegir = useCallback(
-    (a: File): void => {
-      if (EN_CURSO.includes(estado.fase)) return;
-      // Se marca «revisando» de inmediato: la revisión es asíncrona y no debe poder elegirse otro archivo mientras tanto.
-      setEstado({ ...REPOSO, fase: 'revisando', nombre: a.name });
-      void validarArchivo(a, 'foto').then((falla) => {
+        archivos.current.delete(id);
+        revisados.current.delete(id);
+        subidos.current.delete(id);
+        ir('listo', { motivo: undefined });
+        alListoRef.current(medio);
+      } catch (e) {
         if (abandonado.current) return;
-        if (falla !== undefined) {
-          archivo.current = null;
-          setEstado({ ...REPOSO, fase: 'error', nombre: a.name, motivo: falla });
-          return;
-        }
-        archivo.current = a;
-        subidaId.current = nuevoId();
-        subido.current = false;
-        setEstado({ ...REPOSO, fase: 'revisando', nombre: a.name });
-        void correr();
-      });
+        cambiar(id, { fase: 'error', motivo: mensajeDeSubida(e), reintentable: esReintentable(e, fase) });
+      }
     },
-    [correr, estado.fase],
+    [api, almacen, cambiar],
   );
 
-  const reintentar = useCallback((): void => {
-    if (estado.fase !== 'error' || !estado.reintentable || archivo.current === null) return;
-    cambiar({ fase: subido.current ? 'procesando' : 'reservando', motivo: undefined, reintentable: false });
-    void correr();
-  }, [cambiar, correr, estado.fase, estado.reintentable]);
+  /** Sube la primera foto «en cola» y, al terminar (bien o mal), la siguiente. Una sola corre a la vez. */
+  const avanzar = useCallback(async (): Promise<void> => {
+    if (ocupado.current) return;
+    ocupado.current = true;
+    try {
+      for (;;) {
+        if (abandonado.current) return;
+        const siguiente = ref.current.find((x) => x.fase === 'en-cola');
+        if (siguiente === undefined) return;
+        await correr(siguiente.id);
+      }
+    } finally {
+      ocupado.current = false;
+    }
+  }, [correr]);
 
-  const descartar = useCallback((): void => {
-    archivo.current = null;
-    setEstado(REPOSO);
-  }, []);
+  const elegir = useCallback(
+    (nuevos: readonly File[]): void => {
+      if (nuevos.length === 0) return;
+      const creados = nuevos.map((a): ItemSubidaPortada => {
+        const id = nuevoId();
+        archivos.current.set(id, a);
+        return { id, nombre: a.name, fase: 'en-cola', progreso: 0, motivo: undefined, reintentable: false };
+      });
+      // Las ya listas se quitan de la lista para que no se acumulen; las fallidas se conservan hasta que se descarten.
+      poner((s) => [...s.filter((x) => x.fase !== 'listo'), ...creados]);
+      void avanzar();
+    },
+    [avanzar, poner],
+  );
 
-  return { ...estado, enCurso: EN_CURSO.includes(estado.fase), elegir, reintentar, descartar };
+  const reintentar = useCallback(
+    (id: string): void => {
+      const x = ref.current.find((i) => i.id === id);
+      if (x === undefined || x.fase !== 'error' || !x.reintentable || !archivos.current.has(id)) return;
+      cambiar(id, { fase: 'en-cola', motivo: undefined, reintentable: false });
+      void avanzar();
+    },
+    [avanzar, cambiar],
+  );
+
+  const descartar = useCallback(
+    (id: string): void => {
+      const x = ref.current.find((i) => i.id === id);
+      if (x !== undefined && EN_CURSO.includes(x.fase)) return;
+      archivos.current.delete(id);
+      revisados.current.delete(id);
+      subidos.current.delete(id);
+      poner((s) => s.filter((i) => i.id !== id));
+    },
+    [poner],
+  );
+
+  return {
+    items,
+    enCurso: items.some((x) => x.fase === 'en-cola' || EN_CURSO.includes(x.fase)),
+    enCola: items.filter((x) => x.fase === 'en-cola').length,
+    elegir,
+    reintentar,
+    descartar,
+  };
 }

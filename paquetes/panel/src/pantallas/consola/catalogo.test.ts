@@ -612,6 +612,18 @@ describe('catálogo: fotos propias de la portada', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Guardar apariencia' }));
     await waitFor(() => expect(e.api.llamadas.some((l) => l.nombre === 'guardarCarrusel')).toBe(true));
   });
+  it('elegir varias fotos a la vez las sube una tras otra, avisa cuántas quedan en cola y un error no frena las siguientes', async () => {
+    const e = crearEntorno('adm');
+    ver(e);
+    const entrada = await screen.findByLabelText('Archivo de la foto de portada');
+    expect((entrada as HTMLInputElement).multiple).toBe(true);
+    fireEvent.change(entrada, { target: { files: [archivo('uno.jpg', 'image/jpeg'), archivo('nota.txt', 'text/plain'), archivo('tres.jpg', 'image/jpeg')] } });
+    expect(await screen.findByText(/Quedan 2 fotos en cola: se suben una tras otra\./)).toBeTruthy();
+    await screen.findByLabelText('Texto alternativo de la foto 2');
+    expect(await screen.findByText(/nota\.txt: «nota\.txt» no es una foto permitido/)).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Descartar' })).toBeTruthy();
+    expect([...e.api.estado.medios.values()].filter((m) => m.productoId === '_portada')).toHaveLength(2);
+  });
   it('un archivo que no es foto se rechaza antes de subir, con su motivo', async () => {
     const e = crearEntorno('adm');
     ver(e);
