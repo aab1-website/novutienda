@@ -76,7 +76,7 @@ const POR_CODIGO_MODULO: Readonly<Record<string, string>> = {
   automulta: 'Nadie puede multarse a sí mismo.',
   'multa-propia': 'No puede anular una multa que le impusieron a usted.',
   'multa-supera-tope': 'El monto supera el tope de multa de esa moneda. Pida a un administrador que la imponga.',
-  'anulacion-sin-solicitud': 'La venta no tiene una solicitud de anulación.',
+  'anulacion-sin-solicitud': 'La venta no tiene una solicitud de anulación pendiente. Quizá otra persona ya la resolvió: actualice la lista.',
   'credito-inexistente': 'El crédito no existe.',
   'credito-saldo-insuficiente': 'El cobro es mayor que el saldo del crédito.',
   'carritos-abiertos': 'Hay ventas en espera sin cobrar ni cancelar. Cóbrelas o cancélelas antes de cerrar el turno.',

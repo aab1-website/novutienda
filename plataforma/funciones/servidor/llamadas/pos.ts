@@ -5,7 +5,7 @@ import { HttpsError } from 'firebase-functions/v2/https';
 import { AggregateField, FieldPath } from 'firebase-admin/firestore';
 import { z } from 'zod';
 import {
-  abrirTurno, anularDeposito, anularMulta, imponerMulta, pagarMulta, leerMulta, reporteMultas, csvReporteMultas, ESTADOS_MULTA, armarRespaldoPos, guardarTiposCaja, leerTiposCaja, registrarDeposito, MAX_DOCS_RESPALDO, aprobarAnulacion, cancelarCarrito, crearCarrito, guardarCarrito, FILAS_POR_PAGINA, filaTurno, leerAnulacion, leerCarrito, leerCarritosAbiertos, MAX_DOCS_RESUMEN, misCarritos, paginar, resumirTurnoAgregado, resumirCarrito, cerrarTurno, cerrarTurnoForzado, cobrarCredito, confirmarVenta, csvMovimientosCaja, csvVentas, MAX_FILAS_CSV, recortarExportacion,
+  abrirTurno, anularDeposito, anularMulta, imponerMulta, pagarMulta, leerMulta, reporteMultas, csvReporteMultas, ESTADOS_MULTA, armarRespaldoPos, guardarTiposCaja, leerTiposCaja, registrarDeposito, MAX_DOCS_RESPALDO, aprobarAnulacion, rechazarAnulacion, cancelarCarrito, crearCarrito, guardarCarrito, FILAS_POR_PAGINA, filaTurno, leerAnulacion, leerCarrito, leerCarritosAbiertos, MAX_DOCS_RESUMEN, misCarritos, paginar, resumirTurnoAgregado, resumirCarrito, cerrarTurno, cerrarTurnoForzado, cobrarCredito, confirmarVenta, csvMovimientosCaja, csvVentas, MAX_FILAS_CSV, recortarExportacion,
   guardarConfigPos, leerAnulacionPeriodo, leerCobroCredito, leerConfigPos, leerMovimientoCaja, leerTurno, leerVenta, MAX_DOCS_PERIODO, resumirPeriodo, proyectarTurno, registrarMovimientoCaja, resolverAprobacion, solicitarAnulacion, solicitarAprobacion,
   AGRUPACIONES_REPORTE, csvReporteAgrupado, csvReporteAnulaciones, csvReporteCaja, csvReporteCierres, csvReporteCreditos, csvReporteDescuentos, leerAnulacionDetalle, leerCreditoReporte, leerTurnoCerrado,
   reporteAgrupado, reporteAnulaciones, reporteCaja, reporteCierres, reporteCreditos, reporteDescuentos, reporteMargen, csvReporteMargen,
@@ -253,6 +253,10 @@ export const accionesPos: TablaImplementaciones = {
   aprobarAnulacion: accion({
     esquema: objeto({ ventaId: UUID, motivo: TEXTO(200) }),
     ejecutar: async (c, d) => aprobarAnulacion(await c.e.depsPos(c.tenantId), c.tenantId, actorPos(c), d.ventaId, d.motivo),
+  }),
+  rechazarAnulacion: accion({
+    esquema: objeto({ ventaId: UUID, motivo: TEXTO(200) }),
+    ejecutar: async (c, d) => rechazarAnulacion(await c.e.depsPos(c.tenantId), c.tenantId, actorPos(c), d.ventaId, d.motivo),
   }),
 
   // ---- Caja y créditos --------------------------------------------------------------------------------------

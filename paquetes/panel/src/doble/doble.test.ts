@@ -458,6 +458,26 @@ describe('doble: crédito, caja y anulaciones', () => {
     expect(tv?.existencias.tienda).toBe(3);
     expect((await e.api.llamar('obtenerRecibo', { ventaId }))?.estado).toBe('ANULADO');
   });
+  it('rechazar una anulación: solo sup/adm, motivo obligatorio, idempotente; la venta sigue confirmada y puede volver a pedirse', async () => {
+    const { e } = await conTurno();
+    const ventaId = uuid();
+    await e.api.llamar('confirmarVenta', { requestId: ventaId, carrito: carritoTv(), pagos: efectivo(313200) });
+    expect((await falla(e.api.llamar('rechazarAnulacion', { ventaId, motivo: 'No procede' }))).codigoHttps).toBe('permission-denied');
+    await e.api.llamar('solicitarAnulacion', { ventaId, motivo: 'Cliente devolvió' });
+    expect((await falla(e.api.llamar('rechazarAnulacion', { ventaId, motivo: 'No procede' }))).codigoHttps).toBe('permission-denied');
+    e.como('sup');
+    expect((await falla(e.api.llamar('rechazarAnulacion', { ventaId, motivo: '  ' }))).detalle.codigo).toBe('entrada-invalida');
+    const v = await e.api.llamar('rechazarAnulacion', { ventaId, motivo: 'No procede' });
+    expect(v).toMatchObject({ estado: 'confirmada', rechazoAnulacion: { motivo: 'No procede', por: 'u-sup', solicitadoPor: 'u-caj' } });
+    expect(v.solicitudAnulacion).toBeUndefined();
+    expect((await e.api.llamar('rechazarAnulacion', { ventaId, motivo: 'otra vez' })).rechazoAnulacion?.motivo).toBe('No procede');
+    expect(await e.api.llamar('listarVentas', { conSolicitudAnulacion: true })).toHaveLength(0);
+    expect((await falla(e.api.llamar('aprobarAnulacion', { ventaId, motivo: 'Aprobada tras revisar' }))).detalle.codigo).toBe('anulacion-sin-solicitud');
+    e.como('caj');
+    const nueva = await e.api.llamar('solicitarAnulacion', { ventaId, motivo: 'Insisto' });
+    expect(nueva.rechazoAnulacion).toBeUndefined();
+    expect(nueva.solicitudAnulacion?.motivo).toBe('Insisto');
+  });
   it('quien solicita no aprueba su propia anulación y un vendedor no anula ventas ajenas', async () => {
     const { e } = await conTurno('adm');
     const ventaId = uuid();

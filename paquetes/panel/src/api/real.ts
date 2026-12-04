@@ -263,6 +263,7 @@ export const TRADUCCION: { readonly [N in NombreCallable]: Traduccion<N> } = {
   resolverAprobacion: directa('pos', 'resolverAprobacion'),
   solicitarAnulacion: directa('pos', 'solicitarAnulacion'),
   aprobarAnulacion: directa('pos', 'aprobarAnulacion'),
+  rechazarAnulacion: directa('pos', 'rechazarAnulacion'),
   registrarMovimientoCaja: directa('pos', 'registrarMovimientoCaja'),
   cobrarCredito: directa('pos', 'cobrarCredito'),
   guardarConfigPos: { usa: ['pos.guardarConfig'], ejecutar: async (c, e) => campo(await c.llamar('pos', 'guardarConfig', { config: e.config }), 'config') },

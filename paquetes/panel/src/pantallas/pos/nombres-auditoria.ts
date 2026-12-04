@@ -16,6 +16,7 @@ export const ACCIONES_AUDITORIA: readonly AccionAuditoria[] = [
   { codigo: 'pos.carrito.cancelar_forzado', nombre: 'Carrito cancelado por el cierre forzado' },
   { codigo: 'pos.anulacion.solicitar', nombre: 'Anulación solicitada' },
   { codigo: 'pos.anulacion.aprobar', nombre: 'Anulación aprobada' },
+  { codigo: 'pos.anulacion.rechazar', nombre: 'Anulación rechazada' },
   { codigo: 'pos.aprobacion.solicitar', nombre: 'Aprobación solicitada' },
   { codigo: 'pos.aprobacion.aprobar', nombre: 'Aprobación concedida' },
   { codigo: 'pos.aprobacion.rechazar', nombre: 'Aprobación rechazada' },
