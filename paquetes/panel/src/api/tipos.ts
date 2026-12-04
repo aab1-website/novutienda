@@ -84,6 +84,7 @@ export interface VentaPos {
   readonly receiptNo: number;
   readonly creadoEnMs: number;
   readonly solicitudAnulacion?: { readonly por: string; readonly motivo: string; readonly enMs: number };
+  readonly rechazoAnulacion?: { readonly por: string; readonly motivo: string; readonly enMs: number; readonly solicitadoPor: string; readonly motivoSolicitud: string };
 }
 
 export interface LineaCarrito {

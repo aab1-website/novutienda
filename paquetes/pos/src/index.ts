@@ -24,7 +24,7 @@ export { cancelarCarrito, crearCarrito, guardarCarrito, misCarritos, resumirCarr
 export type { CambiosCarrito, ResumenCarrito } from './carritos.js';
 export { resolverAprobacion, solicitarAprobacion } from './aprobaciones.js';
 export type { AprobacionPos, SolicitudAprobacion } from './aprobaciones.js';
-export { aprobarAnulacion, solicitarAnulacion } from './anulacion.js';
+export { aprobarAnulacion, rechazarAnulacion, solicitarAnulacion } from './anulacion.js';
 export type { ReembolsoAnulacion, ResultadoAnulacion } from './anulacion.js';
 export { registrarMovimientoCaja } from './caja.js';
 export type { AnulacionDeposito, MovimientoCaja, MovimientoCajaEntrada } from './caja.js';

@@ -335,7 +335,8 @@ describe('supervisión: carritos abiertos', () => {
     expect(tabla.textContent).toMatch(/Mostrador 1/);
     for (const t of ['Carrito', 'Cajero', 'Productos', 'Unidades', 'Antigüedad']) expect(within(tabla).getByRole('columnheader', { name: new RegExp(t) })).toBeTruthy();
     expect(screen.queryByText('No hay carritos abiertos.')).toBeNull();
-    expect(within(tabla).getByText('Cajero de la caja abierta')).toBeTruthy();
+    expect(within(tabla).getByText(/caj@ejemplo\.test \(Vendedor\)/)).toBeTruthy();
+    expect(tabla.textContent).not.toMatch(/u-caj/);
     const u = userEvent.setup();
     await u.click(screen.getByRole('button', { name: 'Cancelar con motivo Mostrador 1' }));
     await u.type(screen.getByLabelText(/Motivo de la cancelación de Mostrador 1/), 'Cliente ausente');

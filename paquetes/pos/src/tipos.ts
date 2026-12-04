@@ -109,6 +109,8 @@ export interface VentaPos {
   /** Instante de la anulación (lo escribe `aprobarAnulacion`; ausente en ventas no anuladas). */
   readonly anuladaEnMs?: number;
   readonly solicitudAnulacion?: { readonly por: string; readonly motivo: string; readonly enMs: number };
+  /** Último rechazo de una solicitud de anulación (lo escribe `rechazarAnulacion`); la venta sigue confirmada y puede volver a solicitarse. */
+  readonly rechazoAnulacion?: { readonly por: string; readonly motivo: string; readonly enMs: number; readonly solicitadoPor: string; readonly motivoSolicitud: string };
 }
 
 export type EstadoCarrito = 'abierto' | 'cerrado' | 'cancelado';
