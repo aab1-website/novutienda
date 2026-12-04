@@ -61,6 +61,14 @@ function almacenConLimite(c: Contexto): AlmacenCotizaciones {
         leer: (ruta) => tx.leer(ruta),
         establecer: (ruta, datos) => { escrituras.push(() => tx.establecer(ruta, datos)); },
         crear: (ruta, datos) => { escrituras.push(() => tx.crear(ruta, datos)); },
+        // La auditoría va con el resto de las escrituras: se difiere y cuenta para el cupo igual que ellas.
+        ...(tx.auditoria === undefined ? {} : {
+          auditoria: {
+            create: (ruta: string, datos: Readonly<Record<string, unknown>>) => { escrituras.push(() => tx.auditoria!.create(ruta, datos)); },
+            nuevoId: (coleccion: string) => tx.auditoria!.nuevoId(coleccion),
+            marcaTiempoServidor: () => tx.auditoria!.marcaTiempoServidor(),
+          },
+        }),
       });
       if (escrituras.length > 0) await contar();
       for (const w of escrituras) w();
