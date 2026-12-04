@@ -45,29 +45,50 @@ function esHeic(buf: Uint8Array): boolean {
 /** libheif-js se carga la primera vez que llega un HEIC (el WebAssembly pesa ~2 MB y no debe costar nada al resto de las subidas). */
 let libheif: Promise<LibheifJs> | undefined;
 function cargarLibheif(): Promise<LibheifJs> {
-  // El paquete de Functions es ESM (`empaquetar.mjs`) y el código de emscripten de libheif lee `__dirname` al cargar, que en ESM no
-  // existe. No abre ningún archivo con él (el WebAssembly viene incrustado en el paquete); basta con que esté definido.
-  (globalThis as { __dirname?: string }).__dirname ??= '/';
   libheif ??= import('libheif-js/wasm-bundle').then((m) => m.default);
   return libheif;
 }
 
+/** Tope propio de un HEIC: decodificar cuesta ~4 bytes por píxel en RGBA más el montículo del WebAssembly (un HEIC de 27 KB puede declarar 100 MP). 50 MP cubre las cámaras de 48 MP. */
+export const PIXELES_HEIC_MAX = 50_000_000;
+export const MENSAJE_HEIC_DEMASIADO_GRANDE = 'La foto HEIC es demasiado grande para convertirla (más de 50 megapíxeles). Compártala como JPG o reduzca su tamaño y vuelva a subirla.';
+/** Plazo de una lectura HEIC: un aborto del WebAssembly no debe colgar la Function hasta su plazo total. Una foto de 24 MP tarda ~2 s. */
+const PLAZO_HEIC_MS = 60_000;
+
+/** Las decodificaciones HEIC de una instancia van de a una: cada una abre el montículo del WebAssembly (que no se devuelve) y varias a la vez se sumarían. */
+let colaHeic: Promise<unknown> = Promise.resolve();
+function enFila<T>(tarea: () => Promise<T>): Promise<T> {
+  const turno = colaHeic.then(tarea, tarea);
+  colaHeic = turno.catch(() => undefined);
+  return turno;
+}
+
+function conPlazo<T>(p: Promise<T>, ms: number): Promise<T> {
+  let reloj: NodeJS.Timeout | undefined;
+  const plazo = new Promise<never>((_, falla) => {
+    reloj = setTimeout(() => falla(new Error('tiempo agotado al convertir el HEIC')), ms);
+  });
+  return Promise.race([p, plazo]).finally(() => clearTimeout(reloj));
+}
+
 /**
- * Decodifica la imagen PRIMARIA de un HEIC a RGBA. Las dimensiones se leen antes de decodificar y se aplica el tope de
- * píxeles (la decodificación es lo que consume memoria: 4 bytes por píxel). libheif ya aplica las transformaciones
- * `irot`/`imir` del archivo (la orientación del iPhone), así que el resultado sale derecho y no se vuelve a rotar.
- * Con `solo dimensiones` no se decodifica ningún píxel.
+ * Lee la imagen PRIMARIA de un HEIC (a RGBA si `decodificar`). Las dimensiones se leen antes de decodificar y se aplican los
+ * topes de píxeles (la decodificación es lo que consume memoria). libheif ya aplica las transformaciones `irot`/`imir` del
+ * archivo (la orientación del iPhone), así que el resultado sale derecho y no se vuelve a rotar. Sin `decodificar` solo se
+ * leen las cajas del archivo, ningún píxel. Se libera el contexto de libheif (`HeifDecoder` no lo hace por sí solo).
  */
-async function leerHeic(buf: Buffer, decodificar: boolean): Promise<{ readonly ancho: number; readonly alto: number; readonly datos?: Buffer }> {
-  try {
-    const { HeifDecoder } = await cargarLibheif();
-    const imagenes = new HeifDecoder().decode(buf);
-    const imagen = imagenes[0];
-    if (imagen === undefined) throw new Error('el HEIC no trae imagen');
+function leerHeic(buf: Buffer, decodificar: boolean): Promise<{ readonly ancho: number; readonly alto: number; readonly datos?: Buffer }> {
+  const leer = async (): Promise<{ readonly ancho: number; readonly alto: number; readonly datos?: Buffer }> => {
+    const lib = await cargarLibheif();
+    const dec = new lib.HeifDecoder();
+    const imagenes = dec.decode(buf);
     try {
+      const imagen = imagenes.find((i) => i.is_primary()) ?? imagenes[0];
+      if (imagen === undefined) throw new Error('el HEIC no trae imagen');
       const ancho = imagen.get_width();
       const alto = imagen.get_height();
-      if (!Number.isInteger(ancho) || !Number.isInteger(alto) || ancho < 1 || alto < 1 || ancho * alto > PIXELES_MAX) throw new RangeError('dimensiones del HEIC fuera de rango');
+      if (!Number.isInteger(ancho) || !Number.isInteger(alto) || ancho < 1 || alto < 1) throw new RangeError('dimensiones del HEIC inválidas');
+      if (ancho * alto > PIXELES_HEIC_MAX || ancho * alto > PIXELES_MAX) throw new ArchivoNoAdmitido(MENSAJE_HEIC_DEMASIADO_GRANDE);
       if (!decodificar) return { ancho, alto };
       const datos = new Uint8ClampedArray(ancho * alto * 4);
       await new Promise<void>((ok, falla) => {
@@ -76,10 +97,13 @@ async function leerHeic(buf: Buffer, decodificar: boolean): Promise<{ readonly a
       return { ancho, alto, datos: Buffer.from(datos.buffer, datos.byteOffset, datos.byteLength) };
     } finally {
       for (const i of imagenes) i.free();
+      if (dec.decoder !== null && dec.decoder !== undefined) lib.heif_context_free(dec.decoder);
+      dec.decoder = null;
     }
-  } catch {
-    throw new ArchivoNoAdmitido(MENSAJE_HEIC_NO_CONVERTIDO);
-  }
+  };
+  return enFila(() => conPlazo(leer(), PLAZO_HEIC_MS)).catch((err: unknown) => {
+    throw err instanceof ArchivoNoAdmitido ? err : new ArchivoNoAdmitido(MENSAJE_HEIC_NO_CONVERTIDO);
+  });
 }
 
 const TIPO_CONTENIDO = { avif: 'image/avif', webp: 'image/webp', png: 'image/png', mp4: 'video/mp4' } as const;
