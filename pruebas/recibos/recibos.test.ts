@@ -166,6 +166,19 @@ describe('emisión desde venta.confirmada', () => {
     expect(() => manejarVentaConfirmada(new DobleDb(), eventoAnulada('t1', 'v1'))).toThrow(/venta.confirmada/);
   });
 
+  it.each([['adm'], ['sup'], ['caj']] as const)('audita la emisión con el rol real de quien vendió (%s)', async (rol) => {
+    const db = new DobleDb();
+    db.poner('tenants/t1/miembros/u-caj', { rol });
+    await manejarVentaConfirmada(db, eventoVenta('t1', 'v1'), AHORA);
+    expect(db.coleccion('tenants/t1/auditoria')[0]).toMatchObject({ accion: 'recibos.emitir', uid: 'u-caj', rol });
+  });
+
+  it('si quien vendió ya no es miembro, la auditoría queda en el rol mínimo (caj)', async () => {
+    const db = new DobleDb();
+    await manejarVentaConfirmada(db, eventoVenta('t1', 'v1'), AHORA);
+    expect(db.coleccion('tenants/t1/auditoria')[0]).toMatchObject({ rol: 'caj' });
+  });
+
   it('audita la emisión sin datos personales', async () => {
     const db = new DobleDb();
     await manejarVentaConfirmada(db, eventoVenta('t1', 'v1'), AHORA);
