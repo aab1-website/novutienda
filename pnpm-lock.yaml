@@ -60,6 +60,9 @@ importers:
       globals:
         specifier: 17.14.0
         version: 17.14.0
+      libheif-js:
+        specifier: 1.23.5
+        version: 1.23.5
       sharp:
         specifier: 0.35.5
         version: 0.35.5(@types/node@22.20.5)
