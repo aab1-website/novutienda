@@ -17,6 +17,9 @@ export class SesionFirebase implements Sesion {
   /** Activaciones de invitaciones ya hechas o en curso: una sola por cuenta y por carga de la página. */
   private readonly activaciones = new Map<string, Promise<'activadas' | 'nada' | 'correo-no-verificado' | 'error'>>();
 
+  /** Consultas de activación todavía sin respuesta, por cuenta. */
+  private readonly enCurso = new Map<string, Promise<'activadas' | 'nada' | 'correo-no-verificado' | 'error'>>();
+
   /**
    * `urlEmulador`: solo en la compilación de pruebas contra el emulador de Auth. `activador` llama al callable que activa las
    * invitaciones de la cuenta (por omisión, el callable real).
@@ -66,7 +69,9 @@ export class SesionFirebase implements Sesion {
         return { usuario: null, sinVerificar: true, sinConexion: false };
       }
       if (r === 'error') return { usuario: null, sinVerificar: false, sinConexion: true };
-      if (r === 'activadas') c = leerClaimPanel((await u.getIdTokenResult(true)).claims);
+      // «nada» no prueba que falte acceso: otra evaluación de la misma cuenta (el aviso de Auth y el inicio explícito corren a
+      // la vez) pudo activar la invitación un instante antes. Se relee el token una vez antes de negar el acceso.
+      c = leerClaimPanel((await u.getIdTokenResult(true)).claims);
     } else if (explicito) {
       void this.activarEnSegundoPlano(u, c.tenantId, c.rol);
     }
@@ -86,7 +91,9 @@ export class SesionFirebase implements Sesion {
   }
 
   private activar(u: User, nueva = false): Promise<'activadas' | 'nada' | 'correo-no-verificado' | 'error'> {
-    const previa = nueva ? undefined : this.activaciones.get(u.uid);
+    // Una consulta en vuelo se comparte siempre: dos consultas simultáneas harían que la segunda responda «nada» (la
+    // invitación ya se activó con la primera) y esa respuesta cerraría la sesión recién abierta.
+    const previa = this.enCurso.get(u.uid) ?? (nueva ? undefined : this.activaciones.get(u.uid));
     if (previa !== undefined) return previa;
     const consulta = this.activador().then(
       (r): 'activadas' | 'nada' => (typeof r === 'object' && r !== null && Number((r as { activadas?: unknown }).activadas) > 0 ? 'activadas' : 'nada'),
@@ -96,6 +103,10 @@ export class SesionFirebase implements Sesion {
       },
     );
     this.activaciones.set(u.uid, consulta);
+    this.enCurso.set(u.uid, consulta);
+    void consulta.then(() => {
+      if (this.enCurso.get(u.uid) === consulta) this.enCurso.delete(u.uid);
+    });
     // Un fallo no definitivo (red, servicio) no se recuerda: la próxima entrada lo intenta de nuevo.
     void consulta.then((r) => {
       if ((r === 'error' || r === 'correo-no-verificado') && this.activaciones.get(u.uid) === consulta) this.activaciones.delete(u.uid);
