@@ -29,6 +29,9 @@ export const ROL_DESPLIEGUE = 'despliegueFuncionesIam';
 const ROLES_AMPLIOS = new Set(['roles/editor', 'roles/owner']);
 const PUBLICOS = new Set(['allUsers', 'allAuthenticatedUsers']);
 
+/** Escapa todo carácter especial de una expresión regular (incluida la barra invertida). */
+const escRegex = (t) => String(t).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
 // ---------------------------------------------------------------------------------------------------------------- nombres lógicos
 
 /** Contexto de traducción de un proyecto: `{ proyecto, numero, sitios: { panel, sitio } }`. */
@@ -57,9 +60,9 @@ export function cuentaLogica(correo, { proyecto, numero }) {
   if (c === `${proyecto}@appspot.gserviceaccount.com`) return 'sa:appengine';
   if (c === `${numero}@cloudbuild.gserviceaccount.com`) return 'sa:cloudbuild-legado';
   if (c === `${numero}@cloudservices.gserviceaccount.com`) return 'sa:apis-google';
-  const agente = new RegExp(`^service-${numero}@([a-z0-9-]+)\\.iam\\.gserviceaccount\\.com$`).exec(c);
+  const agente = new RegExp(`^service-${escRegex(numero)}@([a-z0-9-]+)\\.iam\\.gserviceaccount\\.com$`).exec(c);
   if (agente) return `agente:${agente[1]}`;
-  const propia = new RegExp(`^([a-z0-9-]+)@${proyecto.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\.iam\\.gserviceaccount\\.com$`).exec(c);
+  const propia = new RegExp(`^([a-z0-9-]+)@${escRegex(proyecto)}\\.iam\\.gserviceaccount\\.com$`).exec(c);
   if (propia) {
     const n = propia[1];
     if (/^deploy-sitio-/.test(n)) return 'sa:despliegue-sitio';
@@ -91,11 +94,11 @@ export function rolLogico(rol) {
 export function bucketLogico(nombre, { proyecto, numero }) {
   if (nombre === `${proyecto}-medios`) return 'medios';
   if (nombre === `${proyecto}.firebasestorage.app` || nombre === `${proyecto}.appspot.com`) return 'predeterminado';
-  let m = new RegExp(`^gcf-v2-sources-${numero}-([a-z0-9-]+)$`).exec(nombre);
+  let m = new RegExp(`^gcf-v2-sources-${escRegex(numero)}-([a-z0-9-]+)$`).exec(nombre);
   if (m) return `gcf-fuentes-${m[1]}`;
-  m = new RegExp(`^gcf-v2-uploads-${numero}\\.([a-z0-9-]+)\\.cloudfunctions\\.appspot\\.com$`).exec(nombre);
+  m = new RegExp(`^gcf-v2-uploads-${escRegex(numero)}\\.([a-z0-9-]+)\\.cloudfunctions\\.appspot\\.com$`).exec(nombre);
   if (m) return `gcf-subidas-${m[1]}`;
-  m = new RegExp(`^([a-z0-9-]+)\\.artifacts\\.${proyecto}\\.appspot\\.com$`).exec(nombre);
+  m = new RegExp(`^([a-z0-9-]+)\\.artifacts\\.${escRegex(proyecto)}\\.appspot\\.com$`).exec(nombre);
   if (m) return `artefactos-${m[1]}`;
   return 'otro';
 }
@@ -482,7 +485,7 @@ export const EXPLICADAS = [
 const SOLO_PROD = [
   { categoria: /.*/, clave: /sa:despliegue-sitio/, porque: 'Producción separa la cuenta del sitio (Environment `produccion-sitio`, solo firebasehosting.admin); staging despliega el sitio con la de despliegue.' },
   { categoria: /^iam-cuenta$/, clave: /wif:subject:/, porque: 'Producción ata cada cuenta a su Environment por subject (más estricto que staging).' },
-  { categoria: /^rol-propio-permiso$/, clave: new RegExp(`^${ROL_DESPLIEGUE}\\|(${PERMISOS_EXTRA_ROL_DESPLIEGUE.join('|').replace(/\./g, '\\.')})$`), porque: 'Reemplazan a run.admin, que producción no da (sin ellos firebase-tools no puede fijar el invocador de Cloud Run).' },
+  { categoria: /^rol-propio-permiso$/, clave: new RegExp(`^${escRegex(ROL_DESPLIEGUE)}\\|(${PERMISOS_EXTRA_ROL_DESPLIEGUE.map(escRegex).join('|')})$`), porque: 'Reemplazan a run.admin, que producción no da (sin ellos firebase-tools no puede fijar el invocador de Cloud Run).' },
 ];
 
 /** Campos de una tarea de Cloud Scheduler que deben coincidir (URI y audiencia con el proyecto reemplazado por `<PROYECTO>`). */
