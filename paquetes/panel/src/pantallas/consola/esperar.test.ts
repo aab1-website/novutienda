@@ -50,8 +50,13 @@ describe('esperarSubida', () => {
     expect(mensajeDeSubida(e)).toBe('El contenido del archivo no corresponde a un tipo permitido. Suba fotos en JPG.');
     expect(llamadas).not.toContain('finalizarSubida');
   });
-  it('una subida «borrando» o «rechazada» sin motivo dice que se rechazó y qué hacer, nunca el texto genérico', async () => {
-    for (const estado of ['borrando', 'rechazada'] as const) {
+  it('una subida «borrando» sin motivo (reserva vencida o medio eliminado) dice un texto neutro con qué hacer', async () => {
+    const { api } = cliente(() => ({ estado: 'borrando' }));
+    const e = await esperarSubida(api, 'sub-12345678', reloj().opciones).catch((x: unknown) => x);
+    expect(mensajeDeSubida(e)).toBe('La subida no se completó. Vuelva a elegir la foto.');
+  });
+  it('una subida «rechazada» sin motivo dice que se rechazó y qué hacer, nunca el texto genérico', async () => {
+    for (const estado of ['rechazada'] as const) {
       const { api } = cliente(() => ({ estado }));
       const e = await esperarSubida(api, 'sub-12345678', reloj().opciones).catch((x: unknown) => x);
       expect(mensajeDeSubida(e)).toBe(MOTIVO_RECHAZO_SIN_TEXTO);

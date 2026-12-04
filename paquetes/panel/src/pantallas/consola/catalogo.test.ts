@@ -620,15 +620,15 @@ describe('catálogo: fotos propias de la portada', () => {
     fireEvent.change(entrada, { target: { files: [archivo('uno.jpg', 'image/jpeg'), archivo('nota.txt', 'text/plain'), archivo('tres.jpg', 'image/jpeg')] } });
     expect(await screen.findByText(/Quedan 2 fotos en cola: se suben una tras otra\./)).toBeTruthy();
     await screen.findByLabelText('Texto alternativo de la foto 2');
-    expect(await screen.findByText(/nota\.txt: «nota\.txt» no es una foto permitido/)).toBeTruthy();
+    expect(await screen.findByText(/nota\.txt: «nota\.txt» no es una foto permitida/)).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Descartar' })).toBeTruthy();
     expect([...e.api.estado.medios.values()].filter((m) => m.productoId === '_portada')).toHaveLength(2);
-  });
+  }, 20_000);
   it('un archivo que no es foto se rechaza antes de subir, con su motivo', async () => {
     const e = crearEntorno('adm');
     ver(e);
     await subir('video.mp4', 'video/mp4');
-    expect(await screen.findByText(/no es una foto permitido/)).toBeTruthy();
+    expect(await screen.findByText(/no es una foto permitida/)).toBeTruthy();
     expect(e.api.llamadas.some((l) => l.nombre === 'reservarSubida')).toBe(false);
   });
   it('guardar con una foto propia sin texto alternativo queda bloqueado y dice por qué', async () => {

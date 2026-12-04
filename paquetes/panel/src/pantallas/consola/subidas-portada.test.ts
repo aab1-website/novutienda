@@ -66,7 +66,7 @@ describe('useSubidaPortada: cola de fotos', () => {
     const s = montar(e, (m) => listos.push(m));
     s.actual?.elegir([new File(['x'], 'nota.txt', { type: 'text/plain' }), jpg('buena.jpg')]);
     await waitFor(() => expect(listos).toHaveLength(1));
-    expect(screen.getByText(/^nota.txt\|error\|fijo\|«nota.txt» no es una foto permitido/)).toBeTruthy();
+    expect(screen.getByText(/^nota.txt\|error\|fijo\|«nota.txt» no es una foto permitida/)).toBeTruthy();
     const id = s.actual?.items.find((x) => x.fase === 'error')?.id ?? '';
     s.actual?.descartar(id);
     await waitFor(() => expect(screen.queryByText(/^nota.txt/)).toBeNull());

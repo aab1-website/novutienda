@@ -18,6 +18,9 @@ export interface OpcionesEspera {
 /** Cuando el servidor rechazó el archivo pero no dejó el motivo: se dice qué pasó y qué hacer. */
 export const MOTIVO_RECHAZO_SIN_TEXTO = 'El servidor rechazó el archivo al procesarlo. Pruebe con otro archivo (fotos en JPG, PNG, WebP o HEIC) o vuelva a intentarlo en unos minutos.';
 
+/** `borrando` sin motivo: la reserva venció o el medio se eliminó; no se sabe que haya sido un rechazo. */
+export const MOTIVO_SUBIDA_INCOMPLETA = 'La subida no se completó. Vuelva a elegir la foto.';
+
 /** `finalizarSubida` responde así cuando otra invocación (el disparador) ya tiene reclamada la subida: no es un fallo. */
 export const esEnCurso = (e: unknown): boolean =>
   e instanceof ErrorApi && e.detalle.codigo === 'estado' && e.codigoHttps === 'failed-precondition' && e.message.includes('se está procesando');
@@ -56,7 +59,7 @@ export async function esperarSubida(api: ClienteApi, subidaId: string, o: Opcion
         const motivo = r.motivo?.trim() ?? '';
         throw new ErrorApi('failed-precondition', motivo !== '' ? motivo : MOTIVO_RECHAZO_SIN_TEXTO, { codigo: 'procesamiento' });
       }
-      if (r.estado === 'borrando') throw new ErrorApi('failed-precondition', MOTIVO_RECHAZO_SIN_TEXTO, { codigo: 'procesamiento' });
+      if (r.estado === 'borrando') throw new ErrorApi('failed-precondition', MOTIVO_SUBIDA_INCOMPLETA, { codigo: 'procesamiento' });
     } catch (e) {
       const transitorio = e instanceof ErrorApi && (e.codigoHttps === 'unavailable' || e.codigoHttps === 'deadline-exceeded');
       if (!transitorio) throw e;

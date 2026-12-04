@@ -295,12 +295,20 @@ function CarruselEditor({ plantilla, items, setItems, quitarDeTodos, sinGuardar,
         avisos.error(`No se pudo borrar la foto: ${mensajeDeError(e)}`);
       }
     });
+  const itemsAlDia = useRef(items);
+  itemsAlDia.current = items;
   const subida = useSubidaPortada((m) => {
     conocidos.current.set(m.id, m);
     propias.recargar();
     // La foto subida entra al carrusel en el acto; si no hay lugar, se dice la causa y la foto queda en «Fotos propias».
-    if (items.some((i) => i.medioId === m.id)) return;
-    if (items.length < 8) setItems([...items, { medioId: m.id, alt: '' }]);
+    // Se lee el carrusel al día (`itemsAlDia`), no el de la render que creó el callback: varias fotos pueden terminar seguidas.
+    const actuales = itemsAlDia.current;
+    if (actuales.some((i) => i.medioId === m.id)) return;
+    if (actuales.length < 8) {
+      const nuevos = [...actuales, { medioId: m.id, alt: '' }];
+      itemsAlDia.current = nuevos;
+      setItems(nuevos);
+    }
     else avisos.error('El carrusel ya tiene 8 fotos: quite una para agregar esta. La foto quedó subida en «Fotos propias».');
   });
   const mover = (i: number, d: number): void => {
