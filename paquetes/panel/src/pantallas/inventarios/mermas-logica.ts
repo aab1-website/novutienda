@@ -11,7 +11,7 @@ export const TEXTO_MERMA_PROPIA = 'La generó usted: la resuelve un supervisor u
 export function quienSolicito(m: Pick<MermaVista, 'solicitadaPor'>, uidActual: string, usuarios: readonly { uid: string; correo?: string | null }[]): string {
   if (m.solicitadaPor === uidActual) return 'Usted';
   const c = usuarios.find((u) => u.uid === m.solicitadaPor)?.correo;
-  return c !== undefined && c !== null && c !== '' ? c : m.solicitadaPor;
+  return c !== undefined && c !== null && c !== '' ? c : 'Otra persona';
 }
 
 export type FiltroEstado = '' | EstadoMerma;

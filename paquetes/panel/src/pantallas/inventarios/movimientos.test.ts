@@ -260,6 +260,27 @@ describe('traspaso', () => {
   });
 });
 
+describe('traspaso: quién fue y columnas', () => {
+  it('quien traspasa sale con su correo aunque la lista de usuarios no se pueda leer; sin la columna de nota del cliente', async () => {
+    const e = crearEntorno('sup');
+    const original = e.api.llamar.bind(e.api);
+    vi.spyOn(e.api, 'llamar').mockImplementation(((n: string, en: unknown) => (n === 'listarUsuarios' ? Promise.reject(new ErrorApi('permission-denied', 'no')) : original(n as never, en as never))) as never);
+    ver(e, 'traspasos');
+    const u = userEvent.setup();
+    await screen.findByRole('heading', { name: 'Traspaso entre almacenes' });
+    await elegir(u, 'cable', /Cable HDMI/);
+    await u.type(screen.getByLabelText(/^Cantidad/), '1');
+    await u.click(screen.getByRole('button', { name: 'Traspasar' }));
+    const d = await screen.findByRole('dialog', { name: '¿Registrar este traspaso?' });
+    await u.click(within(d).getByRole('button', { name: 'Sí, traspasar' }));
+    const tabla = await screen.findByRole('table', { name: 'Movimientos de inventario' });
+    await waitFor(() => expect(tabla.textContent).toMatch(/Traspaso/));
+    expect(tabla.textContent).toContain(`${e.usuario().correo} (Supervisor)`);
+    expect(tabla.textContent).not.toContain(e.usuario().uid);
+    expect(tabla.textContent).not.toMatch(/Nota escrita por el cliente/);
+  });
+});
+
 describe('ajuste', () => {
   it('muestra «Hay 25, quedarán 23», lo repite en la confirmación y aplica con un operacionId', async () => {
     const e = crearEntorno('adm');
