@@ -160,9 +160,9 @@ export async function reservarSubida(deps: DepsMedios, e: EntradaReserva): Promi
   if (e.tipo !== 'foto' && e.tipo !== 'video' && e.tipo !== 'logo' && e.tipo !== 'portada') throw new ErrorConsola('entrada-invalida', 'tipo debe ser foto, video, logo o portada');
   if (e.tipo === 'logo' ? e.productoId !== ID_NEGOCIO : e.tipo === 'portada' ? e.productoId !== ID_PORTADA : !ID_PRODUCTO.test(e.productoId)) throw new ErrorConsola('entrada-invalida', 'productoId inválido');
   if (!Number.isSafeInteger(e.bytes) || e.bytes <= 0) throw new ErrorConsola('entrada-invalida', 'tamaño inválido');
-  if ((e.tipo === 'foto' || e.tipo === 'portada') && e.bytes > LIMITES_CONSOLA.bytesFoto) throw new ErrorConsola('limite', 'La foto supera 15 MB');
-  if (e.tipo === 'logo' && e.bytes > LIMITES_CONSOLA.bytesLogo) throw new ErrorConsola('limite', 'El logo supera 2 MB');
-  if (e.tipo === 'video' && e.bytes > LIMITES_CONSOLA.bytesVideo) throw new ErrorConsola('limite', 'El video supera 200 MB');
+  if ((e.tipo === 'foto' || e.tipo === 'portada') && e.bytes > LIMITES_CONSOLA.bytesFoto) throw new ErrorConsola('limite', 'La foto supera 15 MB. Elija otra más liviana o reduzca su tamaño.');
+  if (e.tipo === 'logo' && e.bytes > LIMITES_CONSOLA.bytesLogo) throw new ErrorConsola('limite', 'El logo supera 2 MB. Elija una imagen más liviana.');
+  if (e.tipo === 'video' && e.bytes > LIMITES_CONSOLA.bytesVideo) throw new ErrorConsola('limite', 'El video supera 200 MB. Recórtelo o expórtelo en menor calidad.');
   if (e.tipo === 'video' && (await deps.procesador.disponible?.('video')) === false) {
     throw new ErrorConsola('no-disponible', MENSAJE_VIDEO_NO_DISPONIBLE);
   }
@@ -292,6 +292,13 @@ export type MedioSubido = Medio | MedioLogo;
 function causaDe(err: unknown): string {
   const crudo = err instanceof Error ? `${err.name}: ${err.message}` : 'desconocido';
   return crudo.replace(/\S*\/\S*/g, '[ruta]').slice(0, 200);
+}
+
+/** Formatos que se aceptan según el tipo de subida, para decirle a la persona qué probar cuando se rechaza un archivo. */
+function formatosAdmitidos(tipo: Subida['tipo']): string {
+  if (tipo === 'video') return 'videos en MP4, MOV o WebM';
+  if (tipo === 'logo') return 'imágenes en JPG, PNG o WebP';
+  return 'fotos en JPG, PNG, WebP o HEIC';
 }
 
 /** Libera la reserva y borra lo subido. Siempre termina lanzando el error que ve el usuario. */
@@ -511,16 +518,16 @@ async function procesarReclamada(
   const tope = s.tipo === 'logo' ? LIMITES_CONSOLA.bytesLogo : s.tipo === 'foto' || s.tipo === 'portada' ? LIMITES_CONSOLA.bytesFoto : LIMITES_CONSOLA.bytesVideo;
   const real = await deps.almacen.tamano(s.rutaOriginal);
   if (real === undefined) throw new ErrorConsola('no-encontrado', 'El archivo todavía no llegó');
-  if (real === 0) return rechazar(deps, t, s, reclamo, 'entrada-invalida', 'El archivo está vacío', []);
+  if (real === 0) return rechazar(deps, t, s, reclamo, 'entrada-invalida', 'El archivo está vacío. Elija otro archivo y vuelva a subirlo.', []);
   if (real > s.bytes || real > tope) {
-    return rechazar(deps, t, s, reclamo, 'limite', s.tipo === 'logo' ? 'El logo supera 2 MB' : s.tipo === 'foto' || s.tipo === 'portada' ? 'La foto supera 15 MB' : 'El video supera 200 MB', []);
+    return rechazar(deps, t, s, reclamo, 'limite', s.tipo === 'logo' ? 'El logo supera 2 MB. Elija una imagen más liviana.' : s.tipo === 'foto' || s.tipo === 'portada' ? 'La foto supera 15 MB. Elija otra más liviana o reduzca su tamaño.' : 'El video supera 200 MB. Recórtelo o expórtelo en menor calidad.', []);
   }
 
   const detectado = detectarArchivo(await deps.almacen.leerInicio(s.rutaOriginal, BYTES_INICIALES));
   // El logo es una imagen (la misma detección que las fotos) pero solo JPG, PNG o WebP: SVG y HEIC no se admiten.
   const tipoEsperado = s.tipo === 'logo' || s.tipo === 'portada' ? 'foto' : s.tipo;
   if (detectado?.tipo !== tipoEsperado || (s.tipo === 'logo' && !FORMATOS_LOGO.includes(detectado.formato))) {
-    return rechazar(deps, t, s, reclamo, 'tipo-no-permitido', 'El contenido del archivo no corresponde a un tipo permitido', []);
+    return rechazar(deps, t, s, reclamo, 'tipo-no-permitido', `El contenido del archivo no corresponde a un tipo permitido. Suba ${formatosAdmitidos(s.tipo)}; si la foto viene de una captura o de otra aplicación, ábrala y guárdela como JPG.`, []);
   }
 
   const dirTmp = dirTemporal(t, s.id, reclamo);
@@ -531,43 +538,43 @@ async function procesarReclamada(
     const tipoProcesador = s.tipo === 'logo' || s.tipo === 'portada' ? 'foto' : s.tipo;
     const info = await deps.procesador.inspeccionar(s.rutaOriginal, tipoProcesador);
     if (!Number.isInteger(info.ancho) || !Number.isInteger(info.alto) || info.ancho < 1 || info.alto < 1) {
-      return await rechazar(deps, t, s, reclamo, 'procesamiento', 'No se pudieron leer las dimensiones del archivo', []);
+      return await rechazar(deps, t, s, reclamo, 'procesamiento', 'No se pudieron leer las dimensiones del archivo. Pruebe con otro archivo o vuelva a guardarlo desde su galería.', []);
     }
     if (s.tipo !== 'video' && info.ancho * info.alto > (s.tipo === 'logo' ? LIMITES_CONSOLA.pixelesLogoMax : LIMITES_CONSOLA.pixelesFotoMax)) {
-      return await rechazar(deps, t, s, reclamo, 'limite', 'La imagen tiene demasiados píxeles', []);
+      return await rechazar(deps, t, s, reclamo, 'limite', 'La imagen tiene demasiados píxeles. Reduzca su tamaño o elija otra foto.', []);
     }
     if (s.tipo === 'video') {
       const { ladoVideoMax, pixelesVideoMax } = LIMITES_CONSOLA;
       if (Math.max(info.ancho, info.alto) > ladoVideoMax || info.ancho * info.alto > pixelesVideoMax) {
-        return await rechazar(deps, t, s, reclamo, 'limite', `El video mide ${info.ancho}×${info.alto} y el máximo es ${ladoVideoMax}×${pixelesVideoMax / ladoVideoMax}`, []);
+        return await rechazar(deps, t, s, reclamo, 'limite', `El video mide ${info.ancho}×${info.alto} y el máximo es ${ladoVideoMax}×${pixelesVideoMax / ladoVideoMax}. Grábelo o expórtelo en menor resolución.`, []);
       }
       const d = info.duracionSeg;
       if (d === undefined || !Number.isFinite(d) || d <= 0) {
-        return await rechazar(deps, t, s, reclamo, 'procesamiento', 'No se pudo leer la duración del video', []);
+        return await rechazar(deps, t, s, reclamo, 'procesamiento', 'No se pudo leer la duración del video. Pruebe con otro video en MP4 o MOV.', []);
       }
       if (d > LIMITES_CONSOLA.duracionVideoSeg) {
-        return await rechazar(deps, t, s, reclamo, 'limite', 'El video dura más de 60 segundos', []);
+        return await rechazar(deps, t, s, reclamo, 'limite', 'El video dura más de 60 segundos. Recórtelo y vuelva a subirlo.', []);
       }
     }
     const plan = planificarProcesamiento(s.tipo, info.ancho, info.alto);
     const salida = await deps.procesador.procesar({ origen: s.rutaOriginal, tipo: tipoProcesador, plan, destinoTemporal: dirTmp });
     temporales.push(...salida.map((v) => v.rutaTemporal));
     const falla = validarSalida(plan, salida, dirTmp);
-    if (falla !== undefined) return await rechazar(deps, t, s, reclamo, 'procesamiento', 'No se pudo procesar el archivo', temporales);
+    if (falla !== undefined) return await rechazar(deps, t, s, reclamo, 'procesamiento', `No se pudo procesar el archivo. Pruebe con otro archivo (${formatosAdmitidos(s.tipo)}) o vuelva a intentarlo en unos minutos.`, temporales);
 
     const versiones: (ItemPlan & { readonly ruta: string; readonly bytes: number })[] = [];
     for (const v of salida) {
       const item: ItemPlan = { clase: v.clase, lado: v.lado, formato: v.formato };
       const bytes = await deps.almacen.tamano(v.rutaTemporal);
       if (bytes === undefined || bytes === 0) {
-        return await rechazar(deps, t, s, reclamo, 'procesamiento', 'No se pudo procesar el archivo', [...temporales, ...publicadas]);
+        return await rechazar(deps, t, s, reclamo, 'procesamiento', `No se pudo procesar el archivo. Pruebe con otro archivo (${formatosAdmitidos(s.tipo)}) o vuelva a intentarlo en unos minutos.`, [...temporales, ...publicadas]);
       }
       if (v.clase !== 'video') {
         if (bytes > MAX_BYTES_VERSION_IMAGEN) {
-          return await rechazar(deps, t, s, reclamo, 'procesamiento', 'Una versión de la imagen resultó demasiado grande', [...temporales, ...publicadas]);
+          return await rechazar(deps, t, s, reclamo, 'procesamiento', 'Una versión de la imagen resultó demasiado grande. Pruebe con una foto de menor tamaño.', [...temporales, ...publicadas]);
         }
         if (contieneMetadatos(await deps.almacen.leerInicio(v.rutaTemporal, MAX_BYTES_VERSION_IMAGEN))) {
-          return await rechazar(deps, t, s, reclamo, 'procesamiento', 'La imagen conserva metadatos (EXIF/GPS) y se rechazó', [...temporales, ...publicadas]);
+          return await rechazar(deps, t, s, reclamo, 'procesamiento', 'La imagen conserva metadatos (EXIF/GPS) y se rechazó. Pruebe con otra foto o vuelva a guardarla desde su galería.', [...temporales, ...publicadas]);
         }
       }
       const destino = rutaPublicaMedio(t, s.productoId, nombreVersion(await deps.almacen.hashContenido(v.rutaTemporal), item));
@@ -592,7 +599,7 @@ async function procesarReclamada(
     if (err instanceof ArchivoNoAdmitido) {
       return rechazar(deps, t, s, reclamo, 'tipo-no-permitido', err.message, [...temporales, ...publicadas]);
     }
-    return rechazar(deps, t, s, reclamo, 'procesamiento', 'No se pudo procesar el archivo', [...temporales, ...publicadas], causaDe(err));
+    return rechazar(deps, t, s, reclamo, 'procesamiento', `No se pudo procesar el archivo. Pruebe con otro archivo (${formatosAdmitidos(s.tipo)}) o vuelva a intentarlo en unos minutos.`, [...temporales, ...publicadas], causaDe(err));
   }
 
   const ahoraIso = new Date(deps.reloj.ahora()).toISOString();

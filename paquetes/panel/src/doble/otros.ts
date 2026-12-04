@@ -186,7 +186,7 @@ export const handlersOtros: {
     };
   },
   publicarSitio(c) {
-    if (c.e.configSitio === null) throw fallo('estado', 'Configure el sitio (plantilla y WhatsApp) antes de publicar');
+    if (c.e.configSitio === null) throw fallo('estado', 'El sitio todavía no tiene su apariencia guardada. Entre a «Catálogo y sitio», abra «Apariencia», elija la «Plantilla activa», escriba el WhatsApp de la tienda (con código de país y solo dígitos, por ejemplo 59171234567), pulse «Guardar apariencia» y después vuelva al «Tablero» y pulse «Publicar el sitio».');
     c.e.versionPublicada += 1;
     c.e.cambiosSinPublicar = 0;
     c.e.avisoSitio = null;
@@ -224,7 +224,7 @@ export const handlersOtros: {
         throw fallo('conflicto', 'Esa subida ya se inició con otro archivo; vuelva a elegirlo');
       }
       if (!Number.isSafeInteger(e.bytes) || e.bytes <= 0) throw fallo('entrada-invalida', 'Tamaño inválido');
-      if (e.bytes > LIMITES_PANEL.bytesFoto) throw fallo('limite', 'La foto supera 15 MB');
+      if (e.bytes > LIMITES_PANEL.bytesFoto) throw fallo('limite', 'La foto supera 15 MB. Elija otra más liviana o reduzca su tamaño.');
       const ocupadas = [...c.e.medios.values()].filter((m) => m.productoId === ID_PORTADA).length
         + [...c.e.subidas.values()].filter((s) => s.tipo === 'portada' && s.estado === 'reservada').length;
       if (ocupadas >= LIMITES_PANEL.fotosPortada) throw fallo('limite', `La portada admite hasta ${String(LIMITES_PANEL.fotosPortada)} fotos propias según su plan`);
@@ -242,8 +242,8 @@ export const handlersOtros: {
       throw fallo('conflicto', 'Esa subida ya se inició con otro archivo; vuelva a elegirlo');
     }
     if (!Number.isSafeInteger(e.bytes) || e.bytes <= 0) throw fallo('entrada-invalida', 'Tamaño inválido');
-    if (e.tipo === 'foto' && e.bytes > LIMITES_PANEL.bytesFoto) throw fallo('limite', 'La foto supera 15 MB');
-    if (e.tipo === 'video' && e.bytes > LIMITES_PANEL.bytesVideo) throw fallo('limite', 'El video supera 200 MB');
+    if (e.tipo === 'foto' && e.bytes > LIMITES_PANEL.bytesFoto) throw fallo('limite', 'La foto supera 15 MB. Elija otra más liviana o reduzca su tamaño.');
+    if (e.tipo === 'video' && e.bytes > LIMITES_PANEL.bytesVideo) throw fallo('limite', 'El video supera 200 MB. Recórtelo o expórtelo en menor calidad.');
     const delProducto = [...c.e.medios.values()].filter((m) => m.productoId === e.productoId && m.tipo === e.tipo).length
       + [...c.e.subidas.values()].filter((s) => s.productoId === e.productoId && s.tipo === e.tipo && s.estado === 'reservada').length;
     if (delProducto >= (e.tipo === 'foto' ? LIMITES_PANEL.fotosPorProducto : LIMITES_PANEL.videosPorProducto)) {
@@ -264,7 +264,7 @@ export const handlersOtros: {
       throw fallo('conflicto', 'Esa subida ya se inició con otro archivo; vuelva a elegirlo');
     }
     if (!Number.isSafeInteger(e.bytes) || e.bytes <= 0) throw fallo('entrada-invalida', 'Tamaño inválido');
-    if (e.bytes > BYTES_LOGO) throw fallo('limite', 'El logo supera 2 MB');
+    if (e.bytes > BYTES_LOGO) throw fallo('limite', 'El logo supera 2 MB. Elija una imagen más liviana.');
     if (c.e.bytesOriginales + e.bytes > LIMITES_PANEL.cuotaOriginalesBytes) throw fallo('cuota-excedida');
     c.e.subidas.set(e.subidaId, { subidaId: e.subidaId, productoId: ID_NEGOCIO, tipo: 'logo', estado: 'reservada', bytes: e.bytes });
     c.e.bytesOriginales += e.bytes;

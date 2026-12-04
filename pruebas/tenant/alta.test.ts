@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import type { Tenant } from '@novutienda/nucleo';
-import { aplicarAlta, construirTenant, diferenciasTenant, type AlmacenTenant } from '../../plataforma/operador/alta.js';
+import { aplicarAlta, CONFIG_SITIO_BASE, construirTenant, diferenciasTenant, type AlmacenTenant } from '../../plataforma/operador/alta.js';
 import { otroConInventariosYHost, type LectorCompuerta } from '../../plataforma/operador/inventarios-compartido.js';
 import { manifiestosEnOrden } from '../../plataforma/registro.js';
 
@@ -203,5 +203,66 @@ describe('compuerta D-B1 en el alta', () => {
     await expect(aplicarAlta({ tenantId: 'tenant-b', config: cfg({ modulos: [] }), manifiestos, almacen: m.almacen, aplicar: true })).resolves.toMatchObject({ aplicado: true });
     const sinHost = montar({ 'tenants/tenant-a': inv, 'dominios/uno.ejemplo.test': { tenantId: 'tenant-a' } }, previoB);
     await expect(aplicarAlta({ tenantId: 'tenant-b', config: cfg(), manifiestos, almacen: sinHost.almacen, aplicar: true })).resolves.toMatchObject({ aplicado: true });
+  });
+});
+
+describe('alta: apariencia base del sitio (sitio/config)', () => {
+  const conSitio = (inicial: unknown = null, sitio: unknown = null) => {
+    const creadas: unknown[] = [];
+    const escrituras: Tenant[] = [];
+    const almacen: AlmacenTenant = {
+      leer: async () => inicial,
+      escribir: async (_id, doc) => {
+        escrituras.push(doc);
+      },
+      tieneSubcolecciones: async () => false,
+      inventariosCompartido: async () => false,
+      leerConfigSitio: async () => sitio,
+      crearConfigSitio: async (_id, doc) => {
+        creadas.push(doc);
+      },
+    };
+    return { almacen, creadas, escrituras };
+  };
+
+  it('--verificar la muestra en el diff y no escribe nada', async () => {
+    const { almacen, creadas, escrituras } = conSitio();
+    const r = await aplicarAlta({ tenantId: 't', config: cfg(), manifiestos, almacen, aplicar: false });
+    expect(r.diferencias).toContainEqual(expect.stringMatching(/^sitio\/config: ausente/));
+    expect(creadas).toEqual([]);
+    expect(escrituras).toEqual([]);
+  });
+
+  it('--aplicar crea sitio/config con la plantilla por defecto, sin WhatsApp y sin mediciones', async () => {
+    const { almacen, creadas, escrituras } = conSitio();
+    const r = await aplicarAlta({ tenantId: 't', config: cfg(), manifiestos, almacen, aplicar: true });
+    expect(r.aplicado).toBe(true);
+    expect(escrituras).toHaveLength(1);
+    expect(creadas).toEqual([CONFIG_SITIO_BASE]);
+    expect(CONFIG_SITIO_BASE).toEqual({ plantillaActiva: 'cielo', whatsappNovuchat: '', medicion: {} });
+  });
+
+  it('nunca sobreescribe una configuración existente', async () => {
+    const previo = JSON.parse(JSON.stringify(tenantDe(cfg()))) as unknown;
+    const { almacen, creadas } = conSitio(previo, { plantillaActiva: 'ambar', whatsappNovuchat: '59171234567', medicion: {} });
+    const r = await aplicarAlta({ tenantId: 't', config: cfg(), manifiestos, almacen, aplicar: true });
+    expect(r).toEqual({ diferencias: [], aplicado: false });
+    expect(creadas).toEqual([]);
+  });
+
+  it('con el tenant ya dado de alta pero sin sitio/config, la crea sin tocar el documento del tenant', async () => {
+    const previo = JSON.parse(JSON.stringify(tenantDe(cfg()))) as unknown;
+    const { almacen, creadas, escrituras } = conSitio(previo);
+    const r = await aplicarAlta({ tenantId: 't', config: cfg(), manifiestos, almacen, aplicar: true });
+    expect(r.aplicado).toBe(true);
+    expect(escrituras).toEqual([]);
+    expect(creadas).toEqual([CONFIG_SITIO_BASE]);
+  });
+
+  it('sin la consola encendida no toca el sitio', async () => {
+    const { almacen, creadas } = conSitio();
+    const r = await aplicarAlta({ tenantId: 't', config: cfg({ modulos: ['inventarios'] }), manifiestos, almacen, aplicar: true });
+    expect(r.diferencias.some((d) => d.startsWith('sitio/config'))).toBe(false);
+    expect(creadas).toEqual([]);
   });
 });
