@@ -10,7 +10,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
 import sharp from 'sharp';
-import { ArchivoNoAdmitido, LIMITES_CONSOLA, ProcesamientoNoDisponible, type InfoMedio, type ProcesadorMedios, type SolicitudProcesado, type VersionProcesada } from '@novutienda/consola';
+import { ArchivoNoAdmitido, BYTES_INICIALES, detectarArchivo, LIMITES_CONSOLA, ProcesamientoNoDisponible, type InfoMedio, type ProcesadorMedios, type SolicitudProcesado, type VersionProcesada } from '@novutienda/consola';
+import type { LibheifJs } from 'libheif-js/wasm-bundle';
 import type { Bucket } from './almacen-medios.js';
 
 const ejecutar = promisify(execFile);
@@ -33,12 +34,64 @@ async function subir(bucket: Bucket, ruta: string, bytes: Buffer, contentType: s
   await bucket.file(ruta).save(bytes, { contentType, resumable: false });
 }
 
+/** Texto para el usuario cuando una foto HEIC no se puede convertir (causa y qué hacer). */
+export const MENSAJE_HEIC_NO_CONVERTIDO = 'No se pudo convertir la foto HEIC del iPhone. Vuelva a intentarlo o compártala como JPG (en el iPhone: Ajustes › Cámara › Formatos › Más compatible).';
+
+/** El sharp prebuilt de Functions no trae el decodificador HEVC: las fotos HEIC se decodifican con libheif (WebAssembly). */
+function esHeic(buf: Uint8Array): boolean {
+  return detectarArchivo(buf.subarray(0, BYTES_INICIALES))?.formato === 'heic';
+}
+
+/** libheif-js se carga la primera vez que llega un HEIC (el WebAssembly pesa ~2 MB y no debe costar nada al resto de las subidas). */
+let libheif: Promise<LibheifJs> | undefined;
+function cargarLibheif(): Promise<LibheifJs> {
+  // El paquete de Functions es ESM (`empaquetar.mjs`) y el código de emscripten de libheif lee `__dirname` al cargar, que en ESM no
+  // existe. No abre ningún archivo con él (el WebAssembly viene incrustado en el paquete); basta con que esté definido.
+  (globalThis as { __dirname?: string }).__dirname ??= '/';
+  libheif ??= import('libheif-js/wasm-bundle').then((m) => m.default);
+  return libheif;
+}
+
+/**
+ * Decodifica la imagen PRIMARIA de un HEIC a RGBA. Las dimensiones se leen antes de decodificar y se aplica el tope de
+ * píxeles (la decodificación es lo que consume memoria: 4 bytes por píxel). libheif ya aplica las transformaciones
+ * `irot`/`imir` del archivo (la orientación del iPhone), así que el resultado sale derecho y no se vuelve a rotar.
+ * Con `solo dimensiones` no se decodifica ningún píxel.
+ */
+async function leerHeic(buf: Buffer, decodificar: boolean): Promise<{ readonly ancho: number; readonly alto: number; readonly datos?: Buffer }> {
+  try {
+    const { HeifDecoder } = await cargarLibheif();
+    const imagenes = new HeifDecoder().decode(buf);
+    const imagen = imagenes[0];
+    if (imagen === undefined) throw new Error('el HEIC no trae imagen');
+    try {
+      const ancho = imagen.get_width();
+      const alto = imagen.get_height();
+      if (!Number.isInteger(ancho) || !Number.isInteger(alto) || ancho < 1 || alto < 1 || ancho * alto > PIXELES_MAX) throw new RangeError('dimensiones del HEIC fuera de rango');
+      if (!decodificar) return { ancho, alto };
+      const datos = new Uint8ClampedArray(ancho * alto * 4);
+      await new Promise<void>((ok, falla) => {
+        imagen.display({ data: datos, width: ancho, height: alto }, (r) => (r === null ? falla(new Error('libheif no pudo decodificar la imagen')) : ok()));
+      });
+      return { ancho, alto, datos: Buffer.from(datos.buffer, datos.byteOffset, datos.byteLength) };
+    } finally {
+      for (const i of imagenes) i.free();
+    }
+  } catch {
+    throw new ArchivoNoAdmitido(MENSAJE_HEIC_NO_CONVERTIDO);
+  }
+}
+
 const TIPO_CONTENIDO = { avif: 'image/avif', webp: 'image/webp', png: 'image/png', mp4: 'video/mp4' } as const;
 
 export function procesadorImagenes(bucket: Bucket): Pick<ProcesadorMedios, 'inspeccionar' | 'procesar'> {
   return {
     async inspeccionar(ruta) {
       const buf = await descargar(bucket, ruta, BYTES_MAX_FOTO);
+      if (esHeic(buf)) {
+        const { ancho, alto } = await leerHeic(buf, false);
+        return { ancho, alto };
+      }
       const m = await sharp(buf, opcionesSharp).metadata();
       if (m.width === undefined || m.height === undefined) throw new Error('imagen sin dimensiones');
       // Las orientaciones 5 a 8 giran la imagen 90°: las dimensiones útiles son las orientadas.
@@ -49,11 +102,15 @@ export function procesadorImagenes(bucket: Bucket): Pick<ProcesadorMedios, 'insp
     async procesar(s: SolicitudProcesado): Promise<readonly VersionProcesada[]> {
       const buf = await descargar(bucket, s.origen, BYTES_MAX_FOTO);
       const salida: VersionProcesada[] = [];
+      // Un HEIC se decodifica una sola vez y todas las versiones salen de los mismos píxeles; sharp los recibe como `raw`
+      // (sin EXIF ni orientación: libheif ya giró la imagen).
+      const heic = esHeic(buf) ? await leerHeic(buf, true) : undefined;
+      const entrada = (): ReturnType<typeof sharp> => (heic?.datos === undefined ? sharp(buf, opcionesSharp) : sharp(heic.datos, { ...opcionesSharp, raw: { width: heic.ancho, height: heic.alto, channels: 4 } }));
       for (const item of s.plan.items) {
         if (s.plan.tipo === 'logo') {
           if (item.clase !== 'logo' || (item.formato !== 'png' && item.formato !== 'webp')) throw new Error('el plan de un logo solo admite PNG o WebP');
           // Lado mayor ajustado a `lado` sin ampliar; siempre se recodifica (sin metadatos) y la orientación EXIF se aplica.
-          const logo = sharp(buf, opcionesSharp).rotate().resize({ width: item.lado, height: item.lado, fit: 'inside', withoutEnlargement: true });
+          const logo = entrada().rotate().resize({ width: item.lado, height: item.lado, fit: 'inside', withoutEnlargement: true });
           const bytesLogo = item.formato === 'png' ? await logo.png({ compressionLevel: 9 }).toBuffer() : await logo.webp({ quality: 85 }).toBuffer();
           const rutaLogo = `${s.destinoTemporal}/logo${String(item.lado)}.${item.formato}`;
           await subir(bucket, rutaLogo, bytesLogo, TIPO_CONTENIDO[item.formato]);
@@ -62,7 +119,7 @@ export function procesadorImagenes(bucket: Bucket): Pick<ProcesadorMedios, 'insp
         }
         if (item.clase !== 'imagen' || (item.formato !== 'avif' && item.formato !== 'webp')) throw new Error('el plan de una foto solo admite imágenes AVIF o WebP');
         // `rotate()` aplica la orientación EXIF; sharp descarta todos los metadatos salvo que se pida conservarlos.
-        const base = sharp(buf, opcionesSharp).rotate().resize({ width: item.lado, withoutEnlargement: true });
+        const base = entrada().rotate().resize({ width: item.lado, withoutEnlargement: true });
         const bytes = item.formato === 'avif' ? await base.avif({ quality: 55, effort: 4 }).toBuffer() : await base.webp({ quality: 80 }).toBuffer();
         const rutaTemporal = `${s.destinoTemporal}/imagen${String(item.lado)}.${item.formato}`;
         await subir(bucket, rutaTemporal, bytes, TIPO_CONTENIDO[item.formato]);
