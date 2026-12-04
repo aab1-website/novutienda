@@ -452,6 +452,26 @@ export function motivoNoPublicable(
   return PLANTILLAS.some((pl) => !propio(pl)) ? 'sin_fotos' : null;
 }
 
+const CAMINO_APARIENCIA = 'Entre a «Catálogo y sitio», abra «Apariencia»';
+const CIERRE_APARIENCIA = 'pulse «Guardar apariencia» y después vuelva al «Tablero» y pulse «Publicar el sitio»';
+export const MENSAJE_SITIO_SIN_APARIENCIA = `El sitio todavía no tiene su apariencia guardada. ${CAMINO_APARIENCIA}, elija la plantilla de color, escriba el WhatsApp de la tienda (con código de país y solo dígitos, por ejemplo 59171234567), ${CIERRE_APARIENCIA}.`;
+
+/**
+ * Texto para el usuario cuando `sitio/config` no permite publicar: dice qué falta y dónde corregirlo, sin nombres de campos
+ * internos. Los errores técnicos de la validación no se muestran: van a la causa del registro.
+ */
+function mensajeConfigIncompleta(guardada: unknown, errores: readonly string[]): string {
+  if (guardada === undefined || guardada === null) return MENSAJE_SITIO_SIN_APARIENCIA;
+  const tiene = (campo: string): boolean => errores.some((e) => e.startsWith(`${campo}:`));
+  const faltas: string[] = [];
+  if (tiene('whatsappNovuchat')) faltas.push('falta el WhatsApp de la tienda o no es válido (escríbalo con código de país y solo dígitos, por ejemplo 59171234567)');
+  if (tiene('plantillaActiva')) faltas.push('falta elegir la plantilla de color');
+  if (tiene('whatsappContacto')) faltas.push('el WhatsApp de contacto no es válido (código de país y solo dígitos, por ejemplo 59171234567; puede dejarlo vacío)');
+  if (faltas.length === 0) faltas.push('hay datos de la apariencia que no son válidos (revise los códigos de medición y los demás campos marcados)');
+  const frase = faltas.join('; además, ');
+  return `No se puede publicar: ${frase}. ${CAMINO_APARIENCIA}, corríjalo, ${CIERRE_APARIENCIA}.`;
+}
+
 /**
  * Publica: escribe la copia `publicado/` (una sola transacción), pone a cero los cambios sin publicar, registra la
  * auditoría y agenda la reconstrucción (agrupa los cambios en una ventana de 60 s). Solo adm.
@@ -468,8 +488,9 @@ export async function publicarSitio(deps: DepsPublicar, e: { tenantId: string; a
     const productos = await deps.catalogo.listarProductos(t);
     const ahora = deps.reloj.ahora();
     const ahoraIso = new Date(ahora).toISOString();
-    const config = validarConfigSitio((await tx.get(rutaSitio(t, 'config'))).data());
-    if (!config.ok) throw new ErrorConsola('estado', 'Configure el sitio (plantilla y WhatsApp) antes de publicar', config.errores);
+    const configGuardada = (await tx.get(rutaSitio(t, 'config'))).data();
+    const config = validarConfigSitio(configGuardada);
+    if (!config.ok) throw new ErrorConsola('estado', mensajeConfigIncompleta(configGuardada, config.errores), [], config.errores.join('; '));
     const indice = texto((await tx.get(rutaSitio(t, 'indice'))).data()?.['secciones']);
     const secciones: Seccion[] = [];
     for (const id of indice) {
