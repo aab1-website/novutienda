@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import {
-  COMERCIAL_LEGADO_TRES_MONEDAS, CargaNoAutorizada, ValorFueraDeBanda, ConfirmacionRequerida, SaltoSinConfirmar, SinCotizacionUtilizable, SinManualActivo, TipoCambioInvalido,
+  COMERCIAL_LEGADO_TRES_MONEDAS, CargaNoAutorizada, ValorFueraDeBanda, ConfirmacionRequerida, SaltoSinConfirmar, SinCotizacionUtilizable, SinManualActivo, TipoCambioInvalido, AuditoriaNoDisponible,
   actualizarMercado, escribirCotizacion, fijarCotizacionManualDe, leerTipoCambioDe, type AvisoOperativo, type AlmacenCotizaciones, leerCotizacionDe, leerReferenciaDe, quitarCotizacionManualDe,
   rutaCotizacionManual, type Lectura,
 } from './nucleo-tc.js';
-import { AHORA, AlmacenMemoria } from './ayudas.js';
+import { AHORA, AlmacenMemoria, auditoriasDe } from './ayudas.js';
 
 const O = { tenantId: 't1', comercial: COMERCIAL_LEGADO_TRES_MONEDAS };
 const adm = { uid: 'ana', rol: 'adm' as const, proveedor: 'password' };
@@ -186,5 +186,41 @@ describe('tipo de cambio manual', () => {
     expect(v.historial).toEqual([]);
     expect(v.referencia).toMatchObject({ motivo: expect.any(String) });
     await expect(leerTipoCambioDe(a, 'US', AHORA, O)).rejects.toThrow(RangeError);
+  });
+});
+
+describe('auditoría general del tipo de cambio manual', () => {
+  it('fijar deja tipoCambio.manual.fijar con quién, valor anterior y nuevo, sin datos personales', async () => {
+    const a = await conBcb();
+    await fijarCotizacionManualDe(a, { mercado: 'BO', valor: 12.2, actor: adm, ahoraMs: AHORA }, O);
+    const [aud] = auditoriasDe(a, 't1');
+    expect(auditoriasDe(a, 't1')).toHaveLength(1);
+    expect(aud).toMatchObject({
+      tenantId: 't1', uid: 'ana', rol: 'adm', accion: 'tipoCambio.manual.fijar', ruta: rutaCotizacionManual('t1', 'BO'),
+      resumenAntes: { mercado: 'BO', par: 'BOB/USD', valor: 12.06, fuente: 'BCB' },
+      resumenDespues: { mercado: 'BO', par: 'BOB/USD', valor: 12.2, fecha: '2026-11-04' },
+    });
+  });
+
+  it('quitar deja tipoCambio.manual.quitar con el valor que se deja', async () => {
+    const a = await conBcb();
+    await fijarCotizacionManualDe(a, { mercado: 'BO', valor: 12.2, actor: adm, ahoraMs: AHORA }, O);
+    await quitarCotizacionManualDe(a, { mercado: 'BO', actor: adm, ahoraMs: AHORA + 1000, confirmar: true }, O);
+    const quitar = auditoriasDe(a, 't1').filter((x) => x['accion'] === 'tipoCambio.manual.quitar');
+    expect(quitar).toHaveLength(1);
+    expect(quitar[0]).toMatchObject({ uid: 'ana', resumenAntes: { mercado: 'BO', valor: 12.2, fuente: 'manual' }, resumenDespues: { vigente: 'banco central' } });
+  });
+
+  it('un rechazo (salto sin confirmar) no audita', async () => {
+    const a = await conBcb();
+    await expect(fijarCotizacionManualDe(a, { mercado: 'BO', valor: 14, actor: adm, ahoraMs: AHORA }, O)).rejects.toThrow(SaltoSinConfirmar);
+    expect(auditoriasDe(a, 't1')).toHaveLength(0);
+  });
+
+  it('sin auditoría en el almacén no se escribe nada', async () => {
+    const a = await conBcb();
+    a.conAuditoria = false;
+    await expect(fijarCotizacionManualDe(a, { mercado: 'BO', valor: 12.2, actor: adm, ahoraMs: AHORA }, O)).rejects.toThrow(AuditoriaNoDisponible);
+    expect(a.docs.has(rutaCotizacionManual('t1', 'BO'))).toBe(false);
   });
 });

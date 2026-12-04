@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import type { AlmacenCotizaciones, Documento, TransaccionCotizaciones } from './nucleo-tc.js';
+import type { AlmacenCotizaciones, Documento, TransaccionAuditoria, TransaccionCotizaciones } from './nucleo-tc.js';
 
 export const fixture = (nombre: string): string =>
   readFileSync(fileURLToPath(new URL(`./fixtures/${nombre}`, import.meta.url)), 'utf8');
@@ -11,6 +11,9 @@ export const AHORA = Date.parse('2026-11-04T14:00:00Z');
 /** Almacén en memoria con la semántica de `crear` (falla si existe) y registro de escrituras. */
 export class AlmacenMemoria implements AlmacenCotizaciones {
   readonly docs = new Map<string, Documento>();
+  /** Si es `false`, el almacén no ofrece auditoría (simula un adaptador viejo). */
+  conAuditoria = true;
+  private secuencia = 0;
   async leer(ruta: string): Promise<Documento | null> {
     return this.docs.get(ruta) ?? null;
   }
@@ -26,8 +29,17 @@ export class AlmacenMemoria implements AlmacenCotizaciones {
         });
       },
     };
-    const resultado = await fn(tx);
+    const auditoria: TransaccionAuditoria = {
+      create: (r, d) => tx.crear(r, d),
+      nuevoId: () => `aud-${++this.secuencia}`,
+      marcaTiempoServidor: () => 'ts-servidor',
+    };
+    const resultado = await fn(this.conAuditoria ? { ...tx, auditoria } : tx);
     pendientes.forEach((p) => p());
     return resultado;
   }
 }
+
+/** Entradas de la auditoría general del tenant que dejó el almacén en memoria. */
+export const auditoriasDe = (a: AlmacenMemoria, tenantId: string): Documento[] =>
+  [...a.docs].filter(([r]) => r.startsWith(`tenants/${tenantId}/auditoria/`)).map(([, d]) => d);

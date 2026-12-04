@@ -4,6 +4,7 @@
  * (`cotizaciones/{M}`) no se toca: la corrida automática y esta carga no se pisan.
  */
 import { tieneTipoCambio, parDe } from '../tenant/mercados.js';
+import { registrarAuditoria, type TransaccionAuditoria } from '../auditoria/registrar.js';
 import { hoyEn } from './fechas.js';
 import {
   CargaNoAutorizada, SaltoSinConfirmar, esAutorizado, idCotizacion, rutaCotizacion, rutaCotizacionManual,
@@ -60,6 +61,19 @@ export class ValorFueraDeBanda extends RangeError {
   }
 }
 
+/** Falta la transacción de auditoría del almacén: la carga manual no se hace sin dejar rastro de quién la hizo. */
+export class AuditoriaNoDisponible extends Error {
+  constructor() {
+    super('el almacén de cotizaciones no ofrece auditoría dentro de la transacción: la carga manual no se escribe sin ella');
+    this.name = 'AuditoriaNoDisponible';
+  }
+}
+
+const auditoriaDe = (tx: { readonly auditoria?: TransaccionAuditoria }): TransaccionAuditoria => {
+  if (tx.auditoria === undefined) throw new AuditoriaNoDisponible();
+  return tx.auditoria;
+};
+
 const valido = (d: Documento | null): d is Documento & { valor: number; fecha: string } =>
   d !== null && typeof d['valor'] === 'number' && Number.isFinite(d['valor']) && d['valor'] > 0 && esFechaIso(d['fecha']);
 
@@ -69,7 +83,8 @@ const valido = (d: Documento | null): d is Documento & { valor: number; fecha: s
  * `ultimo_verificado` (vieja pero no inválida); una referencia con `fuente: 'manual'` (caso heredado) se ignora.
  * La fecha la pone el servidor (`hoyEn`). El salto de más de `saltoMaximo` (5 %) contra el manual
  * anterior activo, o contra la referencia si no hay, exige `confirmarSalto: true`.
- * Deja una entrada de historial con `por` y `antes`.
+ * Deja una entrada de historial con `por` y `antes`, y una entrada en la auditoría general del tenant
+ * (`tipoCambio.manual.fijar`, con el valor anterior y el nuevo) en la misma transacción.
  */
 export async function fijarCotizacionManualDe(
   almacen: AlmacenCotizaciones,
@@ -86,6 +101,7 @@ export async function fijarCotizacionManualDe(
   const rutaM = rutaCotizacionManual(opciones.tenantId, e.mercado);
   const rutaR = rutaCotizacion(opciones.tenantId, e.mercado);
   return almacen.transaccion(async (tx) => {
+    const aud = auditoriaDe(tx);
     const manual = await tx.leer(rutaM);
     const ref = await tx.leer(rutaR);
     // Banda relativa sobre la referencia del banco central (no el manual); sin referencia utilizable, la absoluta por par.
@@ -108,6 +124,11 @@ export async function fijarCotizacionManualDe(
     tx.crear(`${rutaM}/historial/${escrita.cotizacionId}`, {
       ...escrita, accion: 'fijar', por: e.actor.uid,
       antes: valido(base) ? { valor: base.valor, fecha: base.fecha, fuente: base['fuente'] ?? null } : null,
+    });
+    registrarAuditoria(aud, {
+      tenantId: opciones.tenantId, uid: e.actor.uid, rol: e.actor.rol, accion: 'tipoCambio.manual.fijar', ruta: rutaM,
+      ...(valido(base) ? { resumenAntes: { mercado: e.mercado, par, valor: base.valor, fecha: base.fecha, fuente: String(base['fuente'] ?? '') } } : {}),
+      resumenDespues: { mercado: e.mercado, par, valor: e.valor, fecha },
     });
     return escrita;
   });
@@ -132,7 +153,7 @@ export class SinManualActivo extends RangeError {
 /**
  * Vuelve al tipo de cambio del banco central: deja inactivo el manual vigente (conserva el documento)
  * y registra la quita en el historial. Mismo permiso que fijar (administrador con contraseña o propietario) y con `confirmar: true`.
- * Lanza si no hay un manual activo.
+ * Lanza si no hay un manual activo. Audita `tipoCambio.manual.quitar` (valor que se deja) en la misma transacción.
  */
 export async function quitarCotizacionManualDe(
   almacen: AlmacenCotizaciones,
@@ -144,7 +165,9 @@ export async function quitarCotizacionManualDe(
   if (e.actor.uid.trim() === '') throw new TipoCambioInvalido('hay que indicar quién quita');
   if (!tieneTipoCambio(opciones.comercial, e.mercado)) throw new TipoCambioInvalido(`el mercado ${e.mercado} no está declarado o no tiene tipo de cambio`);
   const rutaM = rutaCotizacionManual(opciones.tenantId, e.mercado);
+  const par = parDe(opciones.comercial, e.mercado);
   return almacen.transaccion(async (tx) => {
+    const aud = auditoriaDe(tx);
     const manual = await tx.leer(rutaM);
     if (manual === null || manual['activo'] === false || !valido(manual)) throw new SinManualActivo();
     const ahora = new Date(e.ahoraMs).toISOString();
@@ -152,6 +175,11 @@ export async function quitarCotizacionManualDe(
     tx.crear(`${rutaM}/historial/${e.mercado}-quitar-${e.ahoraMs}`, {
       accion: 'quitar', mercado: e.mercado, por: e.actor.uid, actualizadoEn: ahora,
       antes: { valor: manual.valor, fecha: manual.fecha, fuente: manual['fuente'] ?? null },
+    });
+    registrarAuditoria(aud, {
+      tenantId: opciones.tenantId, uid: e.actor.uid, rol: e.actor.rol, accion: 'tipoCambio.manual.quitar', ruta: rutaM,
+      resumenAntes: { mercado: e.mercado, par, valor: manual.valor, fecha: manual.fecha, fuente: String(manual['fuente'] ?? '') },
+      resumenDespues: { mercado: e.mercado, par, vigente: 'banco central' },
     });
     return true as const;
   });
