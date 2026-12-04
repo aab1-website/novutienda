@@ -45,7 +45,10 @@ function reciboParaRespaldo(id: string, dato: unknown): Recibo {
 
 const RECIBO_ID = ID;
 /** Teléfono escrito al preparar el mensaje: formato libre con un «+» inicial; el envío exige de 6 a 15 dígitos. No se guarda en el recibo. */
-const TELEFONO = z.string().max(30).regex(/^\+?[\d\s\-()]+$/u);
+const TELEFONO = z.string().max(30).regex(/^\+?[\d\s\-()]*$/u).refine((t) => {
+  const n = t.replace(/\D/gu, '').length;
+  return n === 0 || (n >= 6 && n <= 15);
+}, 'El teléfono debe tener de 6 a 15 dígitos.');
 const FECHA = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
 
 async function leerRecibo(c: Contexto, reciboId: string): Promise<Recibo> {

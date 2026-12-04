@@ -125,7 +125,7 @@ describe('Archivo de recibos', () => {
 
 describe('Preparar WhatsApp fallido: mensajes explícitos', () => {
   const casos: ReadonlyArray<[string, { motivo?: 'enlace_invalido' | 'telefono_corto' | 'telefono_largo' | 'pdf_no_generado' | 'firma_enlace' | 'error_envio'; digitos?: number }, RegExp]> = [
-    ['telefono_corto', { motivo: 'telefono_corto', digitos: 4 }, /tiene solo 4 dígitos.*Corrija el teléfono en la venta/],
+    ['telefono_corto', { motivo: 'telefono_corto', digitos: 4 }, /tiene solo 4 dígitos.*Corrija el teléfono y vuelva a pulsar/],
     ['telefono_largo', { motivo: 'telefono_largo', digitos: 16 }, /tiene 16 dígitos.*Corrija el teléfono/],
     ['pdf_no_generado', { motivo: 'pdf_no_generado' }, /No se pudo generar el PDF.*Imprima el recibo.*avisó al administrador/],
     ['firma_enlace', { motivo: 'firma_enlace' }, /no se pudo guardar o su enlace seguro no se pudo firmar/],
