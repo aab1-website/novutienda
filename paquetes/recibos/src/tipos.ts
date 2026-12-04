@@ -92,7 +92,7 @@ export interface Recibo {
   readonly cliente?: { readonly nombre: string; readonly telefono?: string };
   /** Copia de la plantilla vigente al emitir. */
   readonly plantilla: PlantillaRecibo;
-  readonly envioWhatsapp: { readonly estado: EstadoEnvio; readonly actualizadoEn?: string };
+  readonly envioWhatsapp: { readonly estado: EstadoEnvio; readonly motivo?: string; readonly actualizadoEn?: string };
   readonly anulacion?: AnulacionRecibo;
 }
 

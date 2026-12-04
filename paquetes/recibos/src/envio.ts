@@ -1,6 +1,5 @@
 import { registrarAuditoria } from '@novutienda/nucleo';
 import { AccionNoPermitida, ErrorRecibo, ReciboNoEncontrado } from './errores.js';
-import { esUrlHttps } from './plantilla.js';
 import { rutaRecibo } from './rutas.js';
 import { formatearMonto } from './vista.js';
 import type { ActorAuditado, EjecutorRecibos, EstadoEnvio, Recibo } from './tipos.js';
@@ -16,8 +15,15 @@ export interface SolicitudEnvio {
   readonly enlacePdf: string;
 }
 
+/** Causa cerrada de un envío `fallido`; el panel muestra un texto claro para cada una. */
+export type MotivoFallo = 'enlace_invalido' | 'telefono_corto' | 'telefono_largo' | 'pdf_no_generado' | 'firma_enlace' | 'error_envio';
+
 export interface ResultadoEnvio {
   readonly estado: Exclude<EstadoEnvio, 'no_enviado' | 'sin_telefono'>;
+  /** Solo con `fallido`. */
+  readonly motivo?: MotivoFallo;
+  /** Con `telefono_corto` o `telefono_largo`: cuántos dígitos tiene el teléfono (no el número). */
+  readonly digitos?: number;
   /** Enlace que debe abrir la persona (wa.me); no se guarda en el comprobante. */
   readonly enlace?: string;
 }
@@ -26,6 +32,10 @@ export interface ResultadoEnvio {
 export interface EnviadorRecibo {
   enviar(solicitud: SolicitudEnvio): Promise<ResultadoEnvio>;
 }
+
+/** Un enlace firmado de Cloud Storage (v4) mide cerca de 900 caracteres: el tope es holgado, sin espacios ni comillas. */
+export const MAX_LARGO_ENLACE_PDF = 2048;
+export const esEnlacePdf = (v: string): boolean => new RegExp(`^https://[^\\s"'<>\`\\\\]{1,${MAX_LARGO_ENLACE_PDF - 8}}$`, 'i').test(v);
 
 /** Texto plano del mensaje (se codifica al armar el enlace). */
 export function textoMensaje(s: SolicitudEnvio): string {
@@ -43,9 +53,10 @@ export class EnviadorWaMe implements EnviadorRecibo {
   }
 
   enviar(s: SolicitudEnvio): Promise<ResultadoEnvio> {
-    if (!esUrlHttps(s.enlacePdf)) return Promise.resolve({ estado: 'fallido' });
+    if (!esEnlacePdf(s.enlacePdf)) return Promise.resolve({ estado: 'fallido', motivo: 'enlace_invalido' });
     const digitos = s.telefono.replace(/\D/g, '');
-    if (digitos.length < 6 || digitos.length > 15) return Promise.resolve({ estado: 'fallido' });
+    if (digitos.length < 6) return Promise.resolve({ estado: 'fallido', motivo: 'telefono_corto', digitos: digitos.length });
+    if (digitos.length > 15) return Promise.resolve({ estado: 'fallido', motivo: 'telefono_largo', digitos: digitos.length });
     // Un número local (hasta 8 dígitos) lleva el código de país por defecto.
     const numero = digitos.length <= 8 ? `${this.codigoPais}${digitos}` : digitos;
     return Promise.resolve({ estado: 'enlace_generado', enlace: `https://wa.me/${numero}?text=${encodeURIComponent(textoMensaje(s))}` });
@@ -71,7 +82,7 @@ export class EnviadorSimulado implements EnviadorRecibo {
 export async function enviarRecibo(
   ejecutor: EjecutorRecibos,
   enviador: EnviadorRecibo,
-  p: { tenantId: string; reciboId: string; actor: ActorAuditado; enlacePdf: string; ahora?: () => string },
+  p: { tenantId: string; reciboId: string; actor: ActorAuditado; enlacePdf?: string; fallaPrevia?: 'pdf_no_generado' | 'firma_enlace' | 'enlace_invalido'; ahora?: () => string },
 ): Promise<ResultadoEnvio | { estado: 'sin_telefono' }> {
   const ruta = rutaRecibo(p.tenantId, p.reciboId);
   const datos = await ejecutor.transaccion((tx) => tx.leer(ruta));
@@ -84,6 +95,8 @@ export async function enviarRecibo(
   const telefono = r.cliente?.telefono;
   if (telefono === undefined) {
     resultado = { estado: 'sin_telefono' };
+  } else if (p.fallaPrevia !== undefined || p.enlacePdf === undefined) {
+    resultado = { estado: 'fallido', motivo: p.fallaPrevia ?? 'firma_enlace' };
   } else {
     try {
       resultado = await enviador.enviar({
@@ -91,15 +104,15 @@ export async function enviarRecibo(
         total: formatearMonto(r.total, r.moneda), telefono, enlacePdf: p.enlacePdf,
       });
     } catch {
-      resultado = { estado: 'fallido' };
+      resultado = { estado: 'fallido', motivo: 'error_envio' };
     }
   }
   const instante = (p.ahora ?? ((): string => new Date().toISOString()))();
   await ejecutor.transaccion(async (tx) => {
-    tx.actualizar(ruta, { envioWhatsapp: { estado: resultado.estado, actualizadoEn: instante } });
+    tx.actualizar(ruta, { envioWhatsapp: { estado: resultado.estado, ...('motivo' in resultado && resultado.motivo !== undefined && { motivo: resultado.motivo }), actualizadoEn: instante } });
     registrarAuditoria(tx, {
       tenantId: p.tenantId, uid: p.actor.uid, rol: p.actor.rol, accion: 'recibos.enviar', ruta,
-      resumenDespues: { numero: r.numero, estadoEnvio: resultado.estado },
+      resumenDespues: { numero: r.numero, estadoEnvio: resultado.estado, ...('motivo' in resultado && resultado.motivo !== undefined && { motivo: resultado.motivo }) },
     });
   });
   return resultado;

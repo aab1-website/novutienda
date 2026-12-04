@@ -16,6 +16,7 @@ según las reglas de Firestore. Región `us-east1` en todo. No hay identificador
 | `cotizacion` | programada | 07:00, 13:00 y 19:00 de La Paz: BO y AR por tenant (§7). |
 | `limpiezaSubidas` | programada | Cada hora: libera reservas vencidas y reintenta borrados. |
 | `temporizadorSitio` | programada | Cada 5 minutos: encola la reconstrucción del sitio agendada. |
+| `avisoSitioInmediato` | Firestore (`tenants/{t}/sitio/aviso-github`) | Modo `github`: al publicar, avisa a GitHub en el acto (un intento, 5 s) y borra la marca; si falla, lo reintenta el temporizador. Con el secreto `GITHUB_DISPARO_SITIO`. |
 
 Cloud Scheduler: 3 trabajos (el plan gratuito incluye 3 por cuenta; verificar el límite vigente en la documentación oficial al desplegar).
 `maxInstances` 10 por función (3 en las de medios): tope de costo.
@@ -63,6 +64,7 @@ const { data } = await llamar({ accion: 'abrirTurno', tenantId: '<tenant>', dato
 | `resolverAprobacion` | SUP | `{ aprobacionId, decision: 'aprobar'\|'rechazar' }` | aprobación |
 | `solicitarAnulacion` | TODOS (el vendedor, solo sus ventas) | `{ ventaId, motivo }` | venta |
 | `aprobarAnulacion` | SUP | `{ ventaId, motivo }` (motivo del aprobador; `autoaprobacion` si vendió o solicitó) | `{ ventaId, reembolsos[], turnoIdReembolso }` |
+| `rechazarAnulacion` | SUP | `{ ventaId, motivo }` (motivo obligatorio; idempotente) | la venta, de nuevo «confirmada», con `rechazoAnulacion` |
 | `registrarMovimientoCaja` | TODOS | `{ requestId, movimiento: { tipo: 'ingreso'\|'egreso', moneda, monto, motivo, comprobante?, categoriaId } }` (`categoriaId` obligatorio: un tipo activo de la lista correcta, nunca uno del sistema; si el tipo exige comprobante, `comprobante` es obligatorio) | `{ movimiento, repetido }` |
 | `registrarDeposito` | TODOS (quien opera el turno) | `{ requestId, deposito: { moneda, monto, banco, comprobante, nota? } }`: egreso del turno abierto con tipo `deposito-banco`; no supera el efectivo de esa moneda; idempotente por `requestId`. Auditoría `pos.caja.deposito` | `{ movimiento, repetido }` |
 | `anularDeposito` | SUP | `{ requestId, depositoId, motivo }`: nunca quien registró el depósito (`autoaprobacion`). Turno del depósito abierto: ingreso `anulacion-deposito` en ese turno (`efectoCaja: 'contramovimiento'`); turno cerrado: solo marca el depósito (`'ninguno'`, no toca ninguna caja). `movimiento-ya-anulado` si ya se anuló con otro `requestId`; `movimiento-inexistente` si el id no es un depósito. Auditoría `pos.caja.deposito_anular` | `{ deposito, contramovimiento?, repetido }` |

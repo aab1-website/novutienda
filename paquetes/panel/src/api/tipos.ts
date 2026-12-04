@@ -84,6 +84,7 @@ export interface VentaPos {
   readonly receiptNo: number;
   readonly creadoEnMs: number;
   readonly solicitudAnulacion?: { readonly por: string; readonly motivo: string; readonly enMs: number };
+  readonly rechazoAnulacion?: { readonly por: string; readonly motivo: string; readonly enMs: number; readonly solicitadoPor: string; readonly motivoSolicitud: string };
 }
 
 export interface LineaCarrito {
@@ -728,7 +729,13 @@ export interface ResultadoEnvio {
   readonly estado: 'enlace_generado' | 'enviado' | 'fallido' | 'sin_telefono';
   /** Enlace wa.me que debe abrir la persona. */
   readonly enlace?: string;
+  /** Solo con `fallido`: causa cerrada. */
+  readonly motivo?: MotivoFalloEnvio;
+  /** Con `telefono_corto` o `telefono_largo`: cuántos dígitos tiene el teléfono. */
+  readonly digitos?: number;
 }
+
+export type MotivoFalloEnvio = 'enlace_invalido' | 'telefono_corto' | 'telefono_largo' | 'pdf_no_generado' | 'firma_enlace' | 'error_envio';
 
 // ---------------------------------------------------------------------------------------------------------------------
 // Consola de catálogo y sitio (docs/modulos/website.md; paquetes/consola)

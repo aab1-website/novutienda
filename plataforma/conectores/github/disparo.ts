@@ -40,6 +40,8 @@ export interface OpcionesDisparo {
    * `ambiente`: el workflow la toma como staging). En production el cuerpo lleva `ambiente: production`.
    */
   readonly ambiente?: AmbienteDisparo;
+  /** Intentos máximos (1 a 3; por defecto 3). El aviso inmediato al publicar usa 1: quien publica no espera reintentos. */
+  readonly intentos?: number;
 }
 
 export type AmbienteDisparo = 'staging' | 'production';
@@ -95,6 +97,7 @@ export function crearDisparoGithub(o: OpcionesDisparo): DisparoGithub {
   const fetchFn: FetchDisparo = o.fetchFn ?? ((url, init) => fetch(url, init));
   const esperar = o.esperar ?? esperaReal;
   const ahora = o.ahora ?? Date.now;
+  const intentos = Math.min(INTENTOS, Math.max(1, Math.trunc(o.intentos ?? INTENTOS)));
   const tiempoMaximo = o.tiempoMaximoMs ?? TIEMPO_MAXIMO_POR_DEFECTO_MS;
   const url = `https://api.github.com/repos/${o.repo}/actions/workflows/${WORKFLOW_SITIO}/dispatches`;
   const cuerpo = cuerpoDisparo(ambiente);
@@ -124,10 +127,11 @@ export function crearDisparoGithub(o: OpcionesDisparo): DisparoGithub {
     async disparar() {
       const inicio = ahora();
       let ultimo: ResultadoDisparo = { ok: false, estado: 'red' };
-      for (let i = 0; i < INTENTOS; i += 1) {
+      for (let i = 0; i < intentos; i += 1) {
         ultimo = await intento();
         if (ultimo.ok) return ultimo;
         if (ultimo.estado !== 'red' && !reintentable(ultimo.estado)) return ultimo;
+        if (i + 1 >= intentos) break; // último intento: no se espera para nada
         const espera = ESPERAS_MS[i];
         if (espera === undefined) break;
         // Tope total: si ya se gastó casi toda la corrida del temporizador, no se sigue insistiendo.

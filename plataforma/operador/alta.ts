@@ -92,7 +92,30 @@ export interface AlmacenTenant {
    * (`otroConInventariosYHost` con `exigirHostPropio`). `escribir` la repite dentro de su transacción.
    */
   inventariosCompartido(tenantId: string): Promise<boolean>;
+  /**
+   * `tenants/{id}/sitio/config` (la apariencia base del sitio, de la consola): `null` si no existe. Opcional: sin ella el alta
+   * no toca el sitio. Solo se consulta si el tenant tiene la consola encendida.
+   */
+  leerConfigSitio?(tenantId: string): Promise<unknown>;
+  /** Crea `sitio/config` solo si sigue ausente (en transacción); si ya existe, no hace nada: nunca sobreescribe. */
+  crearConfigSitio?(tenantId: string, doc: ConfigSitioBase): Promise<void>;
 }
+
+/**
+ * Plantilla de color con la que nace el sitio. Debe ser `PLANTILLAS[0]` de la consola (lo comprueba `pruebas/consola`): la zona
+ * Plataforma no importa módulos, así que el valor se repite aquí y una prueba vigila que no se separe.
+ */
+export const PLANTILLA_SITIO_POR_DEFECTO = 'cielo';
+
+/** Forma de `sitio/config` al nacer: plantilla por defecto, sin WhatsApp (lo escribe el comercio en «Apariencia») y sin mediciones. */
+export interface ConfigSitioBase {
+  readonly plantillaActiva: string;
+  readonly whatsappNovuchat: string;
+  readonly medicion: Readonly<Record<string, never>>;
+}
+
+export const CONFIG_SITIO_BASE: ConfigSitioBase = { plantillaActiva: PLANTILLA_SITIO_POR_DEFECTO, whatsappNovuchat: '', medicion: {} };
+export const DIFERENCIA_CONFIG_SITIO = 'sitio/config: ausente -> se creará con la plantilla por defecto y sin WhatsApp (el comercio lo escribe en Apariencia)';
 
 export interface ResultadoAlta {
   readonly diferencias: string[];
@@ -145,7 +168,13 @@ export async function aplicarAlta(opciones: {
   if (deseado.modulos['inventarios'] !== undefined && reales.length > 0 && (await opciones.almacen.inventariosCompartido(opciones.tenantId))) {
     throw new Error(MENSAJE_INVENTARIOS_COMPARTIDO);
   }
-  if (!opciones.aplicar || reales.length === 0) return { diferencias, aplicado: false };
-  await opciones.almacen.escribir(opciones.tenantId, deseado, actual ?? null);
-  return { diferencias, aplicado: true };
+  // Apariencia base del sitio: solo si la consola está encendida y la configuración aún no existe (nunca se sobreescribe).
+  const leerSitio = opciones.almacen.leerConfigSitio;
+  const crearSitio = opciones.almacen.crearConfigSitio;
+  const faltaSitio = deseado.modulos['consola'] !== undefined && leerSitio !== undefined && crearSitio !== undefined && (await leerSitio.call(opciones.almacen, opciones.tenantId)) == null;
+  const todas = faltaSitio ? [...diferencias, DIFERENCIA_CONFIG_SITIO] : diferencias;
+  if (!opciones.aplicar || (reales.length === 0 && !faltaSitio)) return { diferencias: todas, aplicado: false };
+  if (reales.length > 0) await opciones.almacen.escribir(opciones.tenantId, deseado, actual ?? null);
+  if (faltaSitio) await crearSitio.call(opciones.almacen, opciones.tenantId, CONFIG_SITIO_BASE);
+  return { diferencias: todas, aplicado: true };
 }

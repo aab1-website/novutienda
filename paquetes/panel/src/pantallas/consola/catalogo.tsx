@@ -295,12 +295,20 @@ function CarruselEditor({ plantilla, items, setItems, quitarDeTodos, sinGuardar,
         avisos.error(`No se pudo borrar la foto: ${mensajeDeError(e)}`);
       }
     });
+  const itemsAlDia = useRef(items);
+  itemsAlDia.current = items;
   const subida = useSubidaPortada((m) => {
     conocidos.current.set(m.id, m);
     propias.recargar();
     // La foto subida entra al carrusel en el acto; si no hay lugar, se dice la causa y la foto queda en «Fotos propias».
-    if (items.some((i) => i.medioId === m.id)) return;
-    if (items.length < 8) setItems([...items, { medioId: m.id, alt: '' }]);
+    // Se lee el carrusel al día (`itemsAlDia`), no el de la render que creó el callback: varias fotos pueden terminar seguidas.
+    const actuales = itemsAlDia.current;
+    if (actuales.some((i) => i.medioId === m.id)) return;
+    if (actuales.length < 8) {
+      const nuevos = [...actuales, { medioId: m.id, alt: '' }];
+      itemsAlDia.current = nuevos;
+      setItems(nuevos);
+    }
     else avisos.error('El carrusel ya tiene 8 fotos: quite una para agregar esta. La foto quedó subida en «Fotos propias».');
   });
   const mover = (i: number, d: number): void => {
@@ -361,10 +369,10 @@ function CarruselEditor({ plantilla, items, setItems, quitarDeTodos, sinGuardar,
         </div>
       )}
       <h3>Subir una foto propia (local, promoción, tarjeta navideña)</h3>
-      <p class="texto-suave">No hace falta que sea de un producto. La foto entra al carrusel apenas se sube. JPG, PNG, WebP o HEIC, hasta 15 MB; la cantidad máxima depende de su plan. La foto queda subida desde ese momento; el orden y el texto alternativo se guardan con «Guardar apariencia».</p>
+      <p class="texto-suave">No hace falta que sea de un producto. La foto entra al carrusel apenas se sube. JPG, PNG, WebP o HEIC, hasta 15 MB; la cantidad máxima depende de su plan. Puede elegir varias a la vez: se suben una tras otra. La foto queda subida desde ese momento; el orden y el texto alternativo se guardan con «Guardar apariencia».</p>
       <div class="fila fila-alinear">
-        <Boton onClick={() => entradaPortada.current?.click()} motivo={subida.enCurso ? 'Hay una subida en curso' : undefined}>Subir foto a la portada</Boton>
-        <input ref={entradaPortada} type="file" hidden aria-label="Archivo de la foto de portada" accept="image/jpeg,image/png,image/webp,image/heic,image/heif,.jpg,.jpeg,.png,.webp,.heic,.heif" onChange={(e) => { const input = e.currentTarget; const f = input.files?.[0]; input.value = ''; if (f !== undefined) subida.elegir(f); }} />
+        <Boton onClick={() => entradaPortada.current?.click()}>Subir foto a la portada</Boton>
+        <input ref={entradaPortada} type="file" hidden aria-label="Archivo de la foto de portada" accept="image/jpeg,image/png,image/webp,image/heic,image/heif,.jpg,.jpeg,.png,.webp,.heic,.heif" multiple onChange={(e) => { const input = e.currentTarget; const fs = [...(input.files ?? [])]; input.value = ''; subida.elegir(fs); }} />
       </div>
       <ul class="lista-simple">
         {(propias.datos ?? []).filter((m) => m.tipo === 'foto').map((m, n) => (
@@ -379,15 +387,22 @@ function CarruselEditor({ plantilla, items, setItems, quitarDeTodos, sinGuardar,
           </li>
         ))}
       </ul>
-      {subida.enCurso && (
-        <p role="status">{subida.nombre}: {subida.fase === 'subiendo' ? `Subiendo ${String(Math.round(subida.progreso))} %` : subida.fase === 'procesando' ? 'Procesando la foto…' : 'Preparando la subida…'}</p>
-      )}
-      {subida.fase === 'error' && (
-        <Alerta tipo="error">
-          {subida.nombre === '' ? '' : `${subida.nombre}: `}{subida.motivo}{' '}
-          {subida.reintentable ? <Boton chico variante="secundario" onClick={subida.reintentar}>Reintentar</Boton> : <Boton chico variante="secundario" onClick={subida.descartar}>Entendido</Boton>}
-        </Alerta>
-      )}
+      {subida.enCola > 0 && <p role="status">{subida.enCola === 1 ? 'Queda 1 foto en cola: se sube apenas termine la actual.' : `Quedan ${String(subida.enCola)} fotos en cola: se suben una tras otra.`}</p>}
+      <ul class="lista-simple">
+        {subida.items.map((it) => (
+          <li key={it.id}>
+            {it.fase === 'error' ? (
+              <Alerta tipo="error">
+                {it.nombre}: {it.motivo}{' '}
+                {it.reintentable && <Boton chico variante="secundario" onClick={() => subida.reintentar(it.id)}>Reintentar</Boton>}{' '}
+                <Boton chico variante="secundario" onClick={() => subida.descartar(it.id)}>Descartar</Boton>
+              </Alerta>
+            ) : (
+              <p role="status">{it.nombre}: {it.fase === 'en-cola' ? 'En cola, espera su turno' : it.fase === 'subiendo' ? `Subiendo ${String(Math.round(it.progreso))} %` : it.fase === 'procesando' ? 'Procesando la foto…' : it.fase === 'listo' ? 'Lista' : 'Preparando la subida…'}</p>
+            )}
+          </li>
+        ))}
+      </ul>
     </Seccion>
   );
 }

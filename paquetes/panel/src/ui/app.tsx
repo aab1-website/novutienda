@@ -56,24 +56,52 @@ function useUsuario(sesion: Sesion): UsuarioSesion | null {
   return u;
 }
 
-type CargaModulos = { readonly estado: 'cargando' | 'error' } | { readonly estado: 'lista'; readonly modulos: readonly string[] };
+type CausaFallo = 'sesion' | 'negocio' | 'conexion';
+type CargaModulos =
+  | { readonly estado: 'cargando' }
+  | { readonly estado: 'error'; readonly causa: CausaFallo }
+  | { readonly estado: 'lista'; readonly modulos: readonly string[] };
 
-/** Módulos encendidos del negocio. Falla cerrado: mientras carga o si falla, no hay módulos (solo pantallas de Central). */
-function useModulosActivos(api: ClienteApi, uid: string | undefined): CargaModulos {
+export const TEXTO_FALLO_MODULOS: Record<CausaFallo, string> = {
+  sesion: 'Su sesión aún no tiene los permisos de su negocio. Pulse «Reintentar»; si sigue igual, salga e ingrese de nuevo o pida a su administrador que revise su invitación.',
+  negocio: 'Este negocio no está habilitado en el panel. Comuníquese con su administrador.',
+  conexion: 'No se pudieron cargar los módulos de su negocio. Revise su conexión y pulse «Reintentar».',
+};
+
+function causaDe(e: unknown): CausaFallo {
+  const o = (typeof e === 'object' && e !== null ? e : {}) as { codigoHttps?: unknown; detalle?: { codigo?: unknown } };
+  if (o.detalle?.codigo === 'modulo-apagado') return 'negocio';
+  return o.codigoHttps === 'unauthenticated' || o.codigoHttps === 'permission-denied' ? 'sesion' : 'conexion';
+}
+
+/**
+ * Módulos encendidos del negocio. Falla cerrado: mientras carga o si falla, no hay módulos (solo pantallas de Central).
+ * Se vuelve a pedir cuando cambia la cuenta, el negocio o el rol (la activación de una invitación cambia el token después del
+ * primer aviso). Si el servidor rechaza por permisos (el token aún no trae el rol), se renueva el token y se reintenta UNA vez.
+ */
+function useModulosActivos(api: ClienteApi, sesion: Sesion, uid: string | undefined, tenantId: string | undefined, rol: string | undefined): [CargaModulos, () => void] {
   const [carga, setCarga] = useState<CargaModulos>({ estado: 'cargando' });
+  const [intento, setIntento] = useState(0);
   useEffect(() => {
     setCarga({ estado: 'cargando' });
     if (uid === undefined) return undefined;
     let vigente = true;
-    api.llamar('modulosActivos', {}).then(
-      (modulos) => vigente && setCarga({ estado: 'lista', modulos }),
-      () => vigente && setCarga({ estado: 'error' }),
-    );
+    const pedir = (): Promise<readonly string[]> => api.llamar('modulosActivos', {});
+    pedir()
+      .catch(async (e: unknown) => {
+        if (causaDe(e) !== 'sesion') throw e;
+        await sesion.renovar();
+        return pedir();
+      })
+      .then(
+        (modulos) => vigente && setCarga({ estado: 'lista', modulos }),
+        (e: unknown) => vigente && setCarga({ estado: 'error', causa: causaDe(e) }),
+      );
     return () => {
       vigente = false;
     };
-  }, [api, uid]);
-  return carga;
+  }, [api, sesion, uid, tenantId, rol, intento]);
+  return [carga, useCallback(() => setIntento((n) => n + 1), [])];
 }
 
 /**
@@ -216,7 +244,7 @@ function AppInterna({ sesion, api, almacen, usuario }: { sesion: Sesion; api: Cl
     restablecerZonaSesion();
   }, [sinSesion]);
 
-  const carga = useModulosActivos(api, usuario?.uid);
+  const [carga, reintentarModulos] = useModulosActivos(api, sesion, usuario?.uid, usuario?.tenantId, usuario?.rol);
   const nombreComercio = useNombreComercio(api, usuario, carga.estado === 'lista' && carga.modulos.includes('pos'));
   const modulos: ModulosActivos = carga.estado === 'lista' ? carga.modulos : null;
   const rol = usuario?.rol;
@@ -302,7 +330,16 @@ function AppInterna({ sesion, api, almacen, usuario }: { sesion: Sesion; api: Cl
             <Pantalla seccion={ruta.seccion} sub={ruta.sub} />
           </>
         ) : (
-          <Vacio titulo="No tiene acceso a esta página" detalle={carga.estado === 'error' ? 'No se pudieron cargar los módulos de su negocio. Recargue la página.' : 'Elija una opción de su menú.'} />
+          <>
+            <Vacio titulo="No tiene acceso a esta página" detalle={carga.estado === 'error' ? TEXTO_FALLO_MODULOS[carga.causa] : 'Elija una opción de su menú.'} />
+            {carga.estado === 'error' && carga.causa !== 'negocio' && (
+              <p>
+                <button type="button" class="boton" onClick={reintentarModulos}>
+                  Reintentar
+                </button>
+              </p>
+            )}
+          </>
         )}
       </main>
       </ProveedorGuardia>

@@ -6,6 +6,7 @@ import { Alerta, Boton, Campo, fechaHora } from '../../ui/comun.js';
 import { useAvisos } from '../../ui/avisos.js';
 import { useApp } from '../../ui/contexto.js';
 import { useAccion } from '../../ui/hooks.js';
+import { textoFalloEnvio } from './motivos-envio.js';
 
 const MEDIO_TEXTO: Record<string, string> = { efectivo: 'Efectivo', qr: 'QR', transferencia: 'Transferencia', credito: 'Crédito' };
 
@@ -92,7 +93,7 @@ export function AccionesRecibo({ recibo, alCambiar }: { recibo: Recibo; alCambia
       const r = await api.llamar('enviarRecibo', { reciboId: recibo.reciboId });
       setEnlace(r.enlace ?? null);
       if (r.estado === 'sin_telefono') avisos.info('La venta no tiene teléfono del cliente.');
-      else if (r.estado === 'fallido') avisos.error('No se pudo preparar el enlace.');
+      else if (r.estado === 'fallido') avisos.error(textoFalloEnvio(r));
       else avisos.ok('Enlace de WhatsApp preparado.');
       alCambiar();
     }, { error: 'ambos' });
