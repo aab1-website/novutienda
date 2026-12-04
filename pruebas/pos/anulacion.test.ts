@@ -1,6 +1,6 @@
 import { validarEvento } from '@novutienda/nucleo';
 import {
-  abrirTurno, aprobarAnulacion, cerrarTurno, cobrarCredito, confirmarVenta, ErrorPos, reconstruirTotales, registrarMovimientoCaja, solicitarAnulacion,
+  abrirTurno, aprobarAnulacion, cerrarTurno, cobrarCredito, confirmarVenta, ErrorPos, reconstruirTotales, registrarMovimientoCaja, rechazarAnulacion, solicitarAnulacion,
 } from '@novutienda/pos';
 import { describe, expect, it } from 'vitest';
 import { T, TURNO, UUID, abrir, adm, auditoria, caj, caj2, carritoP1, crearEntorno, efectivo, eventos, stock, sup, venderP1 } from './ayudas.js';
@@ -231,5 +231,67 @@ describe('anulación', () => {
     const r = await aprobarAnulacion(e.deps, T, adm, UUID(1), 'aprobada por supervisión');
     expect(r.reembolsos).toEqual([]);
     expect(validarEvento(eventos(e, 'venta.anulada')[0]).ok).toBe(true);
+  });
+});
+
+describe('rechazo de una anulación solicitada', () => {
+  it('sup/adm rechaza con motivo: la venta sigue confirmada, sin solicitud pendiente, con el rechazo visible, y no toca stock ni caja', async () => {
+    const e = crearEntorno();
+    await abrir(e, caj, { BOB: 10000 });
+    await venderP1(e, 1, caj, 2);
+    await solicitarAnulacion(e.deps, T, caj, UUID(1), 'error de digitación');
+    const v = await rechazarAnulacion(e.deps, T, sup, UUID(1), 'La venta es correcta');
+    expect(v.estado).toBe('confirmada');
+    expect(v.solicitudAnulacion).toBeUndefined();
+    expect(v.rechazoAnulacion).toMatchObject({ por: 'u-sup', motivo: 'La venta es correcta', solicitadoPor: 'u-caj', motivoSolicitud: 'error de digitación' });
+    const guardada = e.db.dato(`tenants/${T}/ventas/${UUID(1)}`) as Record<string, unknown>;
+    expect(guardada['estado']).toBe('confirmada');
+    expect(guardada['solicitudAnulacion']).toBeUndefined();
+    expect(guardada['rechazoAnulacion']).toMatchObject({ motivo: 'La venta es correcta' });
+    expect(stock(e, 'tienda', 'p1')).toBe(8);
+    expect(e.db.dato(`tenants/${T}/anulaciones/${UUID(1)}`)).toBeUndefined();
+    expect(eventos(e, 'venta.anulada')).toHaveLength(0);
+    const aud = auditoria(e).filter((a) => a['accion'] === 'pos.anulacion.rechazar');
+    expect(aud).toHaveLength(1);
+    expect(aud[0]).toMatchObject({ motivo: 'La venta es correcta' });
+  });
+
+  it('un vendedor no puede rechazar; el motivo es obligatorio; sin solicitud no hay qué rechazar', async () => {
+    const e = crearEntorno();
+    await abrir(e);
+    await venderP1(e, 1);
+    await solicitarAnulacion(e.deps, T, caj, UUID(1), 'x');
+    expect(await codigo(rechazarAnulacion(e.deps, T, caj, UUID(1), 'no'))).toBe('no-autorizado');
+    expect(await codigo(rechazarAnulacion(e.deps, T, sup, UUID(1), '  '))).toBe('entrada-invalida');
+    expect(e.db.dato(`tenants/${T}/ventas/${UUID(1)}`)).toMatchObject({ solicitudAnulacion: { motivo: 'x' } });
+    await venderP1(e, 2);
+    expect(await codigo(rechazarAnulacion(e.deps, T, sup, UUID(2), 'no'))).toBe('anulacion-sin-solicitud');
+    expect(await codigo(rechazarAnulacion(e.deps, T, sup, UUID(99), 'no'))).toBe('venta-inexistente');
+  });
+
+  it('es idempotente: repetir el rechazo no cambia nada ni duplica la auditoría; dos rechazos simultáneos dejan uno', async () => {
+    const e = crearEntorno();
+    await abrir(e);
+    await venderP1(e, 1);
+    await solicitarAnulacion(e.deps, T, caj, UUID(1), 'x');
+    const [a, b] = await Promise.all([rechazarAnulacion(e.deps, T, sup, UUID(1), 'primero'), rechazarAnulacion(e.deps, T, adm, UUID(1), 'segundo')]);
+    expect(a.rechazoAnulacion?.motivo).toBe(b.rechazoAnulacion?.motivo);
+    const otra = await rechazarAnulacion(e.deps, T, sup, UUID(1), 'tercero');
+    expect(otra.rechazoAnulacion?.motivo).toBe(a.rechazoAnulacion?.motivo);
+    expect(auditoria(e).filter((x) => x['accion'] === 'pos.anulacion.rechazar')).toHaveLength(1);
+  });
+
+  it('tras el rechazo se puede volver a solicitar (y entonces aprobar); una venta anulada no se rechaza', async () => {
+    const e = crearEntorno();
+    await abrir(e, caj, { BOB: 10000 });
+    await venderP1(e, 1);
+    await solicitarAnulacion(e.deps, T, caj, UUID(1), 'primera');
+    await rechazarAnulacion(e.deps, T, sup, UUID(1), 'no procede');
+    expect(await codigo(aprobarAnulacion(e.deps, T, sup, UUID(1), 'ok'))).toBe('anulacion-sin-solicitud');
+    const nueva = await solicitarAnulacion(e.deps, T, caj, UUID(1), 'segunda');
+    expect(nueva.solicitudAnulacion?.motivo).toBe('segunda');
+    expect(nueva.rechazoAnulacion).toBeUndefined();
+    await aprobarAnulacion(e.deps, T, sup, UUID(1), 'ahora sí');
+    expect(await codigo(rechazarAnulacion(e.deps, T, sup, UUID(1), 'tarde'))).toBe('venta-ya-anulada');
   });
 });

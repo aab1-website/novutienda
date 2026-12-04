@@ -39,6 +39,7 @@ export const ROLES_ACCION: Readonly<Record<string, readonly Rol[]>> = {
   'pos.resolverAprobacion': ['sup', 'adm'],
   'pos.solicitarAnulacion': ['caj', 'sup', 'adm'],
   'pos.aprobarAnulacion': ['sup', 'adm'],
+  'pos.rechazarAnulacion': ['sup', 'adm'],
   'pos.registrarMovimientoCaja': ['caj', 'sup', 'adm'],
   'pos.cobrarCredito': ['caj', 'sup', 'adm'],
   'pos.leerConfig': ['caj', 'sup', 'adm'],

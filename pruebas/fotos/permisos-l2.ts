@@ -20,6 +20,7 @@ export const FOTO_PERMISOS_L2: readonly AccionFoto[] = [
   f('pos', 'resolverAprobacion', ['sup', 'adm']),
   f('pos', 'solicitarAnulacion', ['caj', 'sup', 'adm']),
   f('pos', 'aprobarAnulacion', ['sup', 'adm']),
+  f('pos', 'rechazarAnulacion', ['sup', 'adm']),
   f('pos', 'registrarMovimientoCaja', ['caj', 'sup', 'adm']),
   f('pos', 'cobrarCredito', ['caj', 'sup', 'adm']),
   f('pos', 'leerConfig', ['caj', 'sup', 'adm']),

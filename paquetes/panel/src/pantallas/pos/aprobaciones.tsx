@@ -105,11 +105,24 @@ function Solicitudes(): JSX.Element {
   );
 }
 
-function FilaAnulacion({ v, ocupado, aprobar }: { v: VentaPos; ocupado: boolean; aprobar: (v: VentaPos, motivo: string) => void }): JSX.Element {
+function FilaAnulacion({ v, correo, ocupado, aprobar, rechazar }: {
+  v: VentaPos;
+  correo: string;
+  ocupado: boolean;
+  aprobar: (v: VentaPos, motivo: string) => void;
+  rechazar: (v: VentaPos, motivo: string) => Promise<boolean>;
+}): JSX.Element {
   const { usuario } = useApp();
-  const [abierto, setAbierto] = useState(false);
+  const [modo, setModo] = useState<'aprobar' | 'rechazar' | null>(null);
   const [motivo, setMotivo] = useState('');
   const propia = v.solicitudAnulacion?.por === usuario.uid || v.cajeroUid === usuario.uid;
+  const cerrar = (): void => { setModo(null); setMotivo(''); };
+  const enviar = (): void => {
+    const m = motivo.trim();
+    if (m === '') return;
+    if (modo === 'aprobar') aprobar(v, m);
+    else void rechazar(v, m).then((ok) => { if (ok) cerrar(); });
+  };
   return (
     <li class="tarjeta-interna">
       <div class="fila fila-entre">
@@ -117,17 +130,27 @@ function FilaAnulacion({ v, ocupado, aprobar }: { v: VentaPos; ocupado: boolean;
         <span class="texto-suave">{v.solicitudAnulacion ? fechaHora(v.solicitudAnulacion.enMs) : ''}</span>
       </div>
       <p>Motivo: {v.solicitudAnulacion?.motivo}</p>
-      {propia ? (
-        <p class="texto-suave">La vendió o la solicitó usted: la debe aprobar otra persona.</p>
-      ) : !abierto ? (
-        <Boton chico variante="peligro" onClick={() => setAbierto(true)} etiqueta="Aprobar anulación">Aprobar anulación</Boton>
+      <p class="texto-suave">Lo pide: {correo}</p>
+      {modo === null ? (
+        <div class="fila">
+          {propia ? (
+            <p class="texto-suave">La vendió o la solicitó usted: la debe aprobar otra persona. Si fue un error, puede rechazarla.</p>
+          ) : (
+            <Boton chico variante="peligro" onClick={() => setModo('aprobar')} etiqueta="Aprobar anulación">Aprobar anulación</Boton>
+          )}
+          <Boton chico variante="secundario" onClick={() => setModo('rechazar')} etiqueta={`Rechazar anulación del recibo ${v.serie}-${String(v.receiptNo).padStart(6, '0')}`}>Rechazar</Boton>
+        </div>
       ) : (
-        <form class="formulario" onSubmit={(e) => { e.preventDefault(); if (motivo.trim() !== '') aprobar(v, motivo.trim()); }} noValidate>
-          <p>Se revierte el stock y se reembolsa lo cobrado. Indique el motivo de su aprobación.</p>
-          <Campo etiqueta="Motivo de la aprobación" valor={motivo} onInput={setMotivo} requerido />
+        <form class="formulario" onSubmit={(e) => { e.preventDefault(); enviar(); }} noValidate>
+          <p>
+            {modo === 'aprobar'
+              ? 'Se revierte el stock y se reembolsa lo cobrado. Indique el motivo de su aprobación.'
+              : 'La venta sigue confirmada y el vendedor verá su motivo. Podrá volver a pedir la anulación si corresponde.'}
+          </p>
+          <Campo etiqueta={modo === 'aprobar' ? 'Motivo de la aprobación' : 'Motivo del rechazo'} valor={motivo} onInput={setMotivo} tope={200} requerido />
           <div class="fila">
-            <Boton tipo="submit" chico variante="peligro" ocupado={ocupado} deshabilitado={motivo.trim() === ''}>Sí, anular la venta</Boton>
-            <Boton chico variante="secundario" onClick={() => setAbierto(false)}>Cancelar</Boton>
+            <Boton tipo="submit" chico variante={modo === 'aprobar' ? 'peligro' : 'cta'} ocupado={ocupado} deshabilitado={motivo.trim() === ''}>{modo === 'aprobar' ? 'Sí, anular la venta' : 'Sí, rechazar la anulación'}</Boton>
+            <Boton chico variante="secundario" onClick={cerrar}>Cancelar</Boton>
           </div>
         </form>
       )}
@@ -138,10 +161,13 @@ function FilaAnulacion({ v, ocupado, aprobar }: { v: VentaPos; ocupado: boolean;
 function Anulaciones(): JSX.Element {
   const { api } = useApp();
   const lista = useCarga(() => api.llamar('listarVentas', { conSolicitudAnulacion: true }), [], MS_SONDEO_LISTAS);
+  const usuarios = useCarga(() => api.llamar('listarUsuarios', {}), []);
   const turno = useCarga(() => api.llamar('turnoActual', {}), []);
   const accion = useAccion();
   const [resultado, setResultado] = useState<string | null>(null);
+  const correoDe = (uid: string): string => usuarios.datos?.find((u) => u.uid === uid)?.correo || 'usuario no identificado';
   const aprobar = (v: VentaPos, motivo: string): void => {
+    setResultado(null);
     void accion.ejecutar(async () => {
       const r = await api.llamar('aprobarAnulacion', { ventaId: v.ventaId, motivo });
       setResultado(
@@ -152,10 +178,20 @@ function Anulaciones(): JSX.Element {
       lista.recargar();
     });
   };
+  const rechazar = async (v: VentaPos, motivo: string): Promise<boolean> => {
+    setResultado(null);
+    const ok = await accion.ejecutar(async () => {
+      await api.llamar('rechazarAnulacion', { ventaId: v.ventaId, motivo });
+      setResultado('Anulación rechazada. La venta sigue confirmada y el vendedor verá su motivo.');
+      lista.recargar();
+      return true;
+    });
+    return ok === true;
+  };
   return (
     <Seccion titulo="Anulaciones solicitadas" acciones={<Boton chico variante="secundario" onClick={lista.recargar}>Actualizar</Boton>}>
       <p class="texto-suave">La lista se actualiza sola cada 10 segundos. El reembolso se devuelve por los medios con que se cobró y entra en su turno abierto. El efectivo sale de la caja de esa moneda.</p>
-      {turno.datos === null && <Alerta tipo="info">No tiene un turno abierto: ábralo en «Venta» para poder aprobar anulaciones con reembolso.</Alerta>}
+      {turno.datos === null && <Alerta tipo="info">No tiene un turno abierto: ábralo en «Venta» para poder aprobar anulaciones con reembolso. Rechazar no lo necesita.</Alerta>}
       {resultado && <Alerta tipo="ok">{resultado}</Alerta>}
       {accion.error && <Alerta>{accion.error}</Alerta>}
       {lista.cargando && <Cargando />}
@@ -163,7 +199,7 @@ function Anulaciones(): JSX.Element {
       {lista.datos && lista.datos.length === 0 && <Vacio titulo="No hay anulaciones pendientes" />}
       <ul class="lista-simple">
         {(lista.datos ?? []).map((v) => (
-          <FilaAnulacion key={v.ventaId} v={v} ocupado={accion.ocupado} aprobar={aprobar} />
+          <FilaAnulacion key={v.ventaId} v={v} correo={correoDe(v.solicitudAnulacion?.por ?? '')} ocupado={accion.ocupado} aprobar={aprobar} rechazar={rechazar} />
         ))}
       </ul>
     </Seccion>

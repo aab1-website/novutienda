@@ -8,6 +8,13 @@ import { enteroDe, leerVenta } from './lectura.js';
 import type { ActorPos, MedioPago, TotalesTurno, VentaPos } from './tipos.js';
 import { leerTurnoAbierto } from './turno.js';
 
+/** Copia del objeto sin un campo (para quitar la solicitud o el rechazo al guardar). */
+const sin = <T extends object>(o: T, campo: string): T => {
+  const copia = { ...o } as unknown as Record<string, unknown>;
+  delete copia[campo];
+  return copia as T;
+};
+
 /**
  * El vendedor solicita la anulación de una venta confirmada (con motivo). No cambia nada más:
  * la aprueba un supervisor o administrador. Un cajero solo solicita sobre sus propias ventas.
@@ -32,9 +39,51 @@ export async function solicitarAnulacion(
     if (actor.rol === 'caj' && venta.cajeroUid !== actor.uid) throw new ErrorPos('no-autorizado', 'Solo puede solicitar la anulación de sus propias ventas');
     if (venta.solicitudAnulacion !== undefined) return venta;
     const solicitudAnulacion = { por: actor.uid, motivo, enMs: ahora };
-    tx.set(rutaVenta(tenantId, ventaId), { ...raw, solicitudAnulacion });
+    // Una solicitud nueva reemplaza al rechazo anterior (queda en la auditoría).
+    tx.set(rutaVenta(tenantId, ventaId), { ...sin(raw, 'rechazoAnulacion'), solicitudAnulacion });
     auditar(tx, tenantId, actor, { accion: 'pos.anulacion.solicitar', ruta: rutaVenta(tenantId, ventaId), despues: { ventaId }, motivo });
-    return { ...venta, solicitudAnulacion };
+    return { ...sin(venta, 'rechazoAnulacion'), solicitudAnulacion };
+  });
+}
+
+/**
+ * Rechaza la solicitud de anulación (solo `sup` o `adm`, con motivo obligatorio). La venta vuelve a «confirmada» sin
+ * solicitud pendiente, con el rechazo y su motivo a la vista del vendedor (`rechazoAnulacion`), y puede volver a solicitarse.
+ * Idempotente: repetir el rechazo ya hecho devuelve la venta tal cual. No toca stock, caja ni crédito.
+ */
+export async function rechazarAnulacion(
+  deps: DepsPos,
+  tenantId: string,
+  actor: ActorPos,
+  ventaIdEntrada: string,
+  motivoEntrada: string,
+): Promise<VentaPos> {
+  exigirTenant(tenantId);
+  exigirActor(actor);
+  exigirRol(actor, ['sup', 'adm'], 'rechazar anulaciones');
+  const ventaId = exigirUuid(ventaIdEntrada, 'ventaId');
+  const motivo = exigirTexto(motivoEntrada, 'motivo');
+  const ahora = ahoraDe(deps);
+  return deps.db.runTransaction(async (tx) => {
+    const raw = await leerObligatorio(tx, rutaVenta(tenantId, ventaId));
+    if (raw === undefined) throw new ErrorPos('venta-inexistente', 'La venta no existe');
+    const venta = leerVenta(raw);
+    if (venta.estado === 'anulada') throw new ErrorPos('venta-ya-anulada', 'La venta ya está anulada: no hay nada que rechazar');
+    const solicitud = venta.solicitudAnulacion;
+    if (solicitud === undefined) {
+      if (venta.rechazoAnulacion !== undefined) return venta;
+      throw new ErrorPos('anulacion-sin-solicitud', 'La venta no tiene una solicitud de anulación que rechazar');
+    }
+    const rechazoAnulacion = { por: actor.uid, motivo, enMs: ahora, solicitadoPor: solicitud.por, motivoSolicitud: solicitud.motivo };
+    tx.set(rutaVenta(tenantId, ventaId), { ...sin(raw, 'solicitudAnulacion'), rechazoAnulacion });
+    auditar(tx, tenantId, actor, {
+      accion: 'pos.anulacion.rechazar',
+      ruta: rutaVenta(tenantId, ventaId),
+      antes: { estado: 'confirmada', solicitada: true },
+      despues: { estado: 'confirmada', solicitada: false, solicitadoPor: solicitud.por, motivoSolicitud: solicitud.motivo },
+      motivo,
+    });
+    return { ...sin(venta, 'solicitudAnulacion'), rechazoAnulacion };
   });
 }
 

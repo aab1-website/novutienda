@@ -339,7 +339,7 @@ const creditosPendientes = (c: Contexto): Parameters<typeof reporteCreditosDoble
   [...c.e.creditos.values()].map((x) => ({ ventaId: x.ventaId, estado: x.estado, moneda: x.moneda, monto: x.monto, cobrado: x.cobrado, saldo: x.saldo, cajeroUid: c.e.ventas.get(x.ventaId)?.cajeroUid ?? null, creadoEnMs: x.creadoEnMs }));
 
 export const handlersPos: {
-  [N in 'abrirTurno' | 'cerrarTurno' | 'cerrarTurnoForzado' | 'confirmarVenta' | 'crearCarrito' | 'guardarCarrito' | 'cancelarCarrito' | 'misCarritos' | 'solicitarAprobacion' | 'resolverAprobacion' | 'solicitarAnulacion' | 'aprobarAnulacion' | 'registrarMovimientoCaja' | 'cobrarCredito' | 'guardarConfigPos' | 'leerConfigPos' | 'turnoActual' | 'resumenTurno' | 'misTurnos' | 'misVentas' | 'listarTurnos' | 'listarVentas' | 'listarAprobaciones' | 'listarMovimientosCaja' | 'listarCreditos' | 'listarAuditoria' | 'exportarVentasCsv' | 'resumenPeriodo' | 'reporteVentas' | 'reporteAnulaciones' | 'reporteDescuentos' | 'reporteCierres' | 'reporteCaja' | 'reporteCreditos' | 'exportarReporteCsv' | 'leerTiposCaja' | 'guardarTiposCaja' | 'registrarDeposito' | 'anularDeposito' | 'imponerMulta' | 'pagarMulta' | 'anularMulta' | 'listarMultas' | 'misMultas' | 'reporteMultas' | 'reporteMargen']: H<N>;
+  [N in 'abrirTurno' | 'cerrarTurno' | 'cerrarTurnoForzado' | 'confirmarVenta' | 'crearCarrito' | 'guardarCarrito' | 'cancelarCarrito' | 'misCarritos' | 'solicitarAprobacion' | 'resolverAprobacion' | 'solicitarAnulacion' | 'aprobarAnulacion' | 'rechazarAnulacion' | 'registrarMovimientoCaja' | 'cobrarCredito' | 'guardarConfigPos' | 'leerConfigPos' | 'turnoActual' | 'resumenTurno' | 'misTurnos' | 'misVentas' | 'listarTurnos' | 'listarVentas' | 'listarAprobaciones' | 'listarMovimientosCaja' | 'listarCreditos' | 'listarAuditoria' | 'exportarVentasCsv' | 'resumenPeriodo' | 'reporteVentas' | 'reporteAnulaciones' | 'reporteDescuentos' | 'reporteCierres' | 'reporteCaja' | 'reporteCreditos' | 'exportarReporteCsv' | 'leerTiposCaja' | 'guardarTiposCaja' | 'registrarDeposito' | 'anularDeposito' | 'imponerMulta' | 'pagarMulta' | 'anularMulta' | 'listarMultas' | 'misMultas' | 'reporteMultas' | 'reporteMargen']: H<N>;
 } = {
   abrirTurno(c, e) {
     const id = exigirUuid(e.turnoId, 'turnoId');
@@ -616,7 +616,10 @@ export const handlersPos: {
     if (v === undefined) throw fallo('venta-inexistente');
     if (v.estado === 'anulada') throw fallo('venta-ya-anulada');
     if (c.rol === 'caj' && v.cajeroUid !== c.uid) throw fallo('no-autorizado');
-    const n: VentaPos = { ...v, solicitudAnulacion: { por: c.uid, motivo: exigirTexto(e.motivo, 'motivo'), enMs: c.ahora } };
+    if (v.solicitudAnulacion !== undefined) return v;
+    const sinRechazo: Record<string, unknown> = { ...v };
+    delete sinRechazo['rechazoAnulacion'];
+    const n = { ...sinRechazo as unknown as VentaPos, solicitudAnulacion: { por: c.uid, motivo: exigirTexto(e.motivo, 'motivo'), enMs: c.ahora } };
     c.e.ventas.set(v.ventaId, n);
     auditar(c, 'pos.anulacion.solicitar', `ventas/${v.ventaId}`, e.motivo);
     return n;
@@ -669,6 +672,25 @@ export const handlersPos: {
     }
     auditar(c, 'pos.anulacion.aprobar', `ventas/${v.ventaId}`, v.solicitudAnulacion.motivo);
     return { ventaId: v.ventaId, reembolsos, turnoIdReembolso: turno.turnoId };
+  },
+
+  rechazarAnulacion(c, e) {
+    if (c.rol === 'caj') throw fallo('no-autorizado', 'Solo un supervisor o administrador puede rechazar anulaciones');
+    const v = c.e.ventas.get(exigirUuid(e.ventaId, 'ventaId'));
+    if (v === undefined) throw fallo('venta-inexistente');
+    if (v.estado === 'anulada') throw fallo('venta-ya-anulada');
+    const motivo = exigirTexto(e.motivo, 'motivo');
+    const s = v.solicitudAnulacion;
+    if (s === undefined) {
+      if (v.rechazoAnulacion !== undefined) return v;
+      throw fallo('anulacion-sin-solicitud');
+    }
+    const resto: Record<string, unknown> = { ...v };
+    delete resto['solicitudAnulacion'];
+    const n: VentaPos = { ...(resto as unknown as VentaPos), rechazoAnulacion: { por: c.uid, motivo, enMs: c.ahora, solicitadoPor: s.por, motivoSolicitud: s.motivo } };
+    c.e.ventas.set(v.ventaId, n);
+    auditar(c, 'pos.anulacion.rechazar', `ventas/${v.ventaId}`, motivo);
+    return n;
   },
 
   registrarMovimientoCaja(c, e) {
