@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { ErrorApi } from '../../api/errores.js';
 import type { ClienteApi } from '../../api/cliente.js';
 import type { Medio, ResultadoEstadoSubida } from '../../api/tipos.js';
-import { ESPERA_INICIAL_MS, ESPERA_TOPE_MS, RESPALDO_TRAS_MS, esperarSubida, mensajeDeSubida } from './esperar.js';
+import { ESPERA_INICIAL_MS, ESPERA_TOPE_MS, MOTIVO_RECHAZO_SIN_TEXTO, RESPALDO_TRAS_MS, esperarSubida, mensajeDeSubida } from './esperar.js';
 
 const MEDIO: Medio = { id: 'sub-12345678', productoId: 'tv-55', tipo: 'foto', bytesOriginal: 10, ancho: 1, alto: 1, creadoEn: 0, por: 'u' };
 
@@ -43,6 +43,27 @@ describe('esperarSubida', () => {
     await expect(esperarSubida(api, 'sub-12345678', reloj().opciones)).rejects.toMatchObject({ codigoHttps: 'failed-precondition', detalle: { codigo: 'procesamiento' } });
     expect(llamadas).not.toContain('finalizarSubida');
   });
+  it('una subida «borrando» con motivo (así deja el servidor una rechazada mientras limpia) se trata como rechazo con ese motivo', async () => {
+    const { api, llamadas } = cliente((n) => (n < 2 ? { estado: 'reservada' } : { estado: 'borrando', motivo: 'El contenido del archivo no corresponde a un tipo permitido. Suba fotos en JPG.' }));
+    const e = await esperarSubida(api, 'sub-12345678', reloj().opciones).catch((x: unknown) => x);
+    expect(e).toMatchObject({ detalle: { codigo: 'procesamiento' } });
+    expect(mensajeDeSubida(e)).toBe('El contenido del archivo no corresponde a un tipo permitido. Suba fotos en JPG.');
+    expect(llamadas).not.toContain('finalizarSubida');
+  });
+  it('una subida «borrando» sin motivo (reserva vencida o medio eliminado) dice un texto neutro con qué hacer', async () => {
+    const { api } = cliente(() => ({ estado: 'borrando' }));
+    const e = await esperarSubida(api, 'sub-12345678', reloj().opciones).catch((x: unknown) => x);
+    expect(mensajeDeSubida(e)).toBe('La subida no se completó. Vuelva a elegir la foto.');
+  });
+  it('una subida «rechazada» sin motivo dice que se rechazó y qué hacer, nunca el texto genérico', async () => {
+    for (const estado of ['rechazada'] as const) {
+      const { api } = cliente(() => ({ estado }));
+      const e = await esperarSubida(api, 'sub-12345678', reloj().opciones).catch((x: unknown) => x);
+      expect(mensajeDeSubida(e)).toBe(MOTIVO_RECHAZO_SIN_TEXTO);
+      expect(mensajeDeSubida(e)).not.toContain('inesperado');
+      expect(mensajeDeSubida(e)).toContain('Pruebe con otro archivo');
+    }
+  });
   it('si tras 30 s el disparador no resolvió la subida, llama una sola vez a finalizarSubida como respaldo', async () => {
     const { api, llamadas } = cliente(() => ({ estado: 'reservada' }));
     const r = reloj();
@@ -74,6 +95,9 @@ describe('esperarSubida', () => {
 });
 
 describe('mensajeDeSubida', () => {
+  it('un «estado» con motivo del servidor lo muestra, no el genérico', () => {
+    expect(mensajeDeSubida(new ErrorApi('failed-precondition', 'La subida se está procesando; vuelva a consultar en unos segundos', { codigo: 'estado' }))).toBe('La subida se está procesando; vuelva a consultar en unos segundos');
+  });
   it('muestra el motivo que guardó el servidor, sin códigos', async () => {
     const { api } = cliente(() => ({ estado: 'rechazada', motivo: 'El video dura más de 60 segundos' }));
     const e = await esperarSubida(api, MEDIO.id, reloj().opciones).catch((x: unknown) => x);

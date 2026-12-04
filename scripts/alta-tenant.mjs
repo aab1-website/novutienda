@@ -1,4 +1,5 @@
 // Alta de tenant: `tenants/<t>/config.json` (v2) -> documento `tenants/{t}` en Firestore (L2-5).
+// Con la consola encendida deja además `tenants/{t}/sitio/config` (plantilla por defecto, sin WhatsApp) si no existe; nunca la pisa.
 //
 //   node scripts/alta-tenant.mjs <tenant> --proyecto <id> [--verificar]   solo lectura: muestra el diff contra el documento actual
 //   node scripts/alta-tenant.mjs <tenant> --proyecto <id> --aplicar       escribe el documento con Admin SDK
@@ -99,6 +100,22 @@ const almacen = {
           throw new Error(MENSAJE_INVENTARIOS_COMPARTIDO);
         }
         tx.set(ref, doc);
+      }),
+    ),
+  // El documento del tenant y `sitio/config` se escriben en dos transacciones distintas: si la segunda falla, el tenant ya quedó
+  // dado de alta y repetir el alta es idempotente (no cambia el tenant y crea solo la config que falte).
+  // Apariencia base del sitio (solo con la consola encendida): se crea únicamente si no existe, dentro de una transacción.
+  leerConfigSitio: (id) =>
+    sinIdentificadores(async () => {
+      const s = await db.doc(`tenants/${id}/sitio/config`).get();
+      return s.exists ? s.data() : null;
+    }),
+  crearConfigSitio: (id, doc) =>
+    sinIdentificadores(() =>
+      db.runTransaction(async (tx) => {
+        const ref = db.doc(`tenants/${id}/sitio/config`);
+        if ((await tx.get(ref)).exists) return;
+        tx.set(ref, { ...doc });
       }),
     ),
   // listCollections falla cerrado: si Firestore no responde, el alta se aborta (no se asume «sin datos previos»).
