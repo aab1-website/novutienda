@@ -1,6 +1,6 @@
 import type { JSX } from 'preact';
 import { useState } from 'preact/hooks';
-import { type MontosPorMoneda, type TurnoPos } from '../../api/tipos.js';
+import { type MontosPorMoneda, type TurnoPos, type UsuarioVista } from '../../api/tipos.js';
 import { Alerta, BotonConfirmado, Boton, Campo, Cargando, ErrorCarga, Pestanas, Selector, Seccion, Vacio, fechaHora } from '../../ui/comun.js';
 import { useConfiguracionComercial } from '../../ui/comercial.js';
 import { useApp } from '../../ui/contexto.js';
@@ -11,12 +11,13 @@ import { nombreDeAccion, ACCIONES_AUDITORIA } from './nombres-auditoria.js';
 import { CancelarConMotivo } from './venta-carritos.js';
 import { DepositosDelPeriodo } from './depositos.js';
 import { MultasSupervision } from './multas.js';
+import { personaDe } from './persona.js';
 import { aCsv, descargarTexto } from '../../util/csv.js';
 import { formatearMonto, textoACentavos } from '../../util/dinero.js';
 import { rangoUltimoMes, validarRango } from '../../util/rango.js';
 
 
-function TurnoVivo({ t, orden, alCambiar }: { t: TurnoPos; orden: readonly string[]; alCambiar: () => void }): JSX.Element {
+function TurnoVivo({ t, orden, usuarios, cargandoUsuarios, alCambiar }: { t: TurnoPos; orden: readonly string[]; usuarios: readonly UsuarioVista[] | undefined; cargandoUsuarios: boolean; alCambiar: () => void }): JSX.Element {
   const { api, usuario } = useApp();
   const accion = useAccion();
   const [motivo, setMotivo] = useState('');
@@ -34,7 +35,7 @@ function TurnoVivo({ t, orden, alCambiar }: { t: TurnoPos; orden: readonly strin
   return (
     <li class="tarjeta-interna">
       <div class="fila fila-entre">
-        <strong>Turno de {t.cajeroUid}</strong>
+        <strong>Turno de {personaDe(t.cajeroUid, usuarios, cargandoUsuarios)}</strong>
         <span class="texto-suave">Abierto {fechaHora(t.abiertoEnMs)}</span>
       </div>
       <Tabla
@@ -75,6 +76,7 @@ function TurnoVivo({ t, orden, alCambiar }: { t: TurnoPos; orden: readonly strin
 function EnVivo(): JSX.Element {
   const { api } = useApp();
   const turnos = useCarga(() => api.llamar('listarTurnos', { estado: 'abierto' }), [], 10_000);
+  const usuarios = useCarga(() => api.llamar('listarUsuarios', {}), []);
   const comercial = useConfiguracionComercial();
   if (comercial.estado === 'cargando') return <Cargando />;
   if (comercial.estado === 'error') return <Alerta>{comercial.mensaje}</Alerta>;
@@ -84,7 +86,7 @@ function EnVivo(): JSX.Element {
       {turnos.cargando && <Cargando />}
       {turnos.error && <ErrorCarga error={turnos.error} reintentar={turnos.recargar} />}
       {turnos.datos && turnos.datos.length === 0 && <Vacio titulo="No hay turnos abiertos" />}
-      <ul class="lista-simple">{(turnos.datos ?? []).map((t) => <TurnoVivo key={t.turnoId} t={t} orden={orden} alCambiar={turnos.recargar} />)}</ul>
+      <ul class="lista-simple">{(turnos.datos ?? []).map((t) => <TurnoVivo key={t.turnoId} t={t} orden={orden} usuarios={usuarios.datos ?? undefined} cargandoUsuarios={usuarios.cargando} alCambiar={turnos.recargar} />)}</ul>
     </Seccion>
   );
 }
@@ -99,12 +101,6 @@ export function textoAntiguedad(ms: number): string {
   return `${Math.floor(h / 24)} d ${h % 24} h`;
 }
 
-/**
- * La supervisión de carritos trae solo el uid del cajero (sin nombre ni correo) y esta pantalla no lo inventa: cada carrito
- * es de la caja abierta cuyo turno se ve arriba, en «Cajas abiertas».
- */
-export const TEXTO_CAJERO_CARRITO = 'Cajero de la caja abierta';
-
 /** Carritos abiertos de los turnos en curso: sin cliente ni series. Supervisor y administrador pueden cancelarlos con motivo. */
 function CarritosAbiertos(): JSX.Element | null {
   const { usuario } = useApp();
@@ -114,6 +110,7 @@ function CarritosAbiertos(): JSX.Element | null {
 function CarritosAbiertosLista(): JSX.Element {
   const { api } = useApp();
   const lista = useCarga(() => api.llamar('carritosSupervision', {}), [], 10_000);
+  const usuarios = useCarga(() => api.llamar('listarUsuarios', {}), []);
   const carritos = lista.datos ?? [];
   return (
     <Seccion titulo="Carritos abiertos" acciones={<Boton chico variante="secundario" onClick={lista.recargar}>Actualizar</Boton>}>
@@ -127,7 +124,7 @@ function CarritosAbiertosLista(): JSX.Element {
           clave={(k) => k.carritoId}
           columnas={[
             { id: 'etiqueta', titulo: 'Carrito', valor: (k) => k.etiqueta },
-            { id: 'cajero', titulo: 'Cajero', valor: () => TEXTO_CAJERO_CARRITO },
+            { id: 'cajero', titulo: 'Cajero', valor: (k) => personaDe(k.cajeroUid, usuarios.datos ?? undefined, usuarios.cargando) },
             { id: 'productos', titulo: 'Productos', valor: (k) => k.lineas },
             { id: 'unidades', titulo: 'Unidades', valor: (k) => k.unidades },
             { id: 'antiguedad', titulo: 'Antigüedad', valor: (k) => k.antiguedadMs, celda: (k) => textoAntiguedad(k.antiguedadMs), ordenable: true },

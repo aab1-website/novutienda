@@ -16,6 +16,7 @@ const NOMBRES: Readonly<Record<string, string>> = {
   'pos.aprobacion.rechazar': 'Aprobación rechazada',
   'pos.anulacion.solicitar': 'Pedido de anulación',
   'pos.anulacion.aprobar': 'Venta anulada',
+  'pos.anulacion.rechazar': 'Pedido de anulación rechazado',
   'pos.credito.cobrar': 'Cobro de crédito',
   'pos.caja.ingreso': 'Ingreso de dinero a la caja',
   'pos.caja.egreso': 'Egreso de dinero de la caja',
