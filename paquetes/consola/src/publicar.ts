@@ -454,7 +454,7 @@ export function motivoNoPublicable(
 
 const CAMINO_APARIENCIA = 'Entre a «Catálogo y sitio», abra «Apariencia»';
 const CIERRE_APARIENCIA = 'pulse «Guardar apariencia» y después vuelva al «Tablero» y pulse «Publicar el sitio»';
-export const MENSAJE_SITIO_SIN_APARIENCIA = `El sitio todavía no tiene su apariencia guardada. ${CAMINO_APARIENCIA}, elija la plantilla de color, escriba el WhatsApp de la tienda (con código de país y solo dígitos, por ejemplo 59171234567), ${CIERRE_APARIENCIA}.`;
+export const MENSAJE_SITIO_SIN_APARIENCIA = `El sitio todavía no tiene su apariencia guardada. ${CAMINO_APARIENCIA}, elija la «Plantilla activa», escriba el WhatsApp de la tienda (con código de país y solo dígitos, por ejemplo 59171234567), ${CIERRE_APARIENCIA}.`;
 
 /**
  * Texto para el usuario cuando `sitio/config` no permite publicar: dice qué falta y dónde corregirlo, sin nombres de campos
@@ -465,9 +465,9 @@ function mensajeConfigIncompleta(guardada: unknown, errores: readonly string[]):
   const tiene = (campo: string): boolean => errores.some((e) => e.startsWith(`${campo}:`));
   const faltas: string[] = [];
   if (tiene('whatsappNovuchat')) faltas.push('falta el WhatsApp de la tienda o no es válido (escríbalo con código de país y solo dígitos, por ejemplo 59171234567)');
-  if (tiene('plantillaActiva')) faltas.push('falta elegir la plantilla de color');
-  if (tiene('whatsappContacto')) faltas.push('el WhatsApp de contacto no es válido (código de país y solo dígitos, por ejemplo 59171234567; puede dejarlo vacío)');
-  if (faltas.length === 0) faltas.push('hay datos de la apariencia que no son válidos (revise los códigos de medición y los demás campos marcados)');
+  if (tiene('plantillaActiva')) faltas.push('falta elegir la «Plantilla activa»');
+  if (tiene('whatsappContacto')) faltas.push('el «WhatsApp de la página Contacto» no es válido (código de país y solo dígitos, por ejemplo 59171234567; puede dejarlo vacío)');
+  if (faltas.length === 0) faltas.push('hay datos de la apariencia que no son válidos (revise los códigos de medición)');
   const frase = faltas.join('; además, ');
   return `No se puede publicar: ${frase}. ${CAMINO_APARIENCIA}, corríjalo, ${CIERRE_APARIENCIA}.`;
 }

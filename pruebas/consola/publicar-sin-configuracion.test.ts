@@ -19,7 +19,7 @@ describe('publicar un sitio sin apariencia completa: el mensaje guía al usuario
   it('sin configuración: dice que falta la apariencia y el camino exacto, sin texto técnico', async () => {
     const e = await falla();
     expect(e.message).toBe(
-      'El sitio todavía no tiene su apariencia guardada. Entre a «Catálogo y sitio», abra «Apariencia», elija la plantilla de color, escriba el WhatsApp de la tienda (con código de país y solo dígitos, por ejemplo 59171234567), pulse «Guardar apariencia» y después vuelva al «Tablero» y pulse «Publicar el sitio».',
+      'El sitio todavía no tiene su apariencia guardada. Entre a «Catálogo y sitio», abra «Apariencia», elija la «Plantilla activa», escriba el WhatsApp de la tienda (con código de país y solo dígitos, por ejemplo 59171234567), pulse «Guardar apariencia» y después vuelva al «Tablero» y pulse «Publicar el sitio».',
     );
     expect(e.message).not.toMatch(TECNICO);
     expect(e.detalles).toEqual([]);
@@ -39,7 +39,7 @@ describe('publicar un sitio sin apariencia completa: el mensaje guía al usuario
   it('con plantilla inválida y WhatsApp malo: nombra las dos cosas', async () => {
     db.poner(`tenants/${T}/sitio/config`, { plantillaActiva: 'x', whatsappNovuchat: '12', medicion: {} });
     const e = await falla();
-    expect(e.message).toMatch(/WhatsApp de la tienda.*además, falta elegir la plantilla de color/);
+    expect(e.message).toMatch(/WhatsApp de la tienda.*además, falta elegir la «Plantilla activa»/);
     expect(e.message).not.toMatch(TECNICO);
   });
 });

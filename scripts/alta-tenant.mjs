@@ -102,6 +102,8 @@ const almacen = {
         tx.set(ref, doc);
       }),
     ),
+  // El documento del tenant y `sitio/config` se escriben en dos transacciones distintas: si la segunda falla, el tenant ya quedó
+  // dado de alta y repetir el alta es idempotente (no cambia el tenant y crea solo la config que falte).
   // Apariencia base del sitio (solo con la consola encendida): se crea únicamente si no existe, dentro de una transacción.
   leerConfigSitio: (id) =>
     sinIdentificadores(async () => {
