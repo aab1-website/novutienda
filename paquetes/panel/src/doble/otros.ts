@@ -186,7 +186,7 @@ export const handlersOtros: {
     };
   },
   publicarSitio(c) {
-    if (c.e.configSitio === null) throw fallo('estado', 'Configure el sitio (plantilla y WhatsApp) antes de publicar');
+    if (c.e.configSitio === null) throw fallo('estado', 'El sitio todavía no tiene su apariencia guardada. Entre a «Catálogo y sitio», abra «Apariencia», elija la «Plantilla activa», escriba el WhatsApp de la tienda (con código de país y solo dígitos, por ejemplo 59171234567), pulse «Guardar apariencia» y después vuelva al «Tablero» y pulse «Publicar el sitio».');
     c.e.versionPublicada += 1;
     c.e.cambiosSinPublicar = 0;
     c.e.avisoSitio = null;
