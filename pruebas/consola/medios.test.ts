@@ -394,7 +394,7 @@ describe('pipeline de medios', () => {
       proc.info = { ancho: 7680, alto: 4320, duracionSeg: 10 };
       const a = await subir('video', MP4);
       await expect(finalizarSubida(deps, { tenantId: T, actor: adm, subidaId: a.subidaId })).rejects.toMatchObject({
-        codigo: 'limite', message: 'El video mide 7680×4320 y el máximo es 4096×2304',
+        codigo: 'limite', message: 'El video mide 7680×4320 y el máximo es 4096×2304. Grábelo o expórtelo en menor resolución.',
       });
       proc.info = { ancho: 2304, alto: 4400, duracionSeg: 10 }; // lado mayor que 4096
       const c = await subir('video', MP4);
