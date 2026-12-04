@@ -127,7 +127,7 @@ describe('logo del negocio por archivo', () => {
       proc.procesar = async () => { throw new Error(`no se pudo leer tenants/${T}/privado/originales/_negocio/x ${'z'.repeat(400)}`); };
       const { subidaId, r } = await reservarLogo(png(4));
       const error = await finalizarSubida(deps, { tenantId: T, actor: adm, subidaId }).catch((e: unknown) => e);
-      expect(error).toMatchObject({ codigo: 'procesamiento', message: 'No se pudo procesar el archivo' });
+      expect(error).toMatchObject({ codigo: 'procesamiento', message: expect.stringContaining('No se pudo procesar el archivo. Pruebe con otro archivo') });
       const causa = (error as { causa: string }).causa;
       expect(causa.startsWith('Error: no se pudo leer [ruta]')).toBe(true);
       expect(causa).not.toContain(r.rutaOriginal);

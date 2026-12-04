@@ -27,7 +27,10 @@ await build({
   target: 'node22',
   format: 'esm',
   external: EXTERNOS.flatMap((n) => [n, `${n}/*`]),
-  banner: { js: "import { createRequire as __crearRequire } from 'node:module'; const require = __crearRequire(import.meta.url);" },
+  // `__dirname` y `__filename` no existen en ESM y el código de emscripten de libheif-js (WebAssembly incrustado) los lee al cargar.
+  banner: {
+    js: "import { createRequire as __crearRequire } from 'node:module'; import { fileURLToPath as __aRuta } from 'node:url'; import { dirname as __dirDe } from 'node:path'; const require = __crearRequire(import.meta.url); const __filename = __aRuta(import.meta.url); const __dirname = __dirDe(__filename);",
+  },
   legalComments: 'none',
   logLevel: 'warning',
 });
