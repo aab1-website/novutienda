@@ -13,7 +13,12 @@ import { ReciboVista } from '../recibos/recibo-vista.js';
 import { aliasRecibo, numeroDeRecibo } from './recibo-busqueda.js';
 
 const numeroDe = (v: VentaPos): string => numeroDeRecibo(v.serie, v.receiptNo);
-const estadoDe = (v: VentaPos): string => (v.estado === 'anulada' ? 'Anulada' : v.solicitudAnulacion ? 'Anulación solicitada' : 'Confirmada');
+const estadoDe = (v: VentaPos): string => (v.estado === 'anulada' ? 'Anulada' : v.solicitudAnulacion ? 'Anulación solicitada' : v.rechazoAnulacion ? 'Confirmada (anulación rechazada)' : 'Confirmada');
+const notaAnulacion = (v: VentaPos): string => {
+  if (v.estado !== 'confirmada') return '';
+  if (v.solicitudAnulacion) return `Motivo: ${v.solicitudAnulacion.motivo}`;
+  return v.rechazoAnulacion ? `Rechazada: ${v.rechazoAnulacion.motivo}. Puede volver a solicitarla si corresponde.` : '';
+};
 
 function DialogoRecibo({ v, alCerrar }: { v: VentaPos; alCerrar: () => void }): JSX.Element {
   const { api, usuario } = useApp();
@@ -103,7 +108,7 @@ export function VentaHistorial(): JSX.Element {
             { id: 'fecha', titulo: 'Fecha', valor: (v) => v.creadoEnMs, celda: (v) => fechaHora(v.creadoEnMs), ordenable: true },
             { id: 'total', titulo: 'Total', valor: (v) => `${v.moneda}-${String(v.total).padStart(15, '0')}`, celda: (v) => formatearMonto(v.total, v.moneda), ordenable: true },
             { id: 'estado', titulo: 'Estado', valor: estadoDe },
-            { id: 'anulacion', titulo: 'Anulación', valor: (v) => (v.solicitudAnulacion && v.estado === 'confirmada' ? `Motivo: ${v.solicitudAnulacion.motivo}` : '') },
+            { id: 'anulacion', titulo: 'Anulación', valor: notaAnulacion },
           ]}
           acciones={(v) => (
             <div class="fila">
