@@ -82,7 +82,7 @@ describe('useSubidas', () => {
     const e = crearEntorno('sup');
     const s = montar(e);
     s.actual?.agregar([new File(['x'], 'nota.txt', { type: 'text/plain' })], 'foto');
-    await waitFor(() => expect(screen.getByText(/^nota.txt\|error\|fijo\|«nota.txt» no es una foto permitido/)).toBeTruthy());
+    await waitFor(() => expect(screen.getByText(/^nota.txt\|error\|fijo\|«nota.txt» no es una foto permitida/)).toBeTruthy());
     expect(e.api.llamadas.some((l) => l.nombre === 'reservarSubida')).toBe(false);
   });
   it('el rechazo de la reserva por el servidor no se puede reintentar; el corte de red sí', async () => {

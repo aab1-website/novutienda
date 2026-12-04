@@ -249,7 +249,7 @@ export async function validarArchivo(
   const mimeOk = (reglas.mime as readonly string[]).includes(archivo.type);
   const extOk = (reglas.ext as readonly string[]).includes(ext);
   if (!mimeOk && !(MIME_GENERICOS.includes(archivo.type) && extOk)) {
-    return `«${archivo.name}» no es ${tipo === "video" ? "un video" : "una foto"} permitido. Formatos: ${reglas.texto}.`;
+    return `«${archivo.name}» no es ${tipo === "video" ? "un video permitido" : "una foto permitida"}. Formatos: ${reglas.texto}.`;
   }
   if (archivo.size <= 0) return `«${archivo.name}» está vacío.`;
   const tope =
