@@ -15,6 +15,12 @@ export interface OpcionesEspera {
   readonly respaldoTrasMs?: number;
 }
 
+/** Cuando el servidor rechazó el archivo pero no dejó el motivo: se dice qué pasó y qué hacer. */
+export const MOTIVO_RECHAZO_SIN_TEXTO = 'El servidor rechazó el archivo al procesarlo. Pruebe con otro archivo (fotos en JPG, PNG, WebP o HEIC) o vuelva a intentarlo en unos minutos.';
+
+/** `borrando` sin motivo: la reserva venció o el medio se eliminó; no se sabe que haya sido un rechazo. */
+export const MOTIVO_SUBIDA_INCOMPLETA = 'La subida no se completó. Vuelva a elegir la foto.';
+
 /** `finalizarSubida` responde así cuando otra invocación (el disparador) ya tiene reclamada la subida: no es un fallo. */
 export const esEnCurso = (e: unknown): boolean =>
   e instanceof ErrorApi && e.detalle.codigo === 'estado' && e.codigoHttps === 'failed-precondition' && e.message.includes('se está procesando');
@@ -24,7 +30,7 @@ export const esEnCurso = (e: unknown): boolean =>
  * está disponible, su motivo ya es un texto legible («El video dura más de 60 segundos») y es más útil que el genérico.
  */
 export function mensajeDeSubida(e: unknown): string {
-  if (e instanceof ErrorApi && (e.detalle.codigo === 'procesamiento' || e.detalle.codigo === 'no-disponible' || e.detalle.codigo === 'tipo-no-permitido' || e.detalle.codigo === 'limite') && e.message.trim() !== '') return e.message.trim();
+  if (e instanceof ErrorApi && (e.detalle.codigo === 'procesamiento' || e.detalle.codigo === 'no-disponible' || e.detalle.codigo === 'tipo-no-permitido' || e.detalle.codigo === 'limite' || e.detalle.codigo === 'cuota-excedida' || e.detalle.codigo === 'estado') && e.message.trim() !== '') return e.message.trim();
   return mensajeDeError(e);
 }
 
@@ -48,8 +54,12 @@ export async function esperarSubida(api: ClienteApi, subidaId: string, o: Opcion
     try {
       const r = await api.llamar('estadoSubida', { subidaId });
       if (r.estado === 'procesada' && r.medio !== undefined) return r.medio;
-      if (r.estado === 'rechazada') throw new ErrorApi('failed-precondition', r.motivo ?? '', { codigo: 'procesamiento' });
-      if (r.estado === 'borrando') throw new ErrorApi('failed-precondition', '', { codigo: 'estado' });
+      // `borrando` es como el servidor deja una subida rechazada mientras limpia: si trae motivo es un rechazo igual que `rechazada`.
+      if (r.estado === 'rechazada' || (r.estado === 'borrando' && r.motivo !== undefined && r.motivo.trim() !== '')) {
+        const motivo = r.motivo?.trim() ?? '';
+        throw new ErrorApi('failed-precondition', motivo !== '' ? motivo : MOTIVO_RECHAZO_SIN_TEXTO, { codigo: 'procesamiento' });
+      }
+      if (r.estado === 'borrando') throw new ErrorApi('failed-precondition', MOTIVO_SUBIDA_INCOMPLETA, { codigo: 'procesamiento' });
     } catch (e) {
       const transitorio = e instanceof ErrorApi && (e.codigoHttps === 'unavailable' || e.codigoHttps === 'deadline-exceeded');
       if (!transitorio) throw e;
