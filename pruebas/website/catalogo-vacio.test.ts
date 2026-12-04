@@ -14,8 +14,14 @@ describe('texto de la lista vacía', () => {
   });
   it('publicados y todos sin existencias dice otra cosa, cierta, y remite a WhatsApp', () => {
     const t = textoVacio(motivoVacio(3, 0), true);
-    expect(t).toBe('En este momento no tenemos productos disponibles en esta sección. Escríbanos por WhatsApp y le avisamos cuando lleguen.');
+    expect(t).toBe('En este momento no tenemos productos disponibles en esta sección. Escríbenos por WhatsApp y te avisamos cuando lleguen.');
     expect(t).not.toMatch(/Pronto publicaremos/);
+  });
+  it('sin botón en el bloque no invita a WhatsApp', () => {
+    const t = textoVacio(motivoVacio(3, 0), false);
+    expect(t).not.toMatch(/WhatsApp/);
+    expect(t).not.toMatch(/Pronto publicaremos/);
+    expect(textoVacio(motivoVacio(0, 0), false)).toBe(TEXTO_SIN_PUBLICAR);
   });
   it('las listas y la portada eligen el motivo según los publicados', () => {
     expect(leer('componentes/Catalogo.astro')).toContain('motivoVacio(publicados, productos.length)');
