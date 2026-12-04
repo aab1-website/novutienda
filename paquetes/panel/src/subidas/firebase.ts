@@ -14,7 +14,7 @@ export class AlmacenSubidasFirebase implements AlmacenSubidas {
       tarea.on(
         'state_changed',
         (s) => alProgresar(s.totalBytes === 0 ? 0 : Math.round((s.bytesTransferred / s.totalBytes) * 100)),
-        (e) => rechazar(errorDeSubida(e, nombre)),
+        (e) => rechazar(errorDeSubida(e, nombre, contentType)),
         () => resolver(),
       );
     });

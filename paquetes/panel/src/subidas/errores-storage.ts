@@ -4,14 +4,14 @@ import { ErrorApi } from '../api/errores.js';
  * Traduce un error del SDK de Storage a un `ErrorApi` con causa y qué hacer. Usa el código `tipo-no-permitido`, que
  * `mensajeDeSubida` ya deja pasar con su texto, así que el usuario nunca ve el mensaje genérico.
  */
-export function errorDeSubida(e: unknown, nombre?: string): ErrorApi {
+export function errorDeSubida(e: unknown, nombre?: string, contentType?: string): ErrorApi {
   if (e instanceof ErrorApi) return e;
   const codigo = typeof e === 'object' && e !== null && 'code' in e ? String((e as { code: unknown }).code) : '';
   const archivo = nombre !== undefined && nombre !== '' ? `«${nombre}»` : 'el archivo';
   let texto: string;
   switch (codigo) {
     case 'storage/unauthorized':
-      texto = `El servidor no aceptó ${archivo}. Revise que sea JPG, PNG, WebP o HEIC de hasta 15 MB (video MP4, MOV o WebM) y vuelva a elegirlo; si sigue igual, cierre sesión y vuelva a entrar.`;
+      texto = `El servidor no aceptó ${archivo}. ${contentType?.startsWith('video/') === true ? 'Revise que sea un video MP4, MOV o WebM de hasta 200 MB' : 'Revise que sea una imagen en el formato y el tamaño permitidos (foto: JPG, PNG, WebP o HEIC de hasta 15 MB; logo: JPG, PNG o WebP de hasta 2 MB)'} y vuelva a elegirlo; si sigue igual, cierre sesión y vuelva a entrar.`;
       break;
     case 'storage/unauthenticated':
       texto = 'Su sesión venció. Cierre sesión, vuelva a entrar y suba el archivo de nuevo.';
