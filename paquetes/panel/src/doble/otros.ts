@@ -541,7 +541,7 @@ export const handlersOtros: {
     t.manual = { valor: e.valor, fecha, actualizadoEn, por: c.uid };
     t.historial.unshift({ accion: 'fijar', valor: e.valor, antes: previo, fecha, actualizadoEn, por: c.uid });
     c.e.cotizaciones = { ...c.e.cotizaciones, [e.mercado]: { cotizacionId: `${e.mercado}-manual`, par: t.referencia?.par ?? '', valor: e.valor, fecha, fuente: 'manual', estado: 'vigente' } };
-    auditar(c, 'tipo-cambio.fijar', `cotizaciones/manual-${e.mercado}`);
+    auditar(c, 'tipoCambio.manual.fijar', `cotizaciones/manual-${e.mercado}`);
     return { ok: true };
   },
   quitarCotizacionManual(c, e) {
@@ -553,7 +553,7 @@ export const handlersOtros: {
     t.historial.unshift({ accion: 'quitar', valor: null, antes: t.manual.valor, fecha: null, actualizadoEn: iso(c.ahora), por: c.uid });
     t.manual = null;
     c.e.cotizaciones = { ...c.e.cotizaciones, [e.mercado]: t.referencia };
-    auditar(c, 'tipo-cambio.quitar', `cotizaciones/manual-${e.mercado}`);
+    auditar(c, 'tipoCambio.manual.quitar', `cotizaciones/manual-${e.mercado}`);
     return { ok: true };
   },
   buscarUsuarioPorCorreo(c, e) {

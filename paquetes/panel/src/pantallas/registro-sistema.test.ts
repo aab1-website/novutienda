@@ -24,6 +24,10 @@ describe('nombres de acciones', () => {
     expect(nombreAccion('inventarios.pedido-rechazado')).toMatch(/rechazado por falta de existencia/);
     expect(nombreAccion('pos.algo-nuevo')).toBe('Venta y caja: otra acción');
     expect(nombreAccion('raro')).toBe('Otra acción');
+    expect(nombreAccion('tipoCambio.manual.fijar')).toBe('Tipo de cambio manual cargado');
+    expect(nombreAccion('tipoCambio.manual.quitar')).toBe('Volvió al tipo de cambio del banco central');
+    expect(nombreAccion('tipoCambio.otra')).toBe('Precios: otra acción');
+    expect(ACCIONES_REGISTRO.map((a) => a.codigo)).toEqual(expect.arrayContaining(['tipoCambio.manual.fijar', 'tipoCambio.manual.quitar']));
     // Registros viejos de la consola (antes del 12/11/2026): con nombre, y sin repetir opciones en el filtro.
     expect(nombreAccion('producto.crear')).toBe('Producto creado');
     expect(nombreAccion('producto.editar')).toBe('Producto modificado');
