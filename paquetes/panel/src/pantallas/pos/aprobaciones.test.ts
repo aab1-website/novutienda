@@ -157,3 +157,34 @@ describe('aprobaciones: lista viva (A-01)', () => {
     expect(e.api.llamadas.filter((l) => l.nombre === 'listarVentas').length).toBe(antes + 1);
   });
 });
+
+describe('aprobaciones: anulaciones, rechazo y quién la pide', () => {
+  async function ventaConSolicitud(e: Entorno): Promise<string> {
+    const ventaId = uuid();
+    await e.api.llamar('abrirTurno', { turnoId: uuid(), apertura: { BOB: 0 } });
+    await e.api.llamar('confirmarVenta', { requestId: ventaId, carrito: { mercado: 'BO', moneda: 'BOB', lineas: [{ productoId: 'cable-hdmi', cantidad: 1 }] }, pagos: [{ medio: 'efectivo', moneda: 'BOB', monto: 5568 }] });
+    await e.api.llamar('solicitarAnulacion', { ventaId, motivo: 'Cliente devolvió' });
+    return ventaId;
+  }
+
+  it('muestra quién la pidió y el supervisor puede rechazarla con motivo obligatorio; la venta sale de la lista', async () => {
+    const e = crearEntorno('caj');
+    const ventaId = await ventaConSolicitud(e);
+    e.como('sup');
+    render(e.envolver(h(PantallaAprobaciones, { sub: 'anulaciones' })));
+    await screen.findByText('Lo pide: caj@ejemplo.test');
+    expect(screen.queryByText(/u-caj/)).toBeNull();
+    const u = userEvent.setup();
+    await u.click(await screen.findByRole('button', { name: /^Rechazar anulación del recibo/ }));
+    const enviar = screen.getByRole('button', { name: 'Sí, rechazar la anulación' }) as HTMLButtonElement;
+    expect(enviar.disabled).toBe(true);
+    await u.type(screen.getByLabelText(/Motivo del rechazo/), 'La venta es correcta');
+    await u.click(screen.getByRole('button', { name: 'Sí, rechazar la anulación' }));
+    expect(await screen.findByText(/Anulación rechazada/)).toBeTruthy();
+    await screen.findByText('No hay anulaciones pendientes');
+    expect(e.api.llamadas.find((l) => l.nombre === 'rechazarAnulacion')?.entrada).toEqual({ ventaId, motivo: 'La venta es correcta' });
+    const v = (await e.api.llamar('listarVentas', {})).find((x) => x.ventaId === ventaId);
+    expect(v?.estado).toBe('confirmada');
+    expect(v?.rechazoAnulacion?.motivo).toBe('La venta es correcta');
+  });
+});
