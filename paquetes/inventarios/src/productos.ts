@@ -224,7 +224,7 @@ export interface CambiosProducto {
 }
 
 /** Escrituras de una edición de la ficha (sin tocar el stock). Devuelve el resumen de la auditoría. */
-export async function prepararEdicion(t: Trabajo, productoId: string, c: CambiosProducto, inyectada?: ConfiguracionComercial): Promise<Record<string, number | string>> {
+export async function prepararEdicion(t: Trabajo, productoId: string, c: CambiosProducto, inyectada?: ConfiguracionComercial, cantidadTienda?: number): Promise<Record<string, number | string>> {
   const prod = await t.lector.leer('productos', productoId);
   if (prod === undefined) throw new NoEncontrado(`Producto inexistente: ${productoId}`);
   const tienda = await t.lector.leer('existencias', idExistencia(productoId, UBICACION_DISPONIBILIDAD));
@@ -294,13 +294,14 @@ export async function prepararEdicion(t: Trabajo, productoId: string, c: Cambios
   t.escribir({ ruta: ruta(t.tenantId, 'productos', productoId), modo: 'set', datos: nuevo });
   // La disponibilidad pública depende de `activo`: se recalcula con la misma regla que el resto de operaciones.
   const stockTotal = nuevo['stockTotal'];
-  const cantidadTienda = typeof tienda?.['cantidad'] === 'number' ? tienda['cantidad'] : 0;
+  // `cantidadTienda` la fija quien ya movió el stock en esta misma operación (la lectura de arriba es la de antes del movimiento).
+  const enTienda = cantidadTienda ?? (typeof tienda?.['cantidad'] === 'number' ? tienda['cantidad'] : 0);
   t.escribir({
     ruta: ruta(t.tenantId, 'existenciasPublicas', productoId),
     modo: 'set',
     datos: {
       productoId,
-      disponible: esDisponible({ activo: nuevo['activo'] === true, ...(typeof stockTotal === 'number' ? { stockTotal } : {}) }, cantidadTienda),
+      disponible: esDisponible({ activo: nuevo['activo'] === true, ...(typeof stockTotal === 'number' ? { stockTotal } : {}) }, enTienda),
       version: nuevo['version'],
     },
   });

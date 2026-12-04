@@ -1,7 +1,7 @@
 import { avisoDesproporcion, esCategoriaValida, excedeTopeCentavos, mensajeCategoriaInvalida, mensajeCostoSobreTope, mensajeGuardadoInvalido, mensajePrecioSobreTope, monedaCostoDe, type CambioProductoCambiado, type ConfiguracionComercial, type TransaccionIdentidad, type TransaccionMin } from '@novutienda/nucleo';
 import { claveDePrecio, resolverComercial } from './comercial.js';
 import { EntradaInvalida, ErrorInventario, SinPermiso } from './errores.js';
-import { esProductoId, esSku, exigirSegmento, identificadorParaAlta, exigirTenant, UBICACIONES } from './ids.js';
+import { esProductoId, esSku, exigirSegmento, identificadorParaAlta, exigirTenant, ruta, UBICACIONES } from './ids.js';
 import { Lector, type Autor, type Datos } from './motor.js';
 import { ejecutarOperacion, exigirAutor, PERMISOS, type ResultadoOperacion } from './operacion.js';
 import { leerCupo, prepararEdicion, prepararProductoNuevo, reservarLimite, validarEntradaProducto, type CambiosProducto, type EntradaProducto, type ProductoValido } from './productos.js';
@@ -118,6 +118,11 @@ function aliasDe(comercial: ConfiguracionComercial): Readonly<Record<string, rea
 /** Nombre de la columna de precio de un mercado en la exportación (`precioBO`). */
 export const columnaDePrecio = (idMercado: string): string => `precio${idMercado}`;
 const COLUMNAS_STOCK = { stockTienda: UBICACIONES[0], stockDeposito1: UBICACIONES[1], stockDeposito2: UBICACIONES[2] } as const;
+const columnaDeStock = (ubicacionId: string | undefined): string => Object.entries(COLUMNAS_STOCK).find(([, u]) => u === ubicacionId)?.[0] ?? 'stockTienda';
+const NOMBRES_UBICACION: Readonly<Record<string, string>> = { [UBICACIONES[0]]: 'Tienda', [UBICACIONES[1]]: 'Depósito 1', [UBICACIONES[2]]: 'Depósito 2' };
+const nombreDeUbicacion = (ubicacionId: string): string => NOMBRES_UBICACION[ubicacionId] ?? ubicacionId;
+/** Marca (documento de `operaciones`) de que esta importación ya cargó el stock inicial de un producto existente: hace idempotente el reintento. */
+const idCargaStock = (raiz: string, productoId: string): string => `${raiz}__carga-stock__${productoId}`;
 /** Nombres que sugieren stock pero no son columnas de carga: se avisa que se ignoran. */
 const SUENA_A_STOCK = new Set(['stock', 'existencias', 'existencia', 'cantidad', 'almacen', 'ubicacion', 'deposito', 'tienda']);
 
@@ -452,6 +457,8 @@ interface PlanFila {
   cambios: string[];
   producto?: ProductoValido;
   edicion?: CambiosProducto;
+  /** Carga inicial de un producto que ya existe sin movimientos ni stock: se ingresa como la de un producto nuevo. */
+  stockInicial?: readonly { readonly ubicacionId: string; readonly cantidad: number }[];
 }
 
 function avisosDesproporcion(comercial: ConfiguracionComercial, precioDe: (idMercado: string) => number | undefined): string[] {
@@ -470,7 +477,7 @@ const sinCeros = (t: string): string => t.replace(/^0+/, '');
 const TEXTO_CEROS = 'no coincide con el SKU del producto: Excel quitó ceros a la izquierda; formatee la columna SKU como texto en Excel';
 const nombreComparable = (t: string): string => t.trim().replace(/\s+/g, ' ').toLowerCase();
 
-async function planificarFila(lector: Lector, fila: FilaLeida, comercial: ConfiguracionComercial, asignados: Set<string>, catalogo: readonly ProductoCatalogo[]): Promise<PlanFila> {
+async function planificarFila(lector: Lector, fila: FilaLeida, comercial: ConfiguracionComercial, asignados: Set<string>, catalogo: readonly ProductoCatalogo[], raiz?: string): Promise<PlanFila> {
   const d = fila.datos;
   const plan: PlanFila = {
     fila, id: fila.id, accion: 'error', errores: [...fila.errores], advertencias: [...fila.advertencias], cambios: [],
@@ -574,8 +581,24 @@ async function planificarFila(lector: Lector, fila: FilaLeida, comercial: Config
     return plan;
   }
   // Producto existente: se actualiza solo lo que el archivo trae y difiere; una celda vacía no borra nada.
-  // El stock de un producto que ya existe no se toca (y así un reintento tras un corte no falla por lo ya creado).
-  if (fila.stock.length > 0) plan.advertencias.push('stock ignorado: el producto ya existe; su stock se mueve con ingreso, traspaso o ajuste');
+  // Carga inicial (solo ella admite columnas de stock): un producto que ya existe pero nunca se movió (p. ej. el catálogo se copió
+  // antes) recibe su stock como un ingreso. Si ya tiene movimientos o existencias, el stock no se toca: se rechaza la fila.
+  if (fila.stock.length > 0) {
+    const col = columnaDeStock(fila.stock[0]?.ubicacionId);
+    if ((d.conSerie ?? previo['conSerie'] === true) === true) {
+      plan.errores.push(ERR(col, 'un producto con serie no admite carga de stock por CSV (use el ingreso con series)'));
+    } else if (typeof previo['stockTotal'] !== 'number') {
+      plan.errores.push(ERR(col, 'este producto no lleva control de stock, así que no se le pueden cargar existencias; quite las columnas de stock de su fila'));
+    } else if (previo['conMovimientos'] === true || previo['stockTotal'] !== 0) {
+      // Reintento del mismo archivo tras un corte: el stock de esta fila ya lo cargó esta misma importación.
+      const yaCargado = raiz !== undefined && (await lector.leer('operaciones', idCargaStock(raiz, plan.id))) !== undefined;
+      if (yaCargado) plan.advertencias.push('el stock inicial de esta fila ya se cargó en este mismo intento; no se repite');
+      else plan.errores.push(ERR(col, 'el producto ya tiene movimientos de inventario; cargue la mercadería con Inventario › Ingreso'));
+    } else {
+      plan.stockInicial = fila.stock;
+      plan.advertencias.push(`Se cargará stock inicial: ${fila.stock.map((x) => `${nombreDeUbicacion(x.ubicacionId)} ${String(x.cantidad)}`).join(', ')}`);
+    }
+  }
   if (d.sku !== undefined && d.sku !== previo['sku']) {
     // Excel quita los ceros a la izquierda de una celda numérica (`00123` llega como `123`): no se pueden recuperar.
     const perdioCeros = typeof previo['sku'] === 'string' && /^\d+$/.test(d.sku) && /^0+\d+$/.test(previo['sku']) && previo['sku'].replace(/^0+/, '') === d.sku.replace(/^0+/, '');
@@ -631,8 +654,8 @@ async function planificarFila(lector: Lector, fila: FilaLeida, comercial: Config
     plan.errores.push(ERR('categoria', mensajeGuardadoInvalido(`La categoría guardada «${catGuardada}»`, mensajeCategoriaInvalida(catGuardada))));
   }
   if (plan.errores.length > 0) return plan;
-  plan.accion = plan.cambios.length > 0 ? 'actualizar' : 'sin-cambios';
-  if (plan.accion === 'actualizar') plan.edicion = c;
+  plan.accion = plan.cambios.length > 0 || plan.stockInicial !== undefined ? 'actualizar' : 'sin-cambios';
+  if (plan.cambios.length > 0) plan.edicion = c;
   return plan;
 }
 
@@ -653,7 +676,7 @@ async function leer(
  */
 export async function simularImportacionCsv(
   tx: LecturaSinBloqueo,
-  e: { tenantId: string; por: Autor; csv: FuenteTabla; cargaInicial?: boolean; comercial?: ConfiguracionComercial; catalogo: LeerCatalogo },
+  e: { tenantId: string; por: Autor; csv: FuenteTabla; cargaInicial?: boolean; comercial?: ConfiguracionComercial; catalogo: LeerCatalogo; operacionId?: string },
 ): Promise<Simulacion> {
   const por = exigirAutor(e.por);
   if (!PERMISOS.importacion.includes(por.rol)) throw new SinPermiso(`El rol ${por.rol} no puede ejecutar importar-csv`);
@@ -664,7 +687,7 @@ export async function simularImportacionCsv(
   const filas: FilaSimulada[] = [];
   const asignados = new Set(lectura.filas.map((f) => f.id).filter((x) => x !== ''));
   for (const f of lectura.filas) {
-    const p = await planificarFila(lector, f, comercial, asignados, catalogo);
+    const p = await planificarFila(lector, f, comercial, asignados, catalogo, e.operacionId);
     if (p.accion === 'crear') {
       if (usado + creados >= tope) {
         p.accion = 'error';
@@ -695,7 +718,7 @@ interface ResultadoLote {
 /** Aplica una tanda de filas en UNA transacción (todo o nada dentro de la tanda). Relee el estado: no confía en la simulación. */
 async function importarLote(
   tx: TransaccionIdentidad,
-  e: { tenantId: string; operacionId: string; por: Autor; cargaInicial: boolean; filas: readonly FilaLeida[]; comercial: ConfiguracionComercial; reservados: ReadonlySet<string>; catalogo: readonly ProductoCatalogo[] },
+  e: { tenantId: string; operacionId: string; por: Autor; cargaInicial: boolean; filas: readonly FilaLeida[]; comercial: ConfiguracionComercial; reservados: ReadonlySet<string>; catalogo: readonly ProductoCatalogo[]; raiz?: string },
 ): Promise<ResultadoOperacion<Datos>> {
   return ejecutarOperacion(tx, {
     tenantId: e.tenantId,
@@ -712,7 +735,7 @@ async function importarLote(
       // Las claves que el archivo trae explícitas (de cualquier tanda) y las ya generadas en esta tanda no se reparten dos veces.
       const asignados = new Set(e.reservados);
       for (const f of e.filas) {
-        const p = await planificarFila(t.lector, f, e.comercial, asignados, e.catalogo);
+        const p = await planificarFila(t.lector, f, e.comercial, asignados, e.catalogo, e.raiz ?? e.operacionId);
         if (p.accion === 'crear') asignados.add(p.id);
         planes.push(p);
       }
@@ -727,6 +750,8 @@ async function importarLote(
       if (nuevas.length > 0) await reservarLimite(t, 'productos', nuevas.length);
       const cambios: { productoId: string; cambio: CambioProductoCambiado }[] = [];
       const resultado: ResultadoLote = { creados: 0, actualizados: 0, sinCambios: 0, productos: [] };
+      let conStock = 0;
+      let unidadesStock = 0;
       for (const p of planes) {
         if (p.accion === 'crear' && p.producto !== undefined) {
           await prepararProductoNuevo(t, p.producto, UBICACIONES);
@@ -734,9 +759,21 @@ async function importarLote(
           cambios.push({ productoId: p.id, cambio: 'creado' });
           resultado.creados += 1;
           resultado.productos.push(p.id);
-        } else if (p.accion === 'actualizar' && p.edicion !== undefined) {
-          await prepararEdicion(t, p.id, p.edicion, e.comercial);
-          cambios.push({ productoId: p.id, cambio: p.cambios.length === 1 && p.cambios[0] === 'precioUSD' ? 'precio' : 'editado' });
+        } else if (p.accion === 'actualizar') {
+          if (p.stockInicial !== undefined) {
+            // Mismo camino que el ingreso de mercadería: movimientos `ingreso` con referencia `carga-inicial`, evento y auditoría de la tanda.
+            for (const s of p.stockInicial) await t.cargar(p.id, s.ubicacionId);
+            for (const s of p.stockInicial) t.mover(p.id, s.ubicacionId, s.cantidad, { tipo: 'ingreso' });
+            // La edición (si el archivo también cambia la ficha) parte del producto ya movido: no pisa su stock ni su marca de movimientos.
+            t.producto(p.id)['conMovimientos'] = true;
+            t.escribir({ ruta: ruta(t.tenantId, 'operaciones', idCargaStock(e.raiz ?? e.operacionId, p.id)), modo: 'create', datos: { tipo: 'carga-inicial-stock', productoId: p.id, operacionId: e.operacionId } });
+            conStock += 1;
+            unidadesStock += p.stockInicial.reduce((n, x) => n + x.cantidad, 0);
+          }
+          if (p.edicion !== undefined) {
+            await prepararEdicion(t, p.id, p.edicion, e.comercial, p.stockInicial === undefined ? undefined : t.existencia(p.id, UBICACIONES[0]).cantidad);
+            cambios.push({ productoId: p.id, cambio: p.cambios.length === 1 && p.cambios[0] === 'precioUSD' ? 'precio' : 'editado' });
+          }
           resultado.actualizados += 1;
           resultado.productos.push(p.id);
         } else resultado.sinCambios += 1;
@@ -745,6 +782,7 @@ async function importarLote(
         resultado: { ...resultado },
         referencia: e.cargaInicial ? { tipo: 'carga-inicial', id: e.operacionId } : { tipo: 'importacion', id: e.operacionId },
         tipoMovimiento: 'ingreso',
+        ...(conStock > 0 ? { resumen: { productosConStockInicial: conStock, unidadesStockInicial: unidadesStock } } : {}),
         cambiosProducto: cambios,
       };
     },
@@ -820,8 +858,8 @@ export async function importarCsvPorLotes(
   const leerCat: LeerCatalogo = () => Promise.resolve(catalogo);
   const simulacion =
     e.lectura !== undefined
-      ? await simularImportacionCsv(e.lectura, { tenantId: e.tenantId, por, csv: e.csv, cargaInicial, comercial, catalogo: leerCat })
-      : await db.runTransaction((tx) => simularImportacionCsv(tx, { tenantId: e.tenantId, por, csv: e.csv, cargaInicial, comercial, catalogo: leerCat }));
+      ? await simularImportacionCsv(e.lectura, { tenantId: e.tenantId, por, csv: e.csv, cargaInicial, comercial, catalogo: leerCat, operacionId: e.operacionId })
+      : await db.runTransaction((tx) => simularImportacionCsv(tx, { tenantId: e.tenantId, por, csv: e.csv, cargaInicial, comercial, catalogo: leerCat, operacionId: e.operacionId }));
   if (simulacion.resumen.errores > 0 && e.omitirErrores !== true) {
     throw new EntradaInvalida(`El archivo tiene ${String(simulacion.resumen.errores)} fila(s) con errores; corríjalas o importe omitiéndolas`, detalleErrores(simulacion.filas).slice(0, 50));
   }
@@ -864,7 +902,7 @@ export async function importarCsvPorLotes(
     }
     try {
       const r = await db.runTransaction((tx) =>
-        importarLote(tx, { tenantId: e.tenantId, operacionId: `${e.operacionId}-l${String(i + 1)}`, por, cargaInicial, filas: lote, comercial, reservados, catalogo }),
+        importarLote(tx, { tenantId: e.tenantId, operacionId: `${e.operacionId}-l${String(i + 1)}`, por, cargaInicial, filas: lote, comercial, reservados, catalogo, raiz: e.operacionId }),
       );
       const x = r.resultado as unknown as ResultadoLote;
       total.creados += x.creados;

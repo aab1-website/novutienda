@@ -133,7 +133,7 @@ Sirve para cargar muchos productos a la vez desde una planilla de Excel, y para 
 
 **Cargar productos (solo administrador)**
 
-1. Marque «Es la carga inicial: el archivo trae existencias» solo la primera vez, para cargar también las existencias de productos nuevos. En una actualización normal déjela sin marcar: el archivo no modifica las existencias.
+1. Marque «Es la carga inicial: el archivo trae existencias» solo la primera vez, para cargar también las existencias de productos nuevos y de productos ya creados que aún no tienen movimientos ni existencias (si ya tienen movimientos, esa fila se rechaza y la mercadería se carga con Inventario › Ingreso). En una actualización normal déjela sin marcar: el archivo no modifica las existencias.
 2. En «Archivo de productos (CSV o Excel)» elija su archivo. Acepta .xlsx (no el Excel antiguo .xls) o .csv. Se muestra el peso máximo y el máximo de filas.
 3. Cada producto se reconoce por su SKU: si ya existe se actualiza, si no se crea. Una fila sin SKU es un error.
 4. El panel hace primero una **simulación**: «Simulación: así quedaría el inventario». Dice cuántos productos se crearán, cuántos se actualizarán, cuántos quedan sin cambios y cuántos tienen error. Nada se guarda todavía. Cada fila indica su «Acción» y, si tiene error, el motivo.
