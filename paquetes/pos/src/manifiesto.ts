@@ -11,6 +11,7 @@ const ACCIONES_POS: readonly (readonly [string, readonly Rol[]])[] = [
   ['resolverAprobacion', ['sup', 'adm']],
   ['solicitarAnulacion', ['caj', 'sup', 'adm']],
   ['aprobarAnulacion', ['sup', 'adm']],
+  ['rechazarAnulacion', ['sup', 'adm']],
   ['registrarMovimientoCaja', ['caj', 'sup', 'adm']],
   ['cobrarCredito', ['caj', 'sup', 'adm']],
   ['leerConfig', ['caj', 'sup', 'adm']],
