@@ -74,6 +74,9 @@ export async function rechazarAnulacion(
       if (venta.rechazoAnulacion !== undefined) return venta;
       throw new ErrorPos('anulacion-sin-solicitud', 'La venta no tiene una solicitud de anulación que rechazar');
     }
+    if (solicitud.por === actor.uid || venta.cajeroUid === actor.uid) {
+      throw new ErrorPos('autoaprobacion', 'Nadie puede resolver la anulación de una venta que vendió o que solicitó anular');
+    }
     const rechazoAnulacion = { por: actor.uid, motivo, enMs: ahora, solicitadoPor: solicitud.por, motivoSolicitud: solicitud.motivo };
     tx.set(rutaVenta(tenantId, ventaId), { ...sin(raw, 'solicitudAnulacion'), rechazoAnulacion });
     auditar(tx, tenantId, actor, {

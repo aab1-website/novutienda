@@ -685,6 +685,7 @@ export const handlersPos: {
       if (v.rechazoAnulacion !== undefined) return v;
       throw fallo('anulacion-sin-solicitud');
     }
+    if (s.por === c.uid || v.cajeroUid === c.uid) throw fallo('autoaprobacion', 'Nadie puede resolver la anulación de una venta que vendió o que solicitó anular');
     const resto: Record<string, unknown> = { ...v };
     delete resto['solicitudAnulacion'];
     const n: VentaPos = { ...(resto as unknown as VentaPos), rechazoAnulacion: { por: c.uid, motivo, enMs: c.ahora, solicitadoPor: s.por, motivoSolicitud: s.motivo } };

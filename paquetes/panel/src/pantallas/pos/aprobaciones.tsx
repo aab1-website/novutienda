@@ -72,7 +72,7 @@ function Solicitudes(): JSX.Element {
   const [abierta, setAbierta] = useState<{ a: AprobacionPos; decision: 'aprobar' | 'rechazar' } | null>(null);
   // Solo la fila cuya resolución está en curso dice «Procesando…».
   const [enCurso, setEnCurso] = useState<{ id: string; decision: 'aprobar' | 'rechazar' } | null>(null);
-  const correoDe = (uid: string): string => usuarios.datos?.find((u) => u.uid === uid)?.correo || 'usuario no identificado';
+  const correoDe = (uid: string): string => (usuarios.cargando && !usuarios.datos ? '…' : usuarios.datos?.find((u) => u.uid === uid)?.correo || 'Otra persona');
   const cerrar = (): void => setAbierta(null);
   return (
     <Seccion titulo="Descuentos y créditos por aprobar" acciones={<Boton chico variante="secundario" onClick={lista.recargar}>Actualizar</Boton>}>
@@ -134,11 +134,13 @@ function FilaAnulacion({ v, correo, ocupado, aprobar, rechazar }: {
       {modo === null ? (
         <div class="fila">
           {propia ? (
-            <p class="texto-suave">La vendió o la solicitó usted: la debe aprobar otra persona. Si fue un error, puede rechazarla.</p>
+            <p class="texto-suave">La vendió o la solicitó usted: la debe aprobar o rechazar otra persona.</p>
           ) : (
-            <Boton chico variante="peligro" onClick={() => setModo('aprobar')} etiqueta="Aprobar anulación">Aprobar anulación</Boton>
+            <>
+              <Boton chico variante="peligro" onClick={() => setModo('aprobar')} etiqueta="Aprobar anulación">Aprobar anulación</Boton>
+              <Boton chico variante="secundario" onClick={() => setModo('rechazar')} etiqueta={`Rechazar anulación del recibo ${v.serie}-${String(v.receiptNo).padStart(6, '0')}`}>Rechazar</Boton>
+            </>
           )}
-          <Boton chico variante="secundario" onClick={() => setModo('rechazar')} etiqueta={`Rechazar anulación del recibo ${v.serie}-${String(v.receiptNo).padStart(6, '0')}`}>Rechazar</Boton>
         </div>
       ) : (
         <form class="formulario" onSubmit={(e) => { e.preventDefault(); enviar(); }} noValidate>
@@ -165,7 +167,7 @@ function Anulaciones(): JSX.Element {
   const turno = useCarga(() => api.llamar('turnoActual', {}), []);
   const accion = useAccion();
   const [resultado, setResultado] = useState<string | null>(null);
-  const correoDe = (uid: string): string => usuarios.datos?.find((u) => u.uid === uid)?.correo || 'usuario no identificado';
+  const correoDe = (uid: string): string => (usuarios.cargando && !usuarios.datos ? '…' : usuarios.datos?.find((u) => u.uid === uid)?.correo || 'Otra persona');
   const aprobar = (v: VentaPos, motivo: string): void => {
     setResultado(null);
     void accion.ejecutar(async () => {

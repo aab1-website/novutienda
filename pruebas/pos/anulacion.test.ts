@@ -269,6 +269,16 @@ describe('rechazo de una anulación solicitada', () => {
     expect(await codigo(rechazarAnulacion(e.deps, T, sup, UUID(99), 'no'))).toBe('venta-inexistente');
   });
 
+  it('separación de funciones, igual que al aprobar: quien vendió o solicitó la anulación no la rechaza', async () => {
+    const e = crearEntorno();
+    await abrir(e, sup);
+    await venderP1(e, 3, sup);
+    await solicitarAnulacion(e.deps, T, adm, UUID(3), 'x');
+    expect(await codigo(rechazarAnulacion(e.deps, T, sup, UUID(3), 'mi venta'))).toBe('autoaprobacion');
+    expect(await codigo(rechazarAnulacion(e.deps, T, adm, UUID(3), 'mi solicitud'))).toBe('autoaprobacion');
+    expect(e.db.dato(`tenants/${T}/ventas/${UUID(3)}`)).toMatchObject({ solicitudAnulacion: { por: 'u-adm' } });
+  });
+
   it('es idempotente: repetir el rechazo no cambia nada ni duplica la auditoría; dos rechazos simultáneos dejan uno', async () => {
     const e = crearEntorno();
     await abrir(e);

@@ -17,7 +17,7 @@ import { formatearMonto, textoACentavos } from '../../util/dinero.js';
 import { rangoUltimoMes, validarRango } from '../../util/rango.js';
 
 
-function TurnoVivo({ t, orden, usuarios, alCambiar }: { t: TurnoPos; orden: readonly string[]; usuarios: readonly UsuarioVista[] | undefined; alCambiar: () => void }): JSX.Element {
+function TurnoVivo({ t, orden, usuarios, cargandoUsuarios, alCambiar }: { t: TurnoPos; orden: readonly string[]; usuarios: readonly UsuarioVista[] | undefined; cargandoUsuarios: boolean; alCambiar: () => void }): JSX.Element {
   const { api, usuario } = useApp();
   const accion = useAccion();
   const [motivo, setMotivo] = useState('');
@@ -35,7 +35,7 @@ function TurnoVivo({ t, orden, usuarios, alCambiar }: { t: TurnoPos; orden: read
   return (
     <li class="tarjeta-interna">
       <div class="fila fila-entre">
-        <strong>Turno de {personaDe(t.cajeroUid, usuarios)}</strong>
+        <strong>Turno de {personaDe(t.cajeroUid, usuarios, cargandoUsuarios)}</strong>
         <span class="texto-suave">Abierto {fechaHora(t.abiertoEnMs)}</span>
       </div>
       <Tabla
@@ -86,7 +86,7 @@ function EnVivo(): JSX.Element {
       {turnos.cargando && <Cargando />}
       {turnos.error && <ErrorCarga error={turnos.error} reintentar={turnos.recargar} />}
       {turnos.datos && turnos.datos.length === 0 && <Vacio titulo="No hay turnos abiertos" />}
-      <ul class="lista-simple">{(turnos.datos ?? []).map((t) => <TurnoVivo key={t.turnoId} t={t} orden={orden} usuarios={usuarios.datos ?? undefined} alCambiar={turnos.recargar} />)}</ul>
+      <ul class="lista-simple">{(turnos.datos ?? []).map((t) => <TurnoVivo key={t.turnoId} t={t} orden={orden} usuarios={usuarios.datos ?? undefined} cargandoUsuarios={usuarios.cargando} alCambiar={turnos.recargar} />)}</ul>
     </Seccion>
   );
 }
@@ -124,7 +124,7 @@ function CarritosAbiertosLista(): JSX.Element {
           clave={(k) => k.carritoId}
           columnas={[
             { id: 'etiqueta', titulo: 'Carrito', valor: (k) => k.etiqueta },
-            { id: 'cajero', titulo: 'Cajero', valor: (k) => personaDe(k.cajeroUid, usuarios.datos ?? undefined) },
+            { id: 'cajero', titulo: 'Cajero', valor: (k) => personaDe(k.cajeroUid, usuarios.datos ?? undefined, usuarios.cargando) },
             { id: 'productos', titulo: 'Productos', valor: (k) => k.lineas },
             { id: 'unidades', titulo: 'Unidades', valor: (k) => k.unidades },
             { id: 'antiguedad', titulo: 'Antigüedad', valor: (k) => k.antiguedadMs, celda: (k) => textoAntiguedad(k.antiguedadMs), ordenable: true },
