@@ -756,6 +756,8 @@ async function importarLote(
         if (p.accion === 'crear' && p.producto !== undefined) {
           await prepararProductoNuevo(t, p.producto, UBICACIONES);
           for (const s of p.fila.stock) t.mover(p.producto.id, s.ubicacionId, s.cantidad, { tipo: 'ingreso' });
+          // Misma marca que la carga sobre un producto existente: un reintento tras un corte ve el producto ya creado con su stock y no lo rechaza.
+          if (p.fila.stock.length > 0) t.escribir({ ruta: ruta(t.tenantId, 'operaciones', idCargaStock(e.raiz ?? e.operacionId, p.id)), modo: 'create', datos: { tipo: 'carga-inicial-stock', productoId: p.id, operacionId: e.operacionId } });
           cambios.push({ productoId: p.id, cambio: 'creado' });
           resultado.creados += 1;
           resultado.productos.push(p.id);

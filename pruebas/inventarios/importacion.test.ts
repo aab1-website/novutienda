@@ -151,6 +151,17 @@ describe('importación por lotes', () => {
       expect(doc(db, 'productos', 'lapiz')?.['stockTotal']).toBe(8);
     });
 
+    it('un producto creado con stock por esta misma importación se reconoce al reintentar (sin tanda registrada) y no da error', async () => {
+      const operacionId = op('creado');
+      const csv = `${CAB},stockTienda\nnuevo,N,c,N-1,1,1,5\n`;
+      await importar(csv, { cargaInicial: true, operacionId });
+      const rutaTanda = db.coleccion(`tenants/${T}/operaciones`).find((o) => o.ruta.endsWith(`${operacionId}-l1`))?.ruta ?? '';
+      await db.runTransaction((tx) => { tx.delete(rutaTanda); return Promise.resolve(); });
+      const r = await importar(csv, { cargaInicial: true, operacionId });
+      expect(r.completa).toBe(true);
+      expect(doc(db, 'productos', 'nuevo')?.['stockTotal']).toBe(5);
+    });
+
     it('con cambios de ficha en la misma fila no pisa el stock ni la marca de movimientos', async () => {
       await altaProducto(db, producto('lapiz'));
       await importar(`${CAB},stockTienda\nlapiz,Lapiz nuevo,general,SKU-lapiz,1000,1100,4\n`, { cargaInicial: true });
