@@ -58,7 +58,7 @@ const ACCIONES: Readonly<Record<string, WireHandler>> = {
     return abierto === undefined ? { turno: null } : { turno: abierto, carritos: carritosDeSupervision(c) };
   },
   'pos.misCarritos': async (c) => ({ carritos: await legado(c, 'misCarritos', {}) }),
-  'pos.solicitarAnulacion': igual('solicitarAnulacion'), 'pos.aprobarAnulacion': igual('aprobarAnulacion'),
+  'pos.solicitarAnulacion': igual('solicitarAnulacion'), 'pos.aprobarAnulacion': igual('aprobarAnulacion'), 'pos.rechazarAnulacion': igual('rechazarAnulacion'),
   'pos.registrarMovimientoCaja': igual('registrarMovimientoCaja'), 'pos.cobrarCredito': igual('cobrarCredito'),
   'pos.leerConfig': async (c) => ({ config: await legado(c, 'leerConfigPos', {}) }),
   'pos.guardarConfig': async (c, d) => ({ config: await legado(c, 'guardarConfigPos', d) }),
