@@ -18,6 +18,10 @@
 //     production (DC3): mientras SITIOS_TENANT tenga a lo sumo 1 entrada (--sitios), producción sigue desplegando `hosting` del sitio de T1
 //       y `hosting`/`hosting:sitio` valen. Con más de 1 entrada en --sitios se rechazan `hosting` sin calificar y `hosting:sitio`.
 //       Se cuentan las entradas de --sitios, no las de --solo. `hosting:<id de sitio de tenant>` se rechaza siempre que se pasen sitios.
+// - `verificar --ambiente staging|production [--proyecto <id>] [--sitios "<json>"]` (simulacro, solo lectura) rechaza (código 1) todo
+//   sitio asignado a un tenant que coincida con el sitio POR DEFECTO del proyecto de Firebase (el que se llama igual que el proyecto):
+//   Hosting no lo admite para un comercio y, si no, solo se descubre al reconstruir. El proyecto sale de --proyecto o, por ambiente, de
+//   GCP_PROJECT_ID_STAGING / GCP_PROJECT_ID_PROD. El mensaje nombra la entrada y la clave, nunca el id del sitio ni del proyecto.
 //   Las banderas exigen valor: un valor que empieza con `--` es uso inválido (código 2).
 // - Sin dependencias npm. Los errores nunca imprimen valores, solo la posición y el motivo. Código de salida: 0 bien, 1 inválido, 2 uso.
 import { pathToFileURL } from 'node:url';
@@ -125,6 +129,24 @@ export function validarSolo(ambiente, lista, sitios = []) {
   return problemas;
 }
 
+/**
+ * Avisa de los sitios de tenant que coinciden con el sitio por defecto del proyecto (mismo id que el proyecto).
+ * Devuelve los problemas (vacío = ninguno); nunca incluye el id del sitio ni del proyecto.
+ */
+export function sitiosPorDefecto(sitios, proyecto) {
+  const p = (proyecto ?? '').trim();
+  if (p === '') return [];
+  return sitios
+    .map((s, i) => ({ s, i }))
+    .filter(({ s }) => s.sitio === p)
+    .map(
+      ({ s, i }) =>
+        `entrada ${i + 1} (clave ${s.clave}): su sitio es el sitio por defecto del proyecto y no se puede usar para un comercio. ` +
+        'Cree un sitio propio (por ejemplo, el nombre del comercio) con `firebase hosting:sites:create <sitio>` y asígnelo en la ' +
+        'entrada de SITIOS_TENANT (campo sitio) antes de reconstruir',
+    );
+}
+
 function valor(args, nombre) {
   const i = args.indexOf(`--${nombre}`);
   const v = i > -1 ? args[i + 1] : undefined;
@@ -150,7 +172,17 @@ export function ejecutar(args, env = process.env) {
       if (problemas.length > 0) return { codigo: 1, error: `FIREBASE_DEPLOY_ONLY inválido: ${problemas.join('; ')}` };
       return { codigo: 0, salida: 'FIREBASE_DEPLOY_ONLY válido' };
     }
-    return { codigo: 2, error: 'uso: sitios-tenant.mjs matriz [--clave c] | validar-solo --ambiente <a> --solo "<lista>" [--sitios "<json>"]' };
+    if (sub === 'verificar') {
+      const ambiente = valor(args, 'ambiente');
+      if (!AMBIENTES.includes(ambiente ?? '')) return { codigo: 2, error: 'uso: verificar --ambiente staging|production [--proyecto <id>] [--sitios "<json>"]' };
+      const proyecto = valor(args, 'proyecto') ?? (ambiente === 'production' ? env.GCP_PROJECT_ID_PROD : env.GCP_PROJECT_ID_STAGING);
+      if ((proyecto ?? '').trim() === '') return { codigo: 2, error: 'defina --proyecto o GCP_PROJECT_ID_STAGING / GCP_PROJECT_ID_PROD: sin el proyecto no se puede comprobar el sitio por defecto' };
+      const sitios = parsearSitios(valor(args, 'sitios') ?? env.SITIOS_TENANT);
+      const problemas = sitiosPorDefecto(sitios, proyecto);
+      if (problemas.length > 0) return { codigo: 1, error: `sitio no válido para un comercio: ${problemas.join('; ')}` };
+      return { codigo: 0, salida: 'SITIOS_TENANT: ningún sitio es el sitio por defecto del proyecto' };
+    }
+    return { codigo: 2, error: 'uso: sitios-tenant.mjs matriz [--clave c] | validar-solo --ambiente <a> --solo "<lista>" [--sitios "<json>"] | verificar --ambiente <a> [--proyecto <id>]' };
   } catch (e) {
     if (e instanceof ErrorUso) return { codigo: 2, error: e.message };
     return { codigo: 1, error: e instanceof ErrorSitios ? e.message : 'error inesperado' };
