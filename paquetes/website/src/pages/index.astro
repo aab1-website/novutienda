@@ -15,6 +15,7 @@ import { marcasConRuta, rutaMarca } from '../lib/paginas';
 import { escribirPortada, ordenarPortada, visiblesPortada } from '../lib/portada';
 import { logoParaCompartir } from '../contenido/logo-subido';
 import { enlaceWhatsApp } from '../lib/whatsapp';
+import { motivoVacio } from '../lib/catalogo-vacio';
 
 const { config, carruseles } = contenido;
 const categorias = categoriasNavegables;
@@ -35,7 +36,7 @@ const wa = enlaceWhatsApp(config.whatsappNovuchat, 'Hola, tengo una consulta.');
     <div class="contenedor centrado">
       <span class="etiqueta">Explora por categoría</span>
       <h2 id="titulo-categorias" class="titulo-seccion">Nuestros productos</h2>
-      {productos.length === 0 ? <CatalogoVacio conBoton={false} /> : <p class="subtitulo">Elige una categoría para ver sus modelos y precios actualizados.</p>}
+      {productos.length === 0 ? <CatalogoVacio conBoton={false} motivo={motivoVacio(contenido.productos.length, 0)} /> : <p class="subtitulo">Elige una categoría para ver sus modelos y precios actualizados.</p>}
       {productos.length > 0 && (
         <>
           <CategoriasPortada client:load categorias={categorias.map((c) => ({ id: c.id, nombre: c.nombre, href: rutaCategoria(c.id) }))} items={ordenados.map((p) => ({ id: p.id, categoria: p.categoria }))} />
