@@ -98,18 +98,111 @@ describe('importación por lotes', () => {
     expect(eventos().length - antes).toBe(1);
   });
 
-  it('el sku no se edita y el stock solo entra en la carga inicial de productos nuevos (en uno existente se ignora con aviso)', async () => {
+  it('el sku no se edita y el stock solo entra en la carga inicial; sin la casilla un archivo con stock se rechaza', async () => {
     await altaProducto(db, producto('lapiz'));
     await expect(importar(`${CAB}\nlapiz,x,general,OTRO,1,1\n`)).rejects.toThrow(/1 fila\(s\) con errores/);
     await expect(importar(`${CAB},stockTienda\nnuevo,N,c,N-1,1,1,5\n`)).rejects.toThrow(/solo se admiten en la carga inicial/);
-    const igual = await importar(`${CAB},stockTienda\nlapiz,Producto lapiz,general,SKU-lapiz,1000,1100,5\n`, { cargaInicial: true });
-    expect(igual).toMatchObject({ sinCambios: 1 });
-    expect(igual.simulacion.filas[0]?.advertencias.join(' ')).toMatch(/stock ignorado/);
-    expect(doc(db, 'productos', 'lapiz')?.['stockTotal']).toBe(0);
+    await expect(importar(`${CAB},stockTienda\nlapiz,Producto lapiz,general,SKU-lapiz,1000,1100,5\n`)).rejects.toThrow(/solo se admiten en la carga inicial/);
     await importar(`${CAB},stockTienda,stockDeposito1\nnuevo,N,c,N-1,1,1,5,3\n`, { cargaInicial: true });
     expect(doc(db, 'productos', 'nuevo')?.['stockTotal']).toBe(8);
     expect(db.coleccion(`tenants/${T}/movimientos`).filter((m) => m.datos['productoId'] === 'nuevo')).toHaveLength(2);
     verificarInvariantes(db);
+  });
+
+  describe('carga inicial de un producto que ya existe sin movimientos ni stock', () => {
+    const FILA = `${CAB},stockTienda,stockDeposito1,stockDeposito2\nlapiz,Producto lapiz,general,SKU-lapiz,1000,1100,5,3,\n`;
+    const movs = (id: string) => db.coleccion(`tenants/${T}/movimientos`).filter((m) => m.datos['productoId'] === id);
+
+    it('la simulación avisa «Se cargará stock inicial» y la fila cuenta como actualizar', async () => {
+      await altaProducto(db, producto('lapiz'));
+      const sim = await simular(FILA, ADM, true);
+      expect(sim.resumen).toEqual({ crear: 0, actualizar: 1, sinCambios: 0, errores: 0 });
+      expect(sim.filas[0]?.advertencias).toContain('Se cargará stock inicial: Tienda 5, Depósito 1 3');
+      expect(movs('lapiz')).toHaveLength(0);
+    });
+
+    it('carga el stock como ingreso auditado de carga inicial, con existencias, evento y marca de movimientos', async () => {
+      await altaProducto(db, producto('lapiz'));
+      const r = await importar(FILA, { cargaInicial: true });
+      expect(r).toMatchObject({ completa: true, actualizados: 1, creados: 0 });
+      expect(doc(db, 'productos', 'lapiz')).toMatchObject({ stockTotal: 8, conMovimientos: true });
+      expect(movs('lapiz').map((m) => [m.datos['ubicacionId'], m.datos['delta'], m.datos['tipo']]).sort()).toEqual([['deposito-1', 3, 'ingreso'], ['tienda', 5, 'ingreso']]);
+      expect(movs('lapiz')[0]?.datos['referencia']).toMatchObject({ tipo: 'carga-inicial' });
+      expect(db.coleccion(`tenants/${T}/eventos`).filter((e) => e.datos['tipo'] === 'stock.cambiado')).toHaveLength(2);
+      expect(doc(db, 'existenciasPublicas', 'lapiz')).toMatchObject({ disponible: true });
+      const auditoria = db.coleccion(`tenants/${T}/auditoria`).filter((a) => a.datos['accion'] === 'inventarios.importar-csv');
+      expect(JSON.stringify(auditoria.map((a) => a.datos))).toContain('"productosConStockInicial":1');
+      verificarInvariantes(db);
+    });
+
+    it('es idempotente: repetir con el mismo operacionId, o reintentar tras un corte, no duplica el stock', async () => {
+      await altaProducto(db, producto('lapiz'));
+      const operacionId = op('reintento');
+      await importar(FILA, { cargaInicial: true, operacionId });
+      const otra = await importar(FILA, { cargaInicial: true, operacionId });
+      expect(otra.completa).toBe(true);
+      expect(doc(db, 'productos', 'lapiz')?.['stockTotal']).toBe(8);
+      expect(movs('lapiz')).toHaveLength(2);
+      // Corte: la tanda quedó aplicada pero su registro de operación no se reconoce (otra tanda): la marca del producto evita repetir.
+      const rutaTanda = db.coleccion(`tenants/${T}/operaciones`).find((o) => o.ruta.endsWith(`${operacionId}-l1`))?.ruta ?? '';
+      await db.runTransaction((tx) => { tx.delete(rutaTanda); return Promise.resolve(); });
+      const tras = await importar(FILA, { cargaInicial: true, operacionId });
+      expect(tras.completa).toBe(true);
+      expect(doc(db, 'productos', 'lapiz')?.['stockTotal']).toBe(8);
+    });
+
+    it('un producto creado con stock por esta misma importación se reconoce al reintentar (sin tanda registrada) y no da error', async () => {
+      const operacionId = op('creado');
+      const csv = `${CAB},stockTienda\nnuevo,N,c,N-1,1,1,5\n`;
+      await importar(csv, { cargaInicial: true, operacionId });
+      const rutaTanda = db.coleccion(`tenants/${T}/operaciones`).find((o) => o.ruta.endsWith(`${operacionId}-l1`))?.ruta ?? '';
+      await db.runTransaction((tx) => { tx.delete(rutaTanda); return Promise.resolve(); });
+      const r = await importar(csv, { cargaInicial: true, operacionId });
+      expect(r.completa).toBe(true);
+      expect(doc(db, 'productos', 'nuevo')?.['stockTotal']).toBe(5);
+    });
+
+    it('con cambios de ficha en la misma fila no pisa el stock ni la marca de movimientos', async () => {
+      await altaProducto(db, producto('lapiz'));
+      await importar(`${CAB},stockTienda\nlapiz,Lapiz nuevo,general,SKU-lapiz,1000,1100,4\n`, { cargaInicial: true });
+      expect(doc(db, 'productos', 'lapiz')).toMatchObject({ nombre: 'Lapiz nuevo', stockTotal: 4, conMovimientos: true });
+      expect(doc(db, 'existenciasPublicas', 'lapiz')).toMatchObject({ disponible: true });
+      verificarInvariantes(db);
+    });
+
+    it('un producto con movimientos rechaza la fila (error, no aviso) y no escribe nada', async () => {
+      await altaProducto(db, producto('lapiz'));
+      await importar(FILA, { cargaInicial: true });
+      const antes = movs('lapiz').length;
+      const sim = await simular(FILA, ADM, true);
+      expect(sim.filas[0]).toMatchObject({ accion: 'error' });
+      expect(sim.filas[0]?.errores[0]).toEqual({ columna: 'stockTienda', motivo: 'el producto ya tiene movimientos de inventario; cargue la mercadería con Inventario › Ingreso' });
+      await expect(importar(FILA, { cargaInicial: true, operacionId: op('otro') })).rejects.toThrow(/1 fila\(s\) con errores/);
+      expect(movs('lapiz')).toHaveLength(antes);
+      expect(doc(db, 'productos', 'lapiz')?.['stockTotal']).toBe(8);
+    });
+
+    it('un producto que no controla stock rechaza la fila con su causa', async () => {
+      await altaProducto(db, producto('servicio', { controlaStock: false }));
+      const sim = await simular(`${CAB},stockTienda\nservicio,Producto servicio,general,SKU-servicio,1000,1100,2\n`, ADM, true);
+      expect(sim.filas[0]).toMatchObject({ accion: 'error' });
+      expect(sim.filas[0]?.errores[0]).toEqual({ columna: 'stockTienda', motivo: 'este producto no lleva control de stock, así que no se le pueden cargar existencias; quite las columnas de stock de su fila' });
+    });
+
+    it('un producto con stock distinto de cero aunque sin marca de movimientos también se rechaza', async () => {
+      await altaProducto(db, producto('lapiz'));
+      const r = `tenants/${T}/productos/lapiz`;
+      const datos = db.coleccion(`tenants/${T}/productos`).find((d) => d.ruta === r)?.datos ?? {};
+      db.poner(r, { ...datos, stockTotal: 3 });
+      const sim = await simular(FILA, ADM, true);
+      expect(sim.filas[0]?.errores[0]).toEqual({ columna: 'stockTienda', motivo: 'el producto ya tiene movimientos de inventario; cargue la mercadería con Inventario › Ingreso' });
+    });
+
+    it('un producto con serie sigue sin admitir stock por planilla', async () => {
+      await altaProducto(db, producto('cel', { conSerie: true }));
+      const sim = await simular(`${CAB},stockTienda\ncel,Producto cel,general,SKU-cel,1000,1100,2\n`, ADM, true);
+      expect(sim.filas[0]?.errores[0]?.motivo).toMatch(/un producto con serie no admite carga de stock/);
+    });
   });
 
   it('con errores rechaza todo y no escribe; con omitirErrores aplica el resto', async () => {

@@ -34,9 +34,9 @@ describe('4.4.1 registro: SKU, series y usuario', () => {
     expect(fila?.slice(8)).toEqual(['SN-1 SN-2', 'ana@ejemplo.test (Supervisor)', undefined]);
     expect(filasCsvMovimientos([{ ...mov, delta: -1 }], [producto], usuarios)[0]?.[6]).toBe('Salida');
   });
-  it('el usuario sale con su correo y, si no se sabe, con el uid y el rol', () => {
+  it('el usuario sale con su correo y, si no se sabe, «Otra persona» y el rol', () => {
     expect(quienFue(mov, usuarios)).toBe('ana@ejemplo.test (Supervisor)');
-    expect(quienFue(mov, [])).toBe('u-sup (Supervisor)');
+    expect(quienFue(mov, [])).toBe('Otra persona (Supervisor)');
   });
   it('la tabla muestra las columnas SKU y Series', async () => {
     const e = crearEntorno('adm');

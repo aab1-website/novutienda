@@ -9,6 +9,7 @@
 import { parDe, tieneTipoCambio, type ConfiguracionComercial } from '../tenant/mercados.js';
 import { esTenantIdValido } from '../tenant/tenant.js';
 import type { Rol } from '../registro/tipos.js';
+import type { TransaccionAuditoria } from '../auditoria/registrar.js';
 import { anclaParaEscribir, decidirCotizacionDe, type Decision, type EntradaDecision } from './decidir.js';
 import { diasEntre, diasHabilesEntre, hoyEn, type EsFeriado } from './fechas.js';
 import { esFechaIso } from './texto.js';
@@ -25,6 +26,11 @@ export interface TransaccionCotizaciones {
   establecer(ruta: string, datos: Documento): void;
   /** Crea; falla si ya existe (historial inmutable). */
   crear(ruta: string, datos: Documento): void;
+  /**
+   * La misma transacción vista como auditoría (`create`, `nuevoId`, `marcaTiempoServidor`). Las cargas manuales la exigen:
+   * auditan dentro de la transacción del cambio; un almacén sin ella las rechaza antes de escribir.
+   */
+  readonly auditoria?: TransaccionAuditoria;
 }
 
 export interface AlmacenCotizaciones {

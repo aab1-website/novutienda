@@ -259,7 +259,7 @@ export function ImportarExportar(): JSX.Element {
           <div class="formulario">
             <Casilla etiqueta="Es la carga inicial: el archivo trae existencias" marcado={inicial} onCambio={alternarInicial} deshabilitado={importacion.ocupado || simulacion.ocupado} />
             <p class="ayuda">
-              Márquela solo la primera vez, para cargar las existencias de productos nuevos con {COLUMNAS_STOCK.map((c) => c.nombre).join(', ')}. En una actualización normal déjela sin marcar: el archivo no modifica el stock y un archivo con esas columnas se rechaza.
+              Márquela solo la primera vez, para cargar las existencias de productos nuevos, o de productos ya creados que aún no tienen movimientos ni existencias, con {COLUMNAS_STOCK.map((c) => c.nombre).join(', ')}. En una actualización normal déjela sin marcar: el archivo no modifica el stock y un archivo con esas columnas se rechaza.
             </p>
             <div class="campo">
               <label for={idArchivo}>Archivo de productos (CSV o Excel)</label>

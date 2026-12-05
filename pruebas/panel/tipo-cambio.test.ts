@@ -15,7 +15,8 @@ class Almacen implements AlmacenCotizaciones {
   }
   async transaccion<T>(fn: (tx: TransaccionCotizaciones) => Promise<T>): Promise<T> {
     const pend: (() => void)[] = [];
-    const r = await fn({ leer: (x) => this.leer(x), establecer: (x, d) => void pend.push(() => void this.docs.set(x, d)), crear: (x, d) => void pend.push(() => void this.docs.set(x, d)) });
+    const auditoria = { create: (x: string, d: Documento) => void pend.push(() => void this.docs.set(x, d)), nuevoId: () => `aud-${this.docs.size}-${pend.length}`, marcaTiempoServidor: () => 'ts' };
+    const r = await fn({ auditoria, leer: (x) => this.leer(x), establecer: (x, d) => void pend.push(() => void this.docs.set(x, d)), crear: (x, d) => void pend.push(() => void this.docs.set(x, d)) });
     pend.forEach((p) => p());
     return r;
   }

@@ -44,6 +44,11 @@ function reciboParaRespaldo(id: string, dato: unknown): Recibo {
 }
 
 const RECIBO_ID = ID;
+/** Teléfono escrito al preparar el mensaje: formato libre con un «+» inicial; el envío exige de 6 a 15 dígitos. No se guarda en el recibo. */
+const TELEFONO = z.string().max(30).regex(/^\+?[\d\s\-()]*$/u).refine((t) => {
+  const n = t.replace(/\D/gu, '').length;
+  return n === 0 || (n >= 6 && n <= 15);
+}, 'El teléfono debe tener de 6 a 15 dígitos.');
 const FECHA = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
 
 async function leerRecibo(c: Contexto, reciboId: string): Promise<Recibo> {
@@ -143,10 +148,10 @@ export const accionesRecibos: TablaImplementaciones = {
   }),
   /** Genera el PDF, lo guarda en una ruta privada y devuelve el enlace `wa.me` para que la persona lo envíe. */
   enviarRecibo: accion({
-    esquema: objeto({ reciboId: RECIBO_ID, codigoPais: z.string().regex(/^\d{1,3}$/).optional() }),
+    esquema: objeto({ reciboId: RECIBO_ID, codigoPais: z.string().regex(/^\d{1,3}$/).optional(), telefono: TELEFONO.optional() }),
     ejecutar: async (c, d) => {
       const recibo = await leerRecibo(c, d.reciboId);
-      const base = { tenantId: c.tenantId, reciboId: d.reciboId, actor: actorPos(c), ahora: () => new Date(c.e.ahora()).toISOString() };
+      const base = { tenantId: c.tenantId, reciboId: d.reciboId, actor: actorPos(c), ...(d.telefono !== undefined ? { telefono: d.telefono } : {}), ahora: () => new Date(c.e.ahora()).toISOString() };
       let pdf: Uint8Array;
       try {
         pdf = generarPdfRecibo(recibo);

@@ -57,10 +57,19 @@ function almacenConLimite(c: Contexto): AlmacenCotizaciones {
       let contado = false;
       const contar = async (): Promise<void> => { if (!contado) { contado = true; await limitar(c); } };
       const escrituras: Array<() => void> = [];
+      const aud = tx.auditoria;
       const r = await fn({
         leer: (ruta) => tx.leer(ruta),
         establecer: (ruta, datos) => { escrituras.push(() => tx.establecer(ruta, datos)); },
         crear: (ruta, datos) => { escrituras.push(() => tx.crear(ruta, datos)); },
+        // La auditoría va con el resto de las escrituras: se difiere y cuenta para el cupo igual que ellas.
+        ...(aud === undefined ? {} : {
+          auditoria: {
+            create: (ruta: string, datos: Readonly<Record<string, unknown>>) => { escrituras.push(() => aud.create(ruta, datos)); },
+            nuevoId: (coleccion: string) => aud.nuevoId(coleccion),
+            marcaTiempoServidor: () => aud.marcaTiempoServidor(),
+          },
+        }),
       });
       if (escrituras.length > 0) await contar();
       for (const w of escrituras) w();

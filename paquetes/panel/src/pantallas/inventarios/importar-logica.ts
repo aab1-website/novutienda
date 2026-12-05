@@ -129,7 +129,7 @@ export const aplicables = (s: Simulacion['resumen']): number => s.crear + s.actu
 export function lineasConfirmacion(s: Simulacion, omitir: boolean, cargaInicial: boolean): string[] {
   const l = [`${resumenSimulacion(s.resumen)}.`];
   if (omitir) l.push(`Se importan las filas válidas y se omiten ${plural(s.resumen.errores, 'fila con error', 'filas con error')}: esas no entran al inventario.`);
-  if (cargaInicial) l.push('Es la carga inicial: las columnas de existencias sí suman stock a los productos nuevos.');
+  if (cargaInicial) l.push('Es la carga inicial: las columnas de existencias suman stock a los productos nuevos y a los que ya existen sin movimientos ni existencias. Si un producto ya tiene movimientos, esa fila se rechaza.');
   else l.push('El archivo no modifica el stock.');
   l.push('Las filas se aplican por tandas; si alguna falla, lo ya aplicado queda y se puede continuar.');
   return l;

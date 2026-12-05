@@ -22,6 +22,7 @@ export function almacenCotizacionesDesde(db: BaseDatosIdentidad & { readonly fir
     transaccion: (fn) =>
       db.runTransaction((tx) =>
         fn({
+          auditoria: tx,
           leer: (ruta) => leerDoc(tx, ruta),
           establecer: (ruta, datos) => {
             tx.set(ruta, datos);
