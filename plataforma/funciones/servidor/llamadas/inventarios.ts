@@ -708,7 +708,7 @@ export const accionesInventarios: TablaImplementaciones = {
    * celda vacía = sin cambio). Hasta 1000 filas. Con `simular: true` no escribe nada ni usa `operacionId`: devuelve
    * `{ simular: true, simulacion }` con el plan fila por fila. Sin `simular` exige `operacionId` y aplica por tandas
    * (una transacción por tanda, no «todo o nada» entre tandas); ver `importarCsvPorLotes`. El stock solo entra con
-   * `cargaInicial` y solo en productos nuevos sin serie.
+   * `cargaInicial`, en productos sin serie nuevos o ya existentes sin movimientos ni existencias.
    */
   importarProductosCsv: accion({
     maxCaracteres: 2_900_000,

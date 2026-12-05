@@ -38,7 +38,7 @@ export async function leerArchivoImportacion(contenido: Uint8Array, lector?: Lec
   if (contenido.length > MAX_BYTES_ARCHIVO) throw new EntradaInvalida('El archivo supera 2 MB');
   let filas: readonly (readonly string[])[];
   if (esZip(contenido)) {
-    if (lector === undefined) throw new ErrorInventario('failed-precondition', 'La lectura de Excel (.xlsx) no está disponible; use CSV');
+    if (lector === undefined) throw new ErrorInventario('failed-precondition', 'Por ahora no se puede leer archivos Excel (.xlsx) en este servicio. Abra el archivo en Excel, guárdelo como «CSV UTF-8 (delimitado por comas)» y súbalo de nuevo; si el problema sigue, avise a soporte');
     try {
       filas = await lector.leerPrimeraHoja(contenido);
     } catch (e) {
