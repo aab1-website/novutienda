@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { enlacePdfEsDelRecibo } from '../../plataforma/funciones/servidor/llamadas/recibos.js';
+import { accionesRecibos, enlacePdfEsDelRecibo } from '../../plataforma/funciones/servidor/llamadas/recibos.js';
 
 const B = 'bucket-ejemplo.firebasestorage.app';
 const ruta = 'tenants/tenant-a/privado/recibos/recibo-1.pdf';
@@ -23,5 +23,23 @@ describe('enlace firmado del recibo: validación en el borde', () => {
     ['codificación rota', `https://storage.googleapis.com/${B}/%E0%A4%A`],
   ])('rechaza: %s', (_n, enlace) => {
     expect(enlacePdfEsDelRecibo(enlace, B, 'tenant-a', 'recibo-1')).toBe(false);
+  });
+});
+
+describe('teléfono de enviarRecibo: validación en el borde', () => {
+  const ejecutar = async (telefono?: string): Promise<unknown> => {
+    const ctx = { tenantId: 't1', rol: 'adm', sesion: { uid: 'u1' }, e: { firestore: { doc: () => ({ get: () => Promise.reject(new Error('lectura')) }) } } } as never;
+    return accionesRecibos['enviarRecibo']?.ejecutar(ctx, { reciboId: 'recibo-1', ...(telefono !== undefined ? { telefono } : {}) });
+  };
+
+  // Un teléfono válido pasa el esquema y llega a leer el recibo (aquí falla la lectura simulada); uno inválido se rechaza antes.
+  it.each(['70012345', '+591 7001-2345', '(591) 70012345', ''])('acepta %j', async (t) => {
+    await expect(ejecutar(t)).rejects.toThrow('lectura');
+  });
+  it('acepta la entrada sin teléfono', async () => {
+    await expect(ejecutar()).rejects.toThrow('lectura');
+  });
+  it.each(['123', '1234567890123456', 'abc', '7001 2345 x'])('rechaza %j como entrada inválida', async (t) => {
+    await expect(ejecutar(t)).rejects.toMatchObject({ code: 'invalid-argument', message: 'Los datos enviados no son válidos.' });
   });
 });

@@ -6,7 +6,11 @@ import { Alerta, Boton, Campo, fechaHora } from '../../ui/comun.js';
 import { useAvisos } from '../../ui/avisos.js';
 import { useApp } from '../../ui/contexto.js';
 import { useAccion } from '../../ui/hooks.js';
+import { MENSAJE_TELEFONO_ENVIO, telefonoEnvioValido } from './telefono-envio.js';
 import { textoFalloEnvio } from './motivos-envio.js';
+
+export const AVISO_SIN_TELEFONO = 'La venta no tiene teléfono del cliente. Escríbalo arriba y pulse «Preparar WhatsApp».';
+export const AVISO_ANULADO = 'No se envía: el recibo está anulado.';
 
 const MEDIO_TEXTO: Record<string, string> = { efectivo: 'Efectivo', qr: 'QR', transferencia: 'Transferencia', credito: 'Crédito' };
 
@@ -85,14 +89,26 @@ export function AccionesRecibo({ recibo, alCambiar }: { recibo: Recibo; alCambia
   const wa = useAccion();
   const suma = useAccion();
   const [enlace, setEnlace] = useState<string | null>(null);
+  const [telefono, setTelefono] = useState('');
+  const [faltaTelefono, setFaltaTelefono] = useState(false);
+  const anulado = recibo.estado === 'ANULADO';
+  // Sin teléfono en la venta se pide aquí; no se guarda en el recibo, solo se usa para armar este enlace.
+  const pideTelefono = recibo.cliente?.telefono === undefined && !anulado;
+  const errorTelefono = pideTelefono && !telefonoEnvioValido(telefono) ? MENSAJE_TELEFONO_ENVIO : undefined;
   const [factura, setFactura] = useState(recibo.facturaSuma ?? '');
 
   const enviar = (): void => {
+    if (errorTelefono !== undefined) {
+      avisos.error(errorTelefono);
+      return;
+    }
+    const tel = telefono.trim();
     void wa.ejecutar(async () => {
       // El servidor genera y guarda el PDF y devuelve el enlace `wa.me` que la persona abre y envía.
-      const r = await api.llamar('enviarRecibo', { reciboId: recibo.reciboId });
+      const r = await api.llamar('enviarRecibo', { reciboId: recibo.reciboId, ...(pideTelefono && tel !== '' ? { telefono: tel } : {}) });
       setEnlace(r.enlace ?? null);
-      if (r.estado === 'sin_telefono') avisos.info('La venta no tiene teléfono del cliente.');
+      setFaltaTelefono(r.estado === 'sin_telefono');
+      if (r.estado === 'sin_telefono') avisos.info(AVISO_SIN_TELEFONO);
       else if (r.estado === 'fallido') avisos.error(textoFalloEnvio(r));
       else avisos.ok('Enlace de WhatsApp preparado.');
       alCambiar();
@@ -113,7 +129,7 @@ export function AccionesRecibo({ recibo, alCambiar }: { recibo: Recibo; alCambia
         <Boton variante="secundario" onClick={() => window.print()} chico>
           Imprimir
         </Boton>
-        <Boton variante="secundario" onClick={enviar} ocupado={wa.ocupado} deshabilitado={recibo.estado === 'ANULADO'} chico>
+        <Boton variante="secundario" onClick={enviar} ocupado={wa.ocupado} deshabilitado={anulado} chico>
           Preparar WhatsApp
         </Boton>
         {enlace && (
@@ -122,6 +138,11 @@ export function AccionesRecibo({ recibo, alCambiar }: { recibo: Recibo; alCambia
           </a>
         )}
       </div>
+      {pideTelefono && (
+        <Campo etiqueta="Teléfono del cliente" valor={telefono} onInput={(v) => { setTelefono(v); }} inputMode="numeric" maxLength={30} error={errorTelefono} ayuda="Escriba los 8 dígitos de Bolivia o el número con código de país." />
+      )}
+      {faltaTelefono && pideTelefono && <p class="texto-suave">{AVISO_SIN_TELEFONO}</p>}
+      {anulado && <p class="texto-suave">{AVISO_ANULADO}</p>}
       {wa.error && <Alerta>{wa.error}</Alerta>}
       {usuario.rol !== 'caj' && recibo.estado !== 'ANULADO' && (
         <div class="fila fila-alinear">
