@@ -141,6 +141,14 @@ describe('las cinco piezas del primer pase bloquean', () => {
     p.secretos = new Map();
     expect(bloquean(staging(), p)).toEqual(expect.arrayContaining(['secreto:GITHUB_DISPARO_SITIO', 'regla:secreto|GITHUB_DISPARO_SITIO']));
   });
+  it('3b. el secreto de la batería de pruebas existe solo en staging y no bloquea', () => {
+    const s = staging();
+    s.secretos!.set('stg-proyecto-bateria-credenciales-prueba', { ubicacion: 'us-east1', iam: new Set(['sa:novutienda-funciones|roles/secretmanager.secretAccessor']) });
+    const r = evaluarEstados(s, produccion()).filter((d) => /bateria/.test(d.clave));
+    expect(r.length).toBeGreaterThan(0);
+    expect(r.every((d) => !d.bloquea && /batería/.test(d.porque ?? ''))).toBe(true);
+    expect(bloquean(s, produccion())).toEqual([]);
+  });
   it('4. el run.invoker de una función ya creada (firebase-tools solo lo pone al crearla)', () => {
     const p = produccion();
     p.run!.set('api', new Set());

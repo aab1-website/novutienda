@@ -454,6 +454,7 @@ export function cargarListaDocumento(ruta = new URL('../docs/produccion/primer-t
  * Diferencias de staging a producción que NO bloquean, con su porqué. `cuando(prod)` (opcional) debe ser verdadero para que la
  * explicación valga; si no, la diferencia vuelve a bloquear. Lo que no esté aquí y falte en producción, bloquea.
  */
+const BATERIA = 'Solo de staging: contraseñas de las cuentas de prueba de la batería (decisión del 04/12/2026); producción no tiene cuentas de prueba y no debe tenerlo.';
 const MODO_GOOGLE = 'Solo del modo google del constructor del sitio (Cloud Build). En producción el constructor corre en GitHub: `CONSTRUCTOR_SITIO_MODO=google` está prohibido en el Environment `production` y el despliegue falla cerrado con él.';
 export const EXPLICADAS = [
   { categoria: 'iam-proyecto', clave: /^sa:appengine\|roles\/editor$/, porque: 'Producción no da Editor a la cuenta de App Engine (más estricto que staging); ninguna función corre con ella.' },
@@ -474,6 +475,8 @@ export const EXPLICADAS = [
   { categoria: 'secreto', clave: /^(SITIOS_TENANT|SITIO_NEGOCIO_[A-Z0-9_]+)$/, porque: `${MODO_GOOGLE} En producción esos datos viven en los secretos del Environment \`produccion-sitio\` de GitHub.` },
   { categoria: 'iam-secreto', clave: /^(SITIOS_TENANT|SITIO_NEGOCIO_[A-Z0-9_]+)\|/, porque: MODO_GOOGLE },
   { categoria: 'iam-secreto', clave: /\|sa:sitio-constructor\|/, porque: MODO_GOOGLE },
+  { categoria: 'secreto', clave: /^[a-z0-9-]*-bateria-[a-z0-9-]+$/, porque: BATERIA },
+  { categoria: 'iam-secreto', clave: /^[a-z0-9-]*-bateria-[a-z0-9-]+\|/, porque: BATERIA },
   { categoria: 'run-invoker', clave: /^avisoconstruccionsitio\|sa:fn-constructor-sitio\|/, porque: `${MODO_GOOGLE} Es el aviso de fin de build que llama Cloud Build.` },
   { categoria: 'bucket', clave: /^gcf-fuentes-us-central1$/, porque: 'Resto de un despliegue antiguo de staging en us-central1; producción usa solo us-east1.' },
   { categoria: 'hosting', clave: /^predeterminado$/, porque: 'En producción el sitio del tenant puede ser el sitio predeterminado del proyecto; se compara por papel (panel, sitio).', cuando: (prod) => prod.hosting?.has('sitio') },
