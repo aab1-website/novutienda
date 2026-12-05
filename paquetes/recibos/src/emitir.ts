@@ -1,6 +1,6 @@
 import {
   consumir, publicarEvento, registrarAuditoria, validarEvento,
-  type DatosReciboEmitidoV1, type DatosVentaAnuladaV1, type DatosVentaConfirmadaV1, type SobreEvento,
+  type DatosReciboEmitidoV1, type Rol, type DatosVentaAnuladaV1, type DatosVentaConfirmadaV1, type SobreEvento,
 } from '@novutienda/nucleo';
 import { ErrorRecibo } from './errores.js';
 import { plantillaVigente } from './plantilla.js';
@@ -79,6 +79,9 @@ async function emitirDesdeEvento(tx: TransaccionRecibos, evento: SobreEvento, op
   // Si la anulación llegó antes que la venta, el recibo nace ANULADO.
   const pendiente = await tx.leer(rutaAnulacionPendiente(tenantId, d.ventaId));
   const anulacion = pendiente === undefined ? undefined : anulacionDePendiente(pendiente);
+  // El evento no trae el rol de quien vendió: se lee su rol actual del miembro. Si ya no es miembro, queda 'caj' (el rol mínimo; no se inventa uno mayor).
+  const rolDelMiembro = (await tx.leer(`tenants/${tenantId}/miembros/${d.cajeroUid}`))?.['rol'];
+  const rolVendedor: Rol = rolDelMiembro === 'adm' || rolDelMiembro === 'sup' || rolDelMiembro === 'caj' ? rolDelMiembro : 'caj';
   const fecha = fechaLocal(evento.ocurridoEn, opciones.zonaHoraria ?? ZONA_HORARIA_POR_DEFECTO);
   const lineas = lineasDe(d, fecha);
 
@@ -114,8 +117,7 @@ async function emitirDesdeEvento(tx: TransaccionRecibos, evento: SobreEvento, op
     datos: datosEvento,
   });
   registrarAuditoria(tx, {
-    // El evento no trae el rol de quien vendió y el núcleo exige un Rol; 'caj' es el rol mínimo, no un dato del evento.
-    tenantId, uid: d.cajeroUid, rol: 'caj', accion: 'recibos.emitir', ruta,
+    tenantId, uid: d.cajeroUid, rol: rolVendedor, accion: 'recibos.emitir', ruta,
     resumenDespues: { ventaId: d.ventaId, numero, estado: recibo.estado },
   });
 }

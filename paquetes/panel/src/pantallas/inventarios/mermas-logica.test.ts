@@ -37,6 +37,6 @@ describe('paso 29: quién solicitó y quién resuelve', () => {
     expect(TEXTO_MERMA_PROPIA).toBe('La generó usted: la resuelve un supervisor u otro administrador');
     expect(quienSolicito(merma('m', 'solicitada', 'f'), 'u', [])).toBe('Usted');
     expect(quienSolicito(merma('m', 'solicitada', 'f'), 'otro', [{ uid: 'u', correo: 'ana@ejemplo.test' }])).toBe('ana@ejemplo.test');
-    expect(quienSolicito(merma('m', 'solicitada', 'f'), 'otro', [])).toBe('u');
+    expect(quienSolicito(merma('m', 'solicitada', 'f'), 'otro', [])).toBe('Otra persona');
   });
 });

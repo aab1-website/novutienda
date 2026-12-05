@@ -82,7 +82,7 @@ export class EnviadorSimulado implements EnviadorRecibo {
 export async function enviarRecibo(
   ejecutor: EjecutorRecibos,
   enviador: EnviadorRecibo,
-  p: { tenantId: string; reciboId: string; actor: ActorAuditado; enlacePdf?: string; fallaPrevia?: 'pdf_no_generado' | 'firma_enlace' | 'enlace_invalido'; ahora?: () => string },
+  p: { tenantId: string; reciboId: string; actor: ActorAuditado; enlacePdf?: string; telefono?: string; fallaPrevia?: 'pdf_no_generado' | 'firma_enlace' | 'enlace_invalido'; ahora?: () => string },
 ): Promise<ResultadoEnvio | { estado: 'sin_telefono' }> {
   const ruta = rutaRecibo(p.tenantId, p.reciboId);
   const datos = await ejecutor.transaccion((tx) => tx.leer(ruta));
@@ -92,7 +92,8 @@ export async function enviarRecibo(
   if (r.estado === 'ANULADO') throw new AccionNoPermitida('No se envía un comprobante anulado');
 
   let resultado: ResultadoEnvio | { estado: 'sin_telefono' };
-  const telefono = r.cliente?.telefono;
+  // El teléfono de la venta manda; si no hay, se usa el que la persona escribió al preparar el mensaje (no se guarda).
+  const telefono = r.cliente?.telefono ?? (p.telefono !== undefined && p.telefono.trim() !== '' ? p.telefono : undefined);
   if (telefono === undefined) {
     resultado = { estado: 'sin_telefono' };
   } else if (p.fallaPrevia !== undefined || p.enlacePdf === undefined) {

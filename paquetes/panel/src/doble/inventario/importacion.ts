@@ -253,7 +253,19 @@ function planificar(c: Contexto, f: Fila, nuevos: number, asignados: Set<string>
     advertencias.push(...avisosDesproporcion(c, (clave) => d.precios[clave]));
     return { accion: errores.length > 0 ? 'error' : 'crear', errores, advertencias, cambios, id, ...nombreSku };
   }
-  if (f.stock.length > 0) advertencias.push('stock ignorado: el producto ya existe; su stock se mueve con ingreso, traspaso o ajuste');
+  // Como el servidor: en la carga inicial, un producto existente sin movimientos ni stock recibe sus existencias; si no, se rechaza.
+  let cargaStock = false;
+  if (f.stock.length > 0) {
+    const col = (Object.entries(STOCK).find(([, u]) => u === f.stock[0]?.ubicacionId)?.[0]) ?? 'stockTienda';
+    if ((d.conSerie ?? previo.conSerie) === true) errores.push({ columna: col, motivo: 'un producto con serie no admite carga de stock por CSV (use el ingreso con series)' });
+    else if (previo.stockTotal === undefined) errores.push({ columna: col, motivo: 'este producto no lleva control de stock, así que no se le pueden cargar existencias; quite las columnas de stock de su fila' });
+    else if (previo.stockTotal !== 0 || c.e.movimientos.some((m) => m.productoId === previo.id)) errores.push({ columna: col, motivo: 'el producto ya tiene movimientos de inventario; cargue la mercadería con Inventario › Ingreso' });
+    else {
+      cargaStock = true;
+      const nombres: Record<string, string> = { tienda: 'Tienda', 'deposito-1': 'Depósito 1', 'deposito-2': 'Depósito 2' };
+      advertencias.push(`Se cargará stock inicial: ${f.stock.map((x) => `${nombres[x.ubicacionId] ?? x.ubicacionId} ${x.cantidad}`).join(', ')}`);
+    }
+  }
   if (d.sku !== undefined && d.sku !== previo.sku) {
     const perdioCeros = /^\d+$/.test(d.sku) && /^0+\d+$/.test(previo.sku) && previo.sku.replace(/^0+/, '') === d.sku.replace(/^0+/, '');
     errores.push({ columna: 'sku', motivo: perdioCeros ? 'no coincide con el SKU del producto: Excel quitó ceros a la izquierda; formatee la columna SKU como texto en Excel' : 'no se edita una vez creado el producto' });
@@ -286,7 +298,7 @@ function planificar(c: Contexto, f: Fila, nuevos: number, asignados: Set<string>
     errores.push({ columna: 'costo', motivo: mensajeGuardadoInvalido('El costo guardado', mensajeCostoSobreTope(c.e.comercial.monedaCosto ?? MONEDA_COSTO_POR_DEFECTO)) });
   }
   if (errores.length > 0) return { accion: 'error', errores, advertencias, cambios: [], id, ...nombreSku };
-  return { accion: cambios.length > 0 ? 'actualizar' : 'sin-cambios', errores, advertencias, cambios, id, ...nombreSku };
+  return { accion: cambios.length > 0 || cargaStock ? 'actualizar' : 'sin-cambios', errores, advertencias, cambios, id, ...nombreSku };
 }
 
 export function simularImportacionDoble(c: Contexto, e: Entrada<'simularImportacionProductos'>): Simulacion {
@@ -375,6 +387,10 @@ export function importarProductosDoble(c: Contexto, e: Entrada<'importarProducto
         Object.assign(p, Object.fromEntries(Object.entries(directos).filter(([k, v]) => v !== undefined && k !== 'sku')));
         if (Object.keys(precios).length > 0) p.precioUSD = { ...p.precioUSD, ...precios };
         if (costoUSD !== undefined) p.costoUSD = costoUSD;
+        if (f.stock.length > 0) {
+          for (const s of f.stock) p.existencias[s.ubicacionId] += s.cantidad;
+          p.stockTotal = p.existencias.tienda + p.existencias['deposito-1'] + p.existencias['deposito-2'];
+        }
         r.actualizados += 1;
         productos.push(f.id);
       } else r.sinCambios += 1;

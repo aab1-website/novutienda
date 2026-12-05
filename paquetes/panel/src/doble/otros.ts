@@ -140,7 +140,8 @@ export const handlersOtros: {
   enviarRecibo(c, e) {
     const r = recibo(c, e.reciboId);
     if (r.estado === 'ANULADO') throw fallo('accion-no-permitida', 'No se envía un comprobante anulado');
-    const tel = r.cliente?.telefono;
+    if (e.telefono !== undefined && !/^\+?[\d\s\-()]+$/u.test(e.telefono)) throw fallo('entrada-invalida', 'telefono inválido');
+    const tel = r.cliente?.telefono ?? (e.telefono !== undefined && e.telefono.trim() !== '' ? e.telefono : undefined);
     let res: Salida<'enviarRecibo'>;
     if (tel === undefined) res = { estado: 'sin_telefono' };
     else {
@@ -541,7 +542,7 @@ export const handlersOtros: {
     t.manual = { valor: e.valor, fecha, actualizadoEn, por: c.uid };
     t.historial.unshift({ accion: 'fijar', valor: e.valor, antes: previo, fecha, actualizadoEn, por: c.uid });
     c.e.cotizaciones = { ...c.e.cotizaciones, [e.mercado]: { cotizacionId: `${e.mercado}-manual`, par: t.referencia?.par ?? '', valor: e.valor, fecha, fuente: 'manual', estado: 'vigente' } };
-    auditar(c, 'tipo-cambio.fijar', `cotizaciones/manual-${e.mercado}`);
+    auditar(c, 'tipoCambio.manual.fijar', `cotizaciones/manual-${e.mercado}`);
     return { ok: true };
   },
   quitarCotizacionManual(c, e) {
@@ -553,7 +554,7 @@ export const handlersOtros: {
     t.historial.unshift({ accion: 'quitar', valor: null, antes: t.manual.valor, fecha: null, actualizadoEn: iso(c.ahora), por: c.uid });
     t.manual = null;
     c.e.cotizaciones = { ...c.e.cotizaciones, [e.mercado]: t.referencia };
-    auditar(c, 'tipo-cambio.quitar', `cotizaciones/manual-${e.mercado}`);
+    auditar(c, 'tipoCambio.manual.quitar', `cotizaciones/manual-${e.mercado}`);
     return { ok: true };
   },
   buscarUsuarioPorCorreo(c, e) {

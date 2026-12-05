@@ -17,6 +17,7 @@ import {
 } from './movimientos-resumen.js';
 import { nombreAlmacen, OPCIONES_ALMACEN } from './nombres.js';
 import { TablaMovimientos } from './registro.js';
+import { useUsuarios } from './usar-usuarios.js';
 import { useProductos } from './usar-productos.js';
 import './inventario.css';
 
@@ -222,6 +223,7 @@ export function Ingreso(): JSX.Element {
 export function Traspaso(): JSX.Element {
   const { api, usuario } = useApp();
   const prod = useProductos();
+  const usuarios = useUsuarios();
   const movs = useCarga(() => api.llamar('listarMovimientos', { tipo: 'traspaso', limite: 20 }), []);
   const [inicial] = useState<EstadoLineas>(() => ({ almacen: 'deposito-1', destino: 'tienda', filas: [filaVacia()] }));
   const clave = 'inventarios.movimiento.traspaso';
@@ -277,7 +279,7 @@ export function Traspaso(): JSX.Element {
       </Seccion>
       <Seccion titulo="Últimos traspasos">
         {movs.datos && movs.datos.movimientos.length === 0 && <Vacio titulo="Todavía no hay traspasos" />}
-        {movs.datos && movs.datos.movimientos.length > 0 && <TablaMovimientos movs={movs.datos.movimientos} productos={prod.lista} cortada={movs.datos.cortada} />}
+        {movs.datos && movs.datos.movimientos.length > 0 && <TablaMovimientos movs={movs.datos.movimientos} productos={prod.lista} usuarios={usuarios} conNota={false} cortada={movs.datos.cortada} />}
       </Seccion>
     </div>
   );

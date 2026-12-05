@@ -10,6 +10,7 @@ import { autorSistema, textoRol } from '../../util/acciones-auditoria.js';
 import { aCsv, descargarTexto } from '../../util/csv.js';
 import { nombreAlmacen, nombreTipo, OPCIONES_ALMACEN, NOMBRE_TIPO } from './nombres.js';
 import { useProductos } from './usar-productos.js';
+import { useUsuarios } from './usar-usuarios.js';
 
 const TIPOS: { valor: string; texto: string }[] = [{ valor: '', texto: 'Todos' }, ...(Object.entries(NOMBRE_TIPO) as [string, string][]).map(([valor, texto]) => ({ valor, texto }))];
 
@@ -17,14 +18,14 @@ const mensajeCortada = (n: number): string => `Se muestran los primeros ${String
 
 /**
  * Quien hizo el movimiento: el nombre del autor de sistema sin rol («NovuChat (WhatsApp)», «NovuTienda (operador)»); si es
- * una persona, su correo y rol en palabras («Administrador», «Supervisor», «Vendedor»); si no se puede saber (ya no es miembro, o el rol no lista usuarios), su uid y rol.
+ * una persona, su correo y rol en palabras («Administrador», «Supervisor», «Vendedor»); si no se puede saber (ya no es miembro, o el rol no lista usuarios), «Otra persona (rol)»: nunca el uid.
  */
 export function quienFue(m: Pick<MovimientoVista, 'por' | 'rol'>, usuarios: readonly UsuarioVista[]): string {
   const sistema = autorSistema(m.por);
   if (sistema !== undefined) return sistema;
   const u = usuarios.find((x) => x.uid === m.por);
   const nombre = u?.correo ?? null;
-  return nombre !== null && nombre !== '' ? `${nombre} (${textoRol(m.rol)})` : `${m.por} (${textoRol(m.rol)})`;
+  return nombre !== null && nombre !== '' ? `${nombre} (${textoRol(m.rol)})` : `Otra persona (${textoRol(m.rol)})`;
 }
 
 /**
@@ -46,7 +47,7 @@ export const TITULO_NOTA_CLIENTE = 'Nota escrita por el cliente';
 export const notaDelCliente = (m: MovimientoVista): string => ((m as MovimientoConNota).nota ?? '').trim();
 
 /** Tabla de movimientos con búsqueda, filtro por almacén y páginas. Con `cortada`, avisa que la lista no está completa. */
-export function TablaMovimientos({ movs, productos, usuarios = [], cortada = false }: { movs: readonly MovimientoVista[]; productos: readonly ProductoPanel[]; usuarios?: readonly UsuarioVista[]; cortada?: boolean }): JSX.Element {
+export function TablaMovimientos({ movs, productos, usuarios = [], cortada = false, conNota = true }: { movs: readonly MovimientoVista[]; productos: readonly ProductoPanel[]; usuarios?: readonly UsuarioVista[]; cortada?: boolean; conNota?: boolean }): JSX.Element {
   const nombre = (id: string): string => productos.find((p) => p.id === id)?.nombre ?? id;
   const sku = (id: string): string => productos.find((p) => p.id === id)?.sku ?? '';
   return (
@@ -68,7 +69,7 @@ export function TablaMovimientos({ movs, productos, usuarios = [], cortada = fal
         { id: 'cantidad', titulo: 'Cantidad', valor: (m) => m.delta, celda: (m) => (m.delta > 0 ? `+${String(m.delta)}` : String(m.delta)), ordenable: true },
         { id: 'series', titulo: 'Series', valor: (m) => m.series.join(', '), celda: (m) => (m.series.length > 0 ? m.series.join(', ') : '—') },
         { id: 'usuario', titulo: 'Usuario', valor: (m) => quienFue(m, usuarios) },
-        { id: 'nota', titulo: TITULO_NOTA_CLIENTE, valor: notaDelCliente, celda: (m) => (notaDelCliente(m) === '' ? '—' : notaDelCliente(m)) },
+        ...(conNota ? [{ id: 'nota', titulo: TITULO_NOTA_CLIENTE, valor: notaDelCliente, celda: (m: MovimientoVista) => (notaDelCliente(m) === '' ? '—' : notaDelCliente(m)) }] : []),
       ]}
     />
   );
@@ -84,9 +85,8 @@ export function Registro({ productoInicial = '' }: { productoInicial?: string })
   const [productoId, setProductoId] = useState(productoInicial);
   const [filtro, setFiltro] = useState<Record<string, string>>(productoInicial === '' ? {} : { productoId: productoInicial });
   const r = useCarga(() => api.llamar('listarMovimientos', filtro), [filtro]);
-  // Los nombres vienen de `listarUsuarios` (sup y adm). Si no se puede leer, la tabla muestra el uid con el rol.
-  const us = useCarga(() => api.llamar('listarUsuarios', {}).catch((): readonly UsuarioVista[] => []), []);
-  const usuarios = us.datos ?? [];
+  // Los nombres vienen de `listarUsuarios` (sup y adm); quien mira sale siempre con su correo.
+  const usuarios = useUsuarios();
   const exportar = (): void => {
     const lista = r.datos?.movimientos ?? [];
     const filas = filasCsvMovimientos(lista, prod.lista, usuarios);

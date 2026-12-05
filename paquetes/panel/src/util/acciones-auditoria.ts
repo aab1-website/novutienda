@@ -81,6 +81,8 @@ const NOMBRES: Readonly<Record<string, string>> = {
   'miembro.revertir-rol': 'Cambio de rol revertido',
   'miembro.asignar-primer-adm': 'Primer administrador asignado',
   'redondeo.fijar': 'Redondeo cambiado',
+  'tipoCambio.manual.fijar': 'Tipo de cambio manual cargado',
+  'tipoCambio.manual.quitar': 'Volvió al tipo de cambio del banco central',
   'dominio.asignar': 'Dominio web asignado',
   'dominio.reasignar': 'Dominio web pasado a otro negocio',
   'dominio.eliminar': 'Dominio web quitado',
@@ -104,7 +106,7 @@ const HISTORICOS: Readonly<Record<string, string>> = {
 
 const GRUPOS: Readonly<Record<string, string>> = {
   pos: 'Venta y caja', inventarios: 'Inventario', recibos: 'Recibos', miembro: 'Usuarios', sitio: 'Sitio', ficha: 'Sitio', medio: 'Sitio',
-  seccion: 'Sitio', carrusel: 'Sitio', logo: 'Sitio', producto: 'Productos', redondeo: 'Precios', tenant: 'Negocio', panel: 'Panel', sistema: 'Sistema', dominio: 'Sitio',
+  seccion: 'Sitio', carrusel: 'Sitio', logo: 'Sitio', producto: 'Productos', redondeo: 'Precios', tipoCambio: 'Precios', tenant: 'Negocio', panel: 'Panel', sistema: 'Sistema', dominio: 'Sitio',
 };
 
 /** Acciones que el filtro del Registro ofrece, en el orden del diccionario. */
