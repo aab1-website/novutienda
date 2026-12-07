@@ -128,6 +128,13 @@ gcloud projects add-iam-policy-binding "$P" --member "serviceAccount:${SA_DEPLOY
   --role "projects/${P}/roles/despliegueFuncionesIam" --condition=None --quiet
 ```
 
+Producción (03/12/2026): el rol propio lleva además los permisos de Cloud Tasks y Pub/Sub que staging fue sumando
+(`cloudtasks.queues.create|get|getIamPolicy|setIamPolicy|update`, `pubsub.topics.create|get`) y, como producción no da
+`roles/run.admin` a la cuenta de despliegue, `run.services.getIamPolicy` y `run.services.setIamPolicy` (sin ellos firebase-tools no
+fija el invocador de Cloud Run). La lista vigente no se copia aquí: `scripts/armar-produccion.mjs` la toma de staging en vivo y
+`scripts/paridad-produccion.mjs` la verifica. La cuenta de cómputo necesita también `roles/cloudbuild.builds.builder` (construye las
+Functions), y cada función creada antes de tener su invocador necesita su `run.invoker` (firebase-tools solo lo pone al crearla).
+
 Agregado tras el primer despliegue (05/11/2026): **`roles/firebase.viewer`**. Sin él, `firebase deploy --only storage` consulta
 `firebasestorage.googleapis.com/v1alpha/projects/<P>/defaultBucket` como la SA, recibe 404 y la CLI lo traduce a «Firebase Storage has
 not been set up» aunque el bucket exista y esté vinculado. Es solo lectura del proyecto Firebase.
@@ -208,8 +215,13 @@ llegar al manejador. Las reglas de `storage.rules` consultan Firestore con `fire
 este rol las subidas de fotos fallan con `storage/unauthorized`. Es escritura de IAM del proyecto: se pide con el «sí» de Andres, también en producción.
 
 ```bash
-gcloud projects add-iam-policy-binding "$P" --condition=None --quiet --member "serviceAccount:${AG_GCS}" --role roles/firebaserules.firestoreServiceAgent
+gcloud projects add-iam-policy-binding "$P" --condition=None --quiet \
+  --member "serviceAccount:service-${NUM}@gcp-sa-firebasestorage.iam.gserviceaccount.com" --role roles/firebaserules.firestoreServiceAgent
 ```
+
+Corrección del 03/12/2026: el rol va en el **agente de Firebase Storage** (`service-<NUM>@gcp-sa-firebasestorage`), que es el que evalúa
+las reglas, y no en el de Cloud Storage (`AG_GCS`, `gs-project-accounts`). Staging lo tiene en el primero; producción se armó con la línea
+anterior de este documento y quedó en el segundo. Lo detecta `scripts/paridad-produccion.mjs`.
 
 Tarda unos minutos en propagarse; la verificación es una subida de prueba (`reservarSubida` y `finalizarSubida`) con el panel.
 
