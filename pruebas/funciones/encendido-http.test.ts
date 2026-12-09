@@ -240,7 +240,9 @@ for (const rutaPedido of ['/api/novuchat/v1/pedidos/confirmar', '/api/novuchat/v
     expect('respuesta' in a && 'respuesta' in b && JSON.stringify(a.respuesta) === JSON.stringify(b.respuesta)).toBe(true);
     expect('respuesta' in a && a.respuesta.status).toBe(401);
     expect(consultas).toEqual([]);
-    expect(apagado.lecturas).toEqual([]);
+    // Lo único que se lee antes de verificar es el documento del tenant del host, para saber con qué clave se firma (`firmaPedidos`); no se
+    // lee ningún otro documento ni se consulta el encendido de módulos.
+    expect(apagado.lecturas.filter((ruta) => !/^tenants\/[^/]+$/.test(ruta))).toEqual([]);
   });
   it('con firma válida y módulo apagado → 401 credencial_invalida; encendido → pasa el control', async () => {
     const c = casos().find((x) => x.ruta === rutaPedido);
