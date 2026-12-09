@@ -147,7 +147,7 @@ export async function enrutar(e: Entorno, req: PeticionHttp, cfg: ConfigRouter):
       return manejarInventario(e, peticion, cfg.novuchat, puedeServir);
     case '/api/novuchat/v1/pedidos/confirmar':
     {
-      // Tenant por host (la firma es un secreto compartido: no se mapea el host de un segundo tenant con inventarios hasta el PR D).
+      // Tenant por host: la clave de la firma es la de ESE tenant (`firmaPedidos`), así que una firma de otra tienda no vale aquí.
       // El control corre dentro del manejador, tras verificar la firma (D2 = A: 401 credencial_invalida).
       const tenantId = await tenantDelHost(e, req, cfg);
       if (typeof tenantId !== 'string') return tenantId;

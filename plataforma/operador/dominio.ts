@@ -2,7 +2,7 @@
 // Los mensajes no llevan identificadores. El documento solo lo escribe el servidor (reglas `if false`).
 import { esEstadoTenant, esTenantIdValido, registrarAuditoria, tenantOperativo } from '@novutienda/nucleo';
 import type { TransaccionAuditoria } from '@novutienda/nucleo';
-import { MENSAJE_INVENTARIOS_COMPARTIDO, otroConInventariosYHost, tieneInventarios } from './inventarios-compartido.js';
+import { firmaHeredadaBloquea, MENSAJE_FIRMA_HEREDADA } from './firma-pedidos.js';
 import { operadorDe } from './personal.js';
 
 /** Transacción mínima: lectura, alta, actualización y borrado de un documento, más la auditoría. */
@@ -117,9 +117,9 @@ export async function gestionarDominio(o: {
     const estado = t.data()?.['estado'];
     if (!esEstadoTenant(estado)) return rechazar('el tenant no tiene un estado válido: corra el alta antes');
     if (!tenantOperativo({ estado }) && estado !== 'suspendido') return rechazar('el tenant está de baja: no admite dominios');
-    // Compuerta D-B1: con el secreto de firma de pedidos compartido, dos tenants con inventarios y host propio permitirían repetir
-    // una firma válida de uno contra el host del otro. Se retira cuando cada tenant tenga su propio secreto (PR D).
-    if (tieneInventarios(t.data()) && (await otroConInventariosYHost(tx, destino, { ignorar: ruta }))) return rechazar(MENSAJE_INVENTARIOS_COMPARTIDO);
+    // Compuerta de la firma de pedidos: un tenant `heredada` (clave maestra) con `inventarios` y host impide que cualquier otro tenant del
+    // proyecto tenga host, y un destino `heredada` con `inventarios` no admite host si otro ya lo tiene. Los `derivada` no chocan.
+    if (await firmaHeredadaBloquea(tx, destino, { ignorar: ruta, propio: t.data() })) return rechazar(MENSAJE_FIRMA_HEREDADA);
     if (typeof previo !== 'string') return { accion: 'asignar', destino };
     if (previo === destino) return { accion: 'nada' };
     if (o.reasignar !== true) return rechazar('el host ya pertenece a otro tenant: use --reasignar para moverlo');

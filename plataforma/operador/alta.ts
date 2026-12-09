@@ -1,7 +1,7 @@
 // Alta de tenant (L2-5): del `config.json` v2 de un tenant al documento `tenants/{t}`.
 // Funciones puras salvo `aplicarAlta`, que recibe el almacén por inyección: aquí no hay red.
-import { esEstadoTenant, validarEncendido, validarTenant } from '@novutienda/nucleo';
-import { MENSAJE_INVENTARIOS_COMPARTIDO } from './inventarios-compartido.js';
+import { esEstadoTenant, esFirmaPedidos, validarEncendido, validarTenant } from '@novutienda/nucleo';
+import { MENSAJE_FIRMA_HEREDADA, MENSAJE_HEREDADA_EN_COMUN } from './firma-pedidos.js';
 import type { EstadoTenant, ManifiestoModulo, Resultado, Tenant } from '@novutienda/nucleo';
 
 /** Forma de `tenants/<t>/config.json` (D2): los módulos son ids; las versiones salen del manifiesto. */
@@ -72,7 +72,11 @@ export function diferenciasTenant(actual: unknown, deseado: Tenant): string[] {
     else if (a === undefined) out.push(`modulos.${id}: falta -> ${json(d)}`);
     else if (json(a) !== json(d)) out.push(`modulos.${id}: ${json(a)} -> ${json(d)}`);
   }
-  const extra = Object.keys(actual).filter((k) => !['estado', 'plan', 'zonaHoraria', 'monedas', 'modulos'].includes(k));
+  // `firmaPedidos` y `urlSitio` los conserva el alta (los escribe ella al nacer o `sitios-tenant.mjs`): no son campos ajenos.
+  for (const k of ['firmaPedidos', 'urlSitio'] as const) {
+    if (deseado[k] !== actual[k]) out.push(`${k}: ${actual[k] === undefined ? 'ausente' : json(actual[k])} -> ${deseado[k] === undefined ? 'ausente' : json(deseado[k])}`);
+  }
+  const extra = Object.keys(actual).filter((k) => !['estado', 'plan', 'zonaHoraria', 'monedas', 'modulos', 'firmaPedidos', 'urlSitio'].includes(k));
   for (const k of extra) out.push(`${k}: campo ajeno -> se retira`);
   return out;
 }
@@ -88,10 +92,10 @@ export interface AlmacenTenant {
   /** `true` si `tenants/{id}` tiene subcolecciones (con `listCollections` en producción). Debe fallar cerrado: ante un error, lanzar. */
   tieneSubcolecciones(tenantId: string): Promise<boolean>;
   /**
-   * Compuerta D-B1: `true` si otro tenant con `inventarios` ya tiene host mapeado y este tenant también tiene alguno
-   * (`otroConInventariosYHost` con `exigirHostPropio`). `escribir` la repite dentro de su transacción.
+   * Compuerta de la firma de pedidos: `true` si el documento que se va a escribir (`deseado`) choca por la clave maestra con otro tenant
+   * (`firmaHeredadaBloquea` con `exigirHostPropio` y `propio = deseado`). `escribir` la repite dentro de su transacción.
    */
-  inventariosCompartido(tenantId: string): Promise<boolean>;
+  firmaHeredadaBloquea(tenantId: string, deseado: Tenant): Promise<boolean>;
   /**
    * `tenants/{id}/sitio/config` (la apariencia base del sitio, de la consola): `null` si no existe. Opcional: sin ella el alta
    * no toca el sitio. Solo se consulta si el tenant tiene la consola encendida.
@@ -141,6 +145,18 @@ async function estadoResultante(tenantId: string, actual: unknown, almacen: Alma
 }
 
 /**
+ * Firma de pedidos del documento resultante: un documento nuevo nace `derivada`; uno existente conserva la suya (ausente = `heredada`,
+ * sin escribir el campo: el alta nunca migra la clave de un tenant en uso). Un valor desconocido lanza.
+ */
+function firmaDeseada(actual: unknown): 'derivada' | 'heredada' | undefined {
+  if (!esObjeto(actual)) return 'derivada';
+  const f = actual['firmaPedidos'];
+  if (f === undefined) return undefined;
+  if (!esFirmaPedidos(f)) throw new Error('firmaPedidos desconocida en el documento actual');
+  return f;
+}
+
+/**
  * Compara contra el documento actual (lectura) y, solo con `aplicar`, lo escribe si hay diferencias.
  * Lanza si la configuración es inválida: nunca escribe un documento que no valide. Nunca cambia el estado de un
  * documento existente (eso es de `estado.ts`); rechaza un id dado de baja y un id fantasma con subcolecciones.
@@ -151,23 +167,28 @@ export async function aplicarAlta(opciones: {
   readonly manifiestos: readonly ManifiestoModulo[];
   readonly almacen: AlmacenTenant;
   readonly aplicar: boolean;
+  /** Proyecto de la producción común (varios clientes): rechaza todo tenant con firma de pedidos `heredada`. */
+  readonly produccionComun?: boolean;
 }): Promise<ResultadoAlta> {
   const r = construirTenant(opciones.config, opciones.manifiestos);
   if (!r.ok) throw new Error(r.error);
   const actual = await opciones.almacen.leer(opciones.tenantId);
   // Un documento que ya tiene `pruebas` (asignado por plan-tenant.mjs) lo conserva: el alta no lo revierte en silencio.
   const conservaPruebas = esObjeto(actual) && actual['plan'] === 'pruebas';
+  const firmaPedidos = firmaDeseada(actual);
+  const urlSitio = esObjeto(actual) && typeof actual['urlSitio'] === 'string' ? actual['urlSitio'] : undefined;
   const deseado: Tenant = {
     ...r.valor,
     ...(conservaPruebas ? { plan: 'pruebas' as const } : {}),
+    ...(firmaPedidos !== undefined ? { firmaPedidos } : {}),
+    ...(urlSitio !== undefined ? { urlSitio } : {}),
     estado: await estadoResultante(opciones.tenantId, actual, opciones.almacen),
   };
+  if (opciones.produccionComun === true && deseado.firmaPedidos !== 'derivada') throw new Error(MENSAJE_HEREDADA_EN_COMUN);
   const reales = diferenciasTenant(actual, deseado);
   const diferencias = conservaPruebas ? [...reales, 'plan: pruebas se conserva (lo asigna plan-tenant.mjs)'] : reales;
   // También sin `aplicar`: --verificar muestra el rechazo. `escribir` lo repite dentro de la transacción.
-  if (deseado.modulos['inventarios'] !== undefined && reales.length > 0 && (await opciones.almacen.inventariosCompartido(opciones.tenantId))) {
-    throw new Error(MENSAJE_INVENTARIOS_COMPARTIDO);
-  }
+  if (reales.length > 0 && (await opciones.almacen.firmaHeredadaBloquea(opciones.tenantId, deseado))) throw new Error(MENSAJE_FIRMA_HEREDADA);
   // Apariencia base del sitio: solo si la consola está encendida y la configuración aún no existe (nunca se sobreescribe).
   const leerSitio = opciones.almacen.leerConfigSitio;
   const crearSitio = opciones.almacen.crearConfigSitio;

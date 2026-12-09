@@ -23,7 +23,11 @@
 //   Hosting no lo admite para un comercio y, si no, solo se descubre al reconstruir. El proyecto sale de --proyecto o, por ambiente, de
 //   GCP_PROJECT_ID_STAGING / GCP_PROJECT_ID_PROD. El mensaje nombra la entrada y la clave, nunca el id del sitio ni del proyecto.
 //   Las banderas exigen valor: un valor que empieza con `--` es uso inválido (código 2).
-// - Sin dependencias npm. Los errores nunca imprimen valores, solo la posición y el motivo. Código de salida: 0 bien, 1 inválido, 2 uso.
+// - `url-sitio --clave <c> --proyecto <id> [--sitios "<json>"] [--verificar | --aplicar] [--confirmar-produccion]` escribe `tenants/{t}.urlSitio`
+//   (DC4) con la url de la entrada de SITIOS_TENANT: el catálogo de NovuChat arma `urlProducto` con ella. Escribe solo con --aplicar (con «sí»
+//   de Andres) y solo ese campo; entorno como alta-tenant (scripts/guardia-operador.mjs). La lógica vive en plataforma/operador/url-sitio.ts.
+//   Es la única orden que usa firebase-admin (se carga solo aquí).
+// - Sin dependencias npm (salvo `url-sitio`). Los errores nunca imprimen valores, solo la posición y el motivo. Código de salida: 0 bien, 1 inválido, 2 uso.
 import { pathToFileURL } from 'node:url';
 
 export const RE_CLAVE = /^[a-z0-9]{1,12}$/;
@@ -189,8 +193,59 @@ export function ejecutar(args, env = process.env) {
   }
 }
 
+/** `url-sitio`: escribe `tenants/{t}.urlSitio` de la entrada pedida. Devuelve { codigo, salida?, error? }; sin identificadores en los mensajes. */
+export async function ejecutarUrlSitio(args, env = process.env) {
+  try {
+    const clave = valor(args, 'clave');
+    const proyectoArg = valor(args, 'proyecto');
+    if (clave === undefined) return { codigo: 2, error: 'uso: url-sitio --clave <c> --proyecto <id> [--sitios "<json>"] [--verificar | --aplicar] [--confirmar-produccion]' };
+    const aplicar = args.includes('--aplicar');
+    if (aplicar && args.includes('--verificar')) return { codigo: 2, error: '--aplicar y --verificar son excluyentes' };
+    const entrada = parsearSitios(valor(args, 'sitios') ?? env.SITIOS_TENANT).find((s) => s.clave === clave);
+    if (entrada === undefined) return { codigo: 1, error: 'la clave pedida no existe en SITIOS_TENANT' };
+    const { validarEntornoAlta } = await import('./guardia-operador.mjs');
+    const { proyecto } = validarEntornoAlta({ proyectoArg, confirmarProduccion: args.includes('--confirmar-produccion'), hostsEmulador: ['FIRESTORE_EMULATOR_HOST'], env });
+    const { cargarManifiestos } = await import('./generar-reglas.mjs');
+    await cargarManifiestos(); // registra los ganchos de TypeScript
+    const { fijarUrlSitio } = await import(new URL('../plataforma/operador/url-sitio.ts', import.meta.url).href);
+    const { getApps, initializeApp } = await import('firebase-admin/app');
+    const { FieldValue, getFirestore } = await import('firebase-admin/firestore');
+    if (getApps().length === 0) initializeApp({ projectId: proyecto });
+    const firestore = getFirestore();
+    const db = {
+      runTransaction: async (fn) => {
+        try {
+          return await firestore.runTransaction((tx) =>
+            fn({
+              get: async (ruta) => {
+                const d = await tx.get(firestore.doc(ruta));
+                return { existe: d.exists, data: () => d.data() };
+              },
+              update: (ruta, datos) => void tx.update(firestore.doc(ruta), datos),
+              create: (ruta, datos) => void tx.create(firestore.doc(ruta), datos),
+              nuevoId: (coleccion) => firestore.collection(coleccion).doc().id,
+              marcaTiempoServidor: () => FieldValue.serverTimestamp(),
+            }),
+          );
+        } catch (e) {
+          // Los errores de Firebase suelen traer el id del proyecto: solo se muestra su código; los de negocio (sin identificadores) pasan.
+          if (e && typeof e === 'object' && 'code' in e) throw new Error(`error de Firebase (${String(e.code)})`, { cause: e });
+          throw e;
+        }
+      },
+    };
+    const r = await fijarUrlSitio({ tenantId: entrada.tenant, url: entrada.url, db, operador: 'script', aplicar });
+    const lineas = r.diferencias.length === 0 ? ['el tenant ya tiene esa urlSitio'] : r.diferencias.map((d) => `  ${d}`);
+    lineas.push(r.aplicado ? 'url-sitio: aplicado.' : 'url-sitio: sin escritura (use --aplicar para escribir).');
+    return { codigo: 0, salida: lineas.join('\n') };
+  } catch (e) {
+    if (e instanceof ErrorUso) return { codigo: 2, error: e.message };
+    return { codigo: 1, error: e instanceof Error ? e.message : 'error inesperado' };
+  }
+}
+
 if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
-  const r = ejecutar(process.argv.slice(2));
+  const r = process.argv[2] === 'url-sitio' ? await ejecutarUrlSitio(process.argv.slice(3)) : ejecutar(process.argv.slice(2));
   if (r.salida !== undefined) console.log(r.salida);
   if (r.error !== undefined) console.error(`sitios-tenant: ${r.error}`);
   process.exit(r.codigo);

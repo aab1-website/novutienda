@@ -11,3 +11,4 @@ export function validarSolo(ambiente: string, lista: string | undefined, sitios?
 export function ejecutar(args: readonly string[], env?: Record<string, string | undefined>): { codigo: number; salida?: string; error?: string };
 export const RE_SOLO_STAGING: RegExp;
 export function sitiosPorDefecto(sitios: readonly SitioTenant[], proyecto: string | undefined): string[];
+export function ejecutarUrlSitio(args: readonly string[], env?: Record<string, string | undefined>): Promise<{ codigo: number; salida?: string; error?: string }>;

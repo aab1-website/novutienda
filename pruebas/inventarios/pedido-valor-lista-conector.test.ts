@@ -25,7 +25,9 @@ async function confirmar(pedidoId: string): Promise<number> {
   const derivada = comercialLegado({ zonaHoraria: 'America/La_Paz', monedas: ['BOB', 'USD', 'ARS'] });
   if (!derivada.ok) throw new Error(derivada.error);
   const comercialDelTenant = (): Promise<typeof derivada.valor> => Promise.resolve(derivada.valor);
-  const entorno = { db, ahora: () => AHORA, comercialDelTenant, redondeoDelTenant: lectorRedondeoDe(db, () => AHORA, comercialDelTenant) } as unknown as EntornoServidor;
+  // El tenant de referencia no declara `firmaPedidos` (firma heredada: el maestro).
+  const firestore = { doc: () => ({ get: () => Promise.resolve({ data: () => undefined }) }) };
+  const entorno = { firestore, db, ahora: () => AHORA, comercialDelTenant, redondeoDelTenant: lectorRedondeoDe(db, () => AHORA, comercialDelTenant) } as unknown as EntornoServidor;
   const cfg = { secretoPedidos: SECRETO } as ConfigNovuchat;
   const cuerpo = JSON.stringify({ pedidoId, items: [{ productoId: 'goma', cantidad: 2 }], confirmadoEn: '2026-11-04T12:00:00Z' });
   const marca = String(AHORA);
