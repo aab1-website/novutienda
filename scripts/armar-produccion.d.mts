@@ -4,7 +4,8 @@ export interface Paso { id: string; grupo: string; descripcion: string; comando?
 export function leerArgumentos(args: readonly string[], env?: Record<string, string | undefined>): ArgumentosParidad & { aplicar: boolean; confirmarProduccion: boolean; huella?: string };
 export function planificar(
   d: (Diferencia & { bloquea: boolean })[],
-  ctx: { proyecto: string; numero: string; repo: string; sujeto?: string; pool?: string; stg: Estado; prod: Estado; sitiosProd?: { panel?: string; sitio?: string }; token?: string },
+  ctx: { proyecto: string; numero: string; repo: string; sujeto?: string; pool?: string; stg: Estado; prod: Estado; sitiosProd?: { panel?: string; sitio?: string }; token?: string;
+    entornos?: import('./produccion-estado.mjs').Entornos; sufijo?: string; perfil?: 'dedicada' | 'comun'; presupuesto?: { monto: number; moneda: string } | undefined },
 ): Paso[];
 export function argsScheduler(v: import('./produccion-estado.mjs').TareaScheduler, ctx: { proyecto: string; numero: string }): string[] | undefined;
 export function huellaPlan(pasos: readonly Paso[]): string;

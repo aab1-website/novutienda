@@ -2,6 +2,12 @@
 //
 //   node scripts/armar-produccion.mjs --proyecto <id-produccion> [--staging <id>] [--repo <dueño/repo>] [--sitio-panel <id> --sitio <id>]
 //        simulacro (por omisión): lee, imprime el plan paso por paso y su huella; no escribe nada.
+//   node scripts/armar-produccion.mjs … [--entorno <nombre> [--entorno-sitio <nombre>] [--sufijo-repositorio <_SUFIJO>]]
+//        otra producción (la común): el Environment de GitHub y las variables de repositorio dejan de ser los fijos del primer cliente (producción dedicada).
+//   node scripts/armar-produccion.mjs … --perfil comun [--presupuesto <monto> [--moneda <ISO>]]
+//        producción común: además arma PITR de 7 días y respaldo diario de 14 días en Firestore (D6), el presupuesto con avisos al 50, 90
+//        y 100 % (solo si se indica el monto) y App Check exigido en Firestore y Storage (solo si ya hay una app con reCAPTCHA; si no, paso
+//        manual). Las políticas de alerta (alertas.md) quedan como paso manual: necesitan el correo del canal.
 //   node scripts/armar-produccion.mjs … --aplicar --confirmar-produccion [--confirmar-plan <huella>]
 //        aplica. Cada paso imprime qué va a hacer y pide confirmación: en una terminal, «si» por paso; sin terminal, solo con
 //        --confirmar-plan y la huella exacta del simulacro (si el plan cambió entre el simulacro y la aplicación, no aplica nada).
@@ -23,11 +29,11 @@ import { createInterface } from 'node:readline/promises';
 import { pathToFileURL } from 'node:url';
 import { evaluar, leerArgumentos as leerArgumentosParidad } from './paridad-produccion.mjs';
 import {
-  CUENTA_REAL_PROD, PERMISOS_EXTRA_ROL_DESPLIEGUE, PERMISOS_FIJOS_ROL_DESPLIEGUE, REGION, ROL_DESPLIEGUE, clienteGcp, miembroReal, repoPorDefecto, sanear, sanearError, tokenGcp,
+  CUENTA_REAL_PROD, ENTORNOS_POR_OMISION, PERMISOS_EXTRA_ROL_DESPLIEGUE, PERMISOS_FIJOS_ROL_DESPLIEGUE, REGION, ROL_DESPLIEGUE, SERVICIOS_APP_CHECK_EXIGIDOS, clienteGcp, miembroReal, nombreRepositorio, repoPorDefecto, sanear, sanearError, tokenGcp,
 } from './produccion-estado.mjs';
 
-export const USO_ARMAR = 'uso: node scripts/armar-produccion.mjs --proyecto <id-produccion> [--staging <id>] [--repo <dueño/repo>] [--sitio-panel <id> --sitio <id>] [--aplicar --confirmar-produccion [--confirmar-plan <huella>]]\nSimulacro por omisión. Varias corridas: cada una crea lo que la anterior habilitó, hasta que el plan queda vacío.';
-const ORDEN = ['api', 'firestore', 'cuenta', 'rol-propio', 'iam-proyecto', 'iam-cuenta', 'wif', 'bucket', 'iam-bucket', 'secreto', 'iam-secreto', 'hosting', 'auth', 'artefactos', 'run-invoker', 'scheduler', 'github', 'manual'];
+export const USO_ARMAR = 'uso: node scripts/armar-produccion.mjs --proyecto <id-produccion> [--staging <id>] [--repo <dueño/repo>] [--sitio-panel <id> --sitio <id>] [--entorno <nombre> [--entorno-sitio <nombre>] [--sufijo-repositorio <_SUFIJO>]] [--perfil dedicada|comun [--presupuesto <monto> [--moneda <ISO>]]] [--aplicar --confirmar-produccion [--confirmar-plan <huella>]]\nSimulacro por omisión. Varias corridas: cada una crea lo que la anterior habilitó, hasta que el plan queda vacío.';
+const ORDEN = ['api', 'firestore', 'firestore-resiliencia', 'cuenta', 'rol-propio', 'iam-proyecto', 'iam-cuenta', 'wif', 'bucket', 'iam-bucket', 'secreto', 'iam-secreto', 'hosting', 'auth', 'artefactos', 'run-invoker', 'scheduler', 'presupuesto', 'app-check', 'github', 'manual'];
 const SECRETO_MARCADOR = { GITHUB_DISPARO_SITIO: 'pendiente' };
 
 export function leerArgumentos(args, env = process.env) {
@@ -83,13 +89,14 @@ export function motivoManual(categoria, miembro, rol, recurso) {
  * Cada paso: `{ id, grupo, descripcion, comando?: {programa,args,entrada?}, accion?: async () => void, manual?: string }`.
  */
 export function planificar(diferencias, ctx) {
+  const entornos = ctx.entornos ?? ENTORNOS_POR_OMISION;
   const pasos = new Map();
   const add = (p) => { if (!pasos.has(p.id)) pasos.set(p.id, p); };
   const P = ctx.proyecto;
   const manual = (d, texto) => add({ id: `manual:${d.categoria}:${d.clave}`, grupo: 'manual', descripcion: `[${d.categoria}] ${d.clave}${d.detalle ? ` — ${d.detalle}` : ''}`, manual: texto });
   const cuentaCorreo = (l) => miembroReal(l, ctx)?.replace(/^serviceAccount:/, '');
   const rolReal = (r) => (r.startsWith('propio:') ? `projects/${P}/roles/${r.slice(7)}` : r);
-  const subject = (env) => `principal://iam.googleapis.com/projects/${ctx.numero}/locations/global/workloadIdentityPools/${ctx.pool}/subject/${ctx.sujeto}:environment:${env}`;
+  const subject = (env) => `principal://iam.googleapis.com/projects/${ctx.numero}/locations/global/workloadIdentityPools/${ctx.pool}/subject/${ctx.sujeto}:environment:${entornos[env] ?? env}`;
 
   for (const d of diferencias.filter((x) => x.bloquea)) {
     const partes = d.clave.split('|');
@@ -186,7 +193,7 @@ export function planificar(diferencias, ctx) {
         else manual(d, 'la base existe con otra ubicación o tipo: no se corrige; decisión de Andres');
         break;
       case 'regla':
-        reglaAPaso(d, partes, ctx, { add, manual, subject });
+        reglaAPaso(d, partes, ctx, { add, manual, subject, entornos });
         break;
       case 'github':
         githubAPaso(d, partes, ctx, { add, manual });
@@ -201,6 +208,7 @@ export function planificar(diferencias, ctx) {
         manual(d, 'proveedor de Auth: consola de Firebase → Authentication (pase-a-staging.md 3.3)');
         break;
       case 'app-check':
+        if (ctx.perfil === 'comun' && partes[0] === 'exigencia') { appCheckExigido(partes[1], ctx, { add, manual, d }); break; }
         manual(d, 'apps web, claves de reCAPTCHA Enterprise y App Check: pase-a-staging.md 8');
         break;
       default:
@@ -247,13 +255,14 @@ function pasoBucketMedios(P) {
   return { id: 'bucket:medios', grupo: 'bucket', descripcion: `crear el bucket público de medios en ${REGION}, acceso uniforme y sin versionado (la lectura pública va en su propio paso)`, comando: gcloud('storage', 'buckets', 'create', `gs://${P}-medios`, '--project', P, `--location=${REGION}`, '--uniform-bucket-level-access') };
 }
 
-function reglaAPaso(d, partes, ctx, { add, manual, subject }) {
+function reglaAPaso(d, partes, ctx, { add, manual, subject, entornos = ENTORNOS_POR_OMISION }) {
   const P = ctx.proyecto;
   const [tipo, a, b] = partes;
   if (tipo === 'wif' && partes.length === 2) {
     const env = a === 'sa:despliegue' ? 'production' : 'produccion-sitio';
+    const real = entornos[env];
     if (!ctx.pool || !ctx.sujeto) { manual(d, 'falta el pool de WIF o el subject del repositorio'); return; }
-    add({ id: `wif:${a}`, grupo: 'wif', descripcion: `atar la cuenta ${a} al subject del Environment ${env} (workloadIdentityUser)`, comando: gcloud('iam', 'service-accounts', 'add-iam-policy-binding', miembroReal(a, ctx).replace(/^serviceAccount:/, ''), '--project', P, `--member=${subject(env)}`, '--role=roles/iam.workloadIdentityUser', '--condition=None') });
+    add({ id: `wif:${a}`, grupo: 'wif', descripcion: `atar la cuenta ${a} al subject del Environment ${real} (workloadIdentityUser)`, comando: gcloud('iam', 'service-accounts', 'add-iam-policy-binding', miembroReal(a, ctx).replace(/^serviceAccount:/, ''), '--project', P, `--member=${subject(env)}`, '--role=roles/iam.workloadIdentityUser', '--condition=None') });
   } else if (tipo === 'wif' && b === 'wif:repositorio' && ctx.pool && ctx.repo) {
     add({ id: `wif-quitar:${a}`, grupo: 'wif', descripcion: `QUITAR de la cuenta ${a} el acceso de todo el repositorio (principalSet): el subject del Environment lo reemplaza`, comando: gcloud('iam', 'service-accounts', 'remove-iam-policy-binding', miembroReal(a, ctx).replace(/^serviceAccount:/, ''), '--project', P, `--member=principalSet://iam.googleapis.com/projects/${ctx.numero}/locations/global/workloadIdentityPools/${ctx.pool}/attribute.repository/${ctx.repo}`, '--role=roles/iam.workloadIdentityUser', '--condition=None') });
   } else if (tipo === 'cuenta') {
@@ -278,11 +287,49 @@ function reglaAPaso(d, partes, ctx, { add, manual, subject }) {
     add({ id: `auth:${a}:${id}`, grupo: 'auth', descripcion: `agregar ${a} a los dominios autorizados de Auth`, accion: async () => agregarDominioAuth(ctx, `${id}.web.app`) });
   } else if (tipo === 'hosting' && b === 'portada-previa') {
     manual(d, 'Hosting no borra versiones (deshabilitar el sitio también crea una). Decisión de Andres: un sitio nuevo para el tenant (pase-a-staging.md 4) y actualizar FIREBASE_SITE_SITIO y SITIOS_TENANT');
+  } else if (tipo === 'pitr') {
+    add({ id: 'firestore-pitr', grupo: 'firestore-resiliencia', descripcion: 'activar la recuperación a un momento dado (PITR, 7 días) en Firestore', comando: gcloud('firestore', 'databases', 'update', '--database=(default)', '--enable-pitr', '--project', P) });
+  } else if (tipo === 'respaldo' && a === 'ausente') {
+    add({ id: 'firestore-respaldo-diario', grupo: 'firestore-resiliencia', descripcion: 'programar el respaldo diario de Firestore, guardado 14 días', comando: gcloud('firestore', 'backups', 'schedules', 'create', '--database=(default)', '--recurrence=daily', '--retention=14d', '--project', P) });
+  } else if (tipo === 'respaldo') {
+    manual(d, 'ya hay respaldos programados con otra frecuencia o retención: no se tocan solos; decisión de Andres (`gcloud firestore backups schedules list|update|delete`)');
+  } else if (tipo === 'presupuesto' && a === 'ausente') {
+    const cuenta = ctx.prod.cuentaFacturacion;
+    if (!ctx.presupuesto) manual(d, 'falta el monto mensual: Andres lo define y se pasa con --presupuesto <monto> (no se inventa)');
+    else if (!cuenta) manual(d, 'no se pudo leer la cuenta de facturación del proyecto: vincule la facturación y vuelva a correr');
+    else {
+      add({
+        id: 'presupuesto:mensual', grupo: 'presupuesto',
+        descripcion: `crear el presupuesto mensual de ${ctx.presupuesto.monto} ${ctx.presupuesto.moneda} con avisos al 50, 90 y 100 % (por correo a los administradores de facturación)`,
+        comando: gcloud('billing', 'budgets', 'create', `--billing-account=${cuenta}`, '--display-name=NovuTienda produccion', `--budget-amount=${ctx.presupuesto.monto}${ctx.presupuesto.moneda}`, '--threshold-rule=percent=0.5', '--threshold-rule=percent=0.9', '--threshold-rule=percent=1.0', `--filter-projects=projects/${ctx.numero}`),
+      });
+    }
+  } else if (tipo === 'presupuesto') {
+    manual(d, 'ya hay un presupuesto del proyecto que no coincide (umbrales o monto): se corrige en la consola de Facturación o con `gcloud billing budgets update`, con el «sí» de Andres');
+  } else if (tipo === 'alerta') {
+    manual(d, 'crear la política y el canal de correo como describe docs/produccion/alertas.md (necesita el correo del destinatario, que no se guarda en el repositorio)');
+  } else if (tipo === 'app-check' && a === 'exigido') {
+    appCheckExigido(b, ctx, { add, manual, d });
   } else if (tipo === 'facturacion') {
     manual(d, `Andres vincula la facturación: https://console.cloud.google.com/billing/linkedaccount?project=${P}`);
   } else if (tipo === 'bucket' && a === 'predeterminado') {
     manual(d, 'consola de Firebase → Storage → Comenzar, en us-east1 (pase-a-staging.md 3.2)');
   } else manual(d, 'regla de producción sin paso automático: corregir a mano y volver a correr la paridad');
+}
+
+/**
+ * Paso que pone App Check en modo exigido en un servicio. Solo si ya hay una app web con reCAPTCHA: exigir antes dejaría fuera al
+ * panel y al sitio (los pedidos sin token se rechazan).
+ */
+function appCheckExigido(servicio, ctx, { add, manual, d }) {
+  if (!SERVICIOS_APP_CHECK_EXIGIDOS.includes(servicio)) { manual(d, 'servicio de App Check que este script no exige solo'); return; }
+  if (!(ctx.prod.appCheck?.conRecaptcha > 0)) { manual(d, 'primero registre la app web con reCAPTCHA Enterprise en App Check (pase-a-staging.md 8): exigir sin ella dejaría fuera al panel y al sitio'); return; }
+  add({ id: `app-check-exigido:${servicio}`, grupo: 'app-check', descripcion: `poner App Check en modo exigido en ${servicio}`, accion: async () => exigirAppCheck(ctx, servicio) });
+}
+
+async function exigirAppCheck(ctx, servicio) {
+  const { llamar } = clienteGcp(ctx.token, ctx.proyecto);
+  await llamar('app-check', `https://firebaseappcheck.googleapis.com/v1/projects/${ctx.numero}/services/${servicio}?updateMask=enforcementMode`, { metodo: 'PATCH', cuerpo: { enforcementMode: 'ENFORCED' } });
 }
 
 /** Valores fijos que el documento exige; el resto de las variables y secretos de GitHub son datos del cliente (pasos manuales). */
@@ -300,7 +347,7 @@ function valoresFijos(ctx) {
       ...(ctx.sitiosProd?.sitio ? { FIREBASE_SITE_SITIO: ctx.sitiosProd.sitio } : {}),
     },
     'produccion-sitio': { MEDIOS_BASE_URL: base, ...(ctx.sitiosProd?.panel ? { FIREBASE_SITE_PANEL: ctx.sitiosProd.panel } : {}) },
-    repositorio: { VITE_MEDIOS_BASE_URL_PROD: `${base}/` },
+    repositorio: { [nombreRepositorio('VITE_MEDIOS_BASE_URL_PROD', ctx.sufijo)]: `${base}/` },
   };
 }
 
@@ -308,7 +355,7 @@ function githubAPaso(d, partes, ctx, { add, manual }) {
   const [destino, tipo, nombre] = partes;
   const valor = tipo === 'variables' ? valoresFijos(ctx)[destino]?.[nombre] : undefined;
   if (valor === undefined) { manual(d, 'dato del cliente: cargarlo en GitHub por tubería, sin mostrarlo (primer-tag.md, «Variables y secretos»)'); return; }
-  const env = destino === 'repositorio' ? [] : ['--env', destino];
+  const env = destino === 'repositorio' ? [] : ['--env', (ctx.entornos ?? ENTORNOS_POR_OMISION)[destino] ?? destino];
   add({ id: `github:${d.clave}`, grupo: 'github', descripcion: `cargar la variable ${nombre} en ${destino} con su valor fijo del documento`, comando: ghCmd('variable', 'set', nombre, '--repo', ctx.repo, ...env, '--body', valor) });
 }
 
@@ -370,7 +417,7 @@ async function main() {
   const pool = [...(r.prod.wif?.values() ?? [])][0]?.pool;
   const ctx = {
     proyecto: a.proyecto, numero: r.ctxProd.numero, repo: a.repo, token, stg: r.stg, prod: r.prod, sitiosProd: r.sitiosProd, pool,
-    sujeto: r.ghEstado.sujeto,
+    sujeto: r.ghEstado.sujeto, entornos: r.ghEstado.entornos, sufijo: a.sufijo, perfil: a.perfil, presupuesto: a.presupuesto,
   };
   const pasos = planificar(r.diferencias, ctx);
   const huella = huellaPlan(pasos);

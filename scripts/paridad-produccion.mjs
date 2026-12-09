@@ -2,6 +2,8 @@
 //
 //   node scripts/paridad-produccion.mjs --proyecto <id-produccion> [--staging <id-staging>] [--repo <dueño/repo>]
 //                                       [--sitio-panel <id> --sitio <id>] [--json]
+//                                       [--entorno <nombre> [--entorno-sitio <nombre>] [--sufijo-repositorio <_SUFIJO>]]
+//                                       [--perfil dedicada|comun [--presupuesto <monto> [--moneda <ISO>]]]
 //
 // Compara, con staging leído en vivo como referencia: APIs; cuentas de servicio y sus roles (por nombre lógico); roles propios y sus
 // permisos; `run.invoker` de cada servicio de Cloud Run; secretos (solo nombres, réplica y quién los lee); buckets y su política
@@ -12,21 +14,30 @@
 //
 // Nunca escribe: solo GET y getIamPolicy en Google Cloud, y `gh api` de lectura (de los secretos, solo nombres). La salida no lleva
 // identificadores: cuentas, buckets y sitios salen con nombre lógico y todo texto pasa por `sanear`.
-// Ids: --proyecto o GCP_PROJECT_ID_PROD; --staging o GCP_PROJECT_ID_STAGING (nunca en el repositorio). Credencial: ADC de quien opera.
+// Perfiles: `dedicada` (por omisión) es la producción de un solo cliente (el primer cliente (producción dedicada)) y no cambia. `comun` es la producción multitenant
+// (plan híbrido del 09/12/2026) y suma: Firestore con PITR de 7 días y respaldo diario de 14 días (D6), presupuesto con avisos al 50, 90
+// y 100 % (el monto entra por --presupuesto, nunca se inventa), las políticas de docs/produccion/alertas.md y App Check exigido en
+// Firestore, Storage y Functions. Entornos: por omisión `production` y `produccion-sitio`; --entorno nombra el Environment de GitHub
+// de otra producción (y el de su sitio, `<entorno>-sitio` si no se indica) y --sufijo-repositorio el de sus variables de repositorio
+// (`GCP_PROJECT_ID_PROD` → `GCP_PROJECT_ID<sufijo>`).
+// Ids: --proyecto o GCP_PROJECT_ID_PROD (o `GCP_PROJECT_ID<sufijo>`); --staging o GCP_PROJECT_ID_STAGING (nunca en el repositorio). Credencial: ADC de quien opera.
 // Los ids de los sitios salen de FIREBASE_SITE_PANEL y FIREBASE_SITE_SITIO de cada Environment; --sitio-panel y --sitio los fijan para
 // un cliente cuyo Environment aún no existe.
 // Códigos de salida: 0 = sin diferencias que bloqueen; 1 = hay diferencias que bloquean; 2 = error de uso o de lectura (un análisis
 // incompleto nunca equivale a uno limpio).
 import { pathToFileURL } from 'node:url';
 import {
-  ID_PROYECTO, cargarListaDocumento, clasificar, diferenciasParidad, leerEstado, leerGithub, reglasGithub, reglasProduccion,
-  repoPorDefecto, sanear, tokenGcp,
+  ENTORNOS_POR_OMISION, ID_PROYECTO, SUFIJO_POR_OMISION, cargarListaDocumento, clasificar, diferenciasParidad, entornoSitioDe, leerEstado, leerGithub,
+  reglasComun, reglasGithub, reglasProduccion, repoPorDefecto, sanear, tokenGcp,
 } from './produccion-estado.mjs';
 
-export const USO = 'uso: node scripts/paridad-produccion.mjs --proyecto <id-produccion> [--staging <id>] [--repo <dueño/repo>] [--sitio-panel <id> --sitio <id>] [--json]\nSolo lectura. Salida 0 = verde; 1 = hay diferencias que bloquean; 2 = error o lectura incompleta.';
+export const USO = 'uso: node scripts/paridad-produccion.mjs --proyecto <id-produccion> [--staging <id>] [--repo <dueño/repo>] [--sitio-panel <id> --sitio <id>] [--json] [--entorno <nombre> [--entorno-sitio <nombre>] [--sufijo-repositorio <_SUFIJO>]] [--perfil dedicada|comun [--presupuesto <monto> [--moneda <ISO>]]]\nSolo lectura. Salida 0 = verde; 1 = hay diferencias que bloquean; 2 = error o lectura incompleta.';
 
 export function leerArgumentos(args, env = process.env) {
-  const r = { proyecto: env.GCP_PROJECT_ID_PROD?.trim() || undefined, staging: env.GCP_PROJECT_ID_STAGING?.trim() || undefined, repo: undefined, sitioPanel: undefined, sitio: undefined, json: false };
+  const r = {
+    proyecto: undefined, staging: env.GCP_PROJECT_ID_STAGING?.trim() || undefined, repo: undefined, sitioPanel: undefined, sitio: undefined, json: false,
+    entorno: ENTORNOS_POR_OMISION.production, entornoSitio: undefined, sufijo: SUFIJO_POR_OMISION, perfil: 'dedicada', presupuesto: undefined, moneda: 'USD',
+  };
   const valor = (i, nombre) => {
     const v = args[i + 1];
     if (v === undefined || v.startsWith('--')) throw new Error(`${nombre} necesita un valor`);
@@ -40,10 +51,31 @@ export function leerArgumentos(args, env = process.env) {
     else if (a === '--sitio-panel') r.sitioPanel = valor(i++, a);
     else if (a === '--sitio') r.sitio = valor(i++, a);
     else if (a === '--json') r.json = true;
+    else if (a === '--entorno') r.entorno = valor(i++, a);
+    else if (a === '--entorno-sitio') r.entornoSitio = valor(i++, a);
+    else if (a === '--sufijo-repositorio') r.sufijo = valor(i++, a);
+    else if (a === '--perfil') r.perfil = valor(i++, a);
+    else if (a === '--presupuesto') r.presupuesto = valor(i++, a);
+    else if (a === '--moneda') r.moneda = valor(i++, a);
     else if (a === '--help' || a === '-h') return { ayuda: true };
     else throw new Error(`argumento desconocido: ${a}`);
   }
-  if (!r.proyecto) throw new Error('indique --proyecto <id> o defina GCP_PROJECT_ID_PROD');
+  const NOMBRE_ENTORNO = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,38}$/;
+  if (!NOMBRE_ENTORNO.test(r.entorno)) throw new Error('--entorno no es un nombre de Environment válido');
+  r.entornoSitio ??= entornoSitioDe(r.entorno);
+  if (!NOMBRE_ENTORNO.test(r.entornoSitio)) throw new Error('--entorno-sitio no es un nombre de Environment válido');
+  if (r.entorno === r.entornoSitio) throw new Error('el Environment del sitio no puede ser el de producción');
+  if (!/^_[A-Z0-9_]{1,30}$/.test(r.sufijo)) throw new Error('--sufijo-repositorio debe empezar con _ y usar mayúsculas, números o _');
+  if (r.perfil !== 'dedicada' && r.perfil !== 'comun') throw new Error('--perfil debe ser dedicada o comun');
+  if (r.presupuesto !== undefined) {
+    if (r.perfil !== 'comun') throw new Error('--presupuesto solo vale con --perfil comun');
+    if (!/^\d+(\.\d{1,2})?$/.test(r.presupuesto) || Number(r.presupuesto) <= 0) throw new Error('--presupuesto debe ser un monto positivo (por ejemplo 50 o 50.5)');
+    r.presupuesto = { monto: Number(r.presupuesto), moneda: r.moneda };
+    if (!/^[A-Z]{3}$/.test(r.moneda)) throw new Error('--moneda debe ser un código ISO de tres letras en mayúsculas');
+  }
+  r.proyecto ??= env[`GCP_PROJECT_ID${r.sufijo}`]?.trim() || undefined;
+  delete r.moneda;
+  if (!r.proyecto) throw new Error(`indique --proyecto <id> o defina GCP_PROJECT_ID${r.sufijo}`);
   if (!r.staging) throw new Error('indique --staging <id> o defina GCP_PROJECT_ID_STAGING');
   if (!ID_PROYECTO.test(r.proyecto) || !ID_PROYECTO.test(r.staging)) throw new Error('el id de proyecto no tiene un formato válido');
   if (r.proyecto === r.staging) throw new Error('producción y staging son el mismo proyecto');
@@ -54,10 +86,14 @@ export function leerArgumentos(args, env = process.env) {
 }
 
 /** Lee todo y devuelve `{ diferencias, errores, fase, ctxStg, ctxProd }`. Reutilizado por armar-produccion.mjs. */
-export async function evaluar({ proyecto, staging, repo, sitioPanel, sitio, leerGh = leerGithub, token = tokenGcp() }) {
-  const ghEstado = leerGh(repo);
+export async function evaluar({
+  proyecto, staging, repo, sitioPanel, sitio, entorno = ENTORNOS_POR_OMISION.production, entornoSitio = entornoSitioDe(entorno), sufijo = SUFIJO_POR_OMISION,
+  perfil = 'dedicada', presupuesto, leerGh = leerGithub, token = tokenGcp(),
+}) {
+  const comun = perfil === 'comun';
+  const ghEstado = leerGh(repo, undefined, { entorno, entornoSitio });
   const fase = ghEstado.publicada ? 'publicada' : 'antes-del-primer-tag';
-  const esteCliente = ghEstado.repositorio.variables.get('GCP_PROJECT_ID_PROD') === proyecto;
+  const esteCliente = ghEstado.repositorio.variables.get(`GCP_PROJECT_ID${sufijo}`) === proyecto;
   const sitiosProd = sitioPanel
     ? { panel: sitioPanel, sitio }
     : esteCliente ? { panel: ghEstado.production.variables.get('FIREBASE_SITE_PANEL'), sitio: ghEstado.production.variables.get('FIREBASE_SITE_SITIO') } : {};
@@ -66,16 +102,17 @@ export async function evaluar({ proyecto, staging, repo, sitioPanel, sitio, leer
   const faseCliente = esteCliente ? fase : 'antes-del-primer-tag';
   const [stg, prod] = await Promise.all([
     leerEstado({ proyecto: staging, sitios: sitiosStg, sujeto: ghEstado.sujeto, token }),
-    leerEstado({ proyecto, sitios: sitiosProd, sujeto: ghEstado.sujeto, token }),
+    leerEstado({ proyecto, sitios: sitiosProd, sujeto: ghEstado.sujeto, token, ampliado: comun }),
   ]);
   const lista = cargarListaDocumento();
   const crudas = [
     ...diferenciasParidad(stg, prod, { fase: faseCliente }),
-    ...reglasProduccion(prod, { fase: faseCliente, sitiosProd }),
-    ...reglasGithub(ghEstado, lista, { proyectoProd: proyecto }),
+    ...reglasProduccion(prod, { fase: faseCliente, sitiosProd, entornos: ghEstado.entornos }),
+    ...(comun ? reglasComun(prod, ghEstado, { presupuesto, entornos: ghEstado.entornos }) : []),
+    ...reglasGithub(ghEstado, lista, { proyectoProd: proyecto, sufijo }),
   ];
   const errores = [...stg.errores.map((x) => `staging: ${x}`), ...prod.errores.map((x) => `producción: ${x}`)];
-  return { diferencias: clasificar(crudas, prod), errores, idsRepo: ghEstado.idsRepo, fase: faseCliente, ctxStg: stg.ctx, ctxProd: prod.ctx, stg, prod, ghEstado, sitiosProd };
+  return { diferencias: clasificar(crudas, prod), errores, idsRepo: ghEstado.idsRepo, fase: faseCliente, ctxStg: stg.ctx, ctxProd: prod.ctx, stg, prod, ghEstado, sitiosProd, perfil };
 }
 
 export function informe({ diferencias, errores, fase }) {
