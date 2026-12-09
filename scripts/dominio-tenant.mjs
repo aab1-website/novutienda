@@ -7,8 +7,9 @@
 // Un host pertenece a un solo tenant; moverlo a otro exige --reasignar. El tenant debe existir y estar activo o suspendido.
 // Entorno como alta-tenant: GOOGLE_CLOUD_PROJECT igual a --proyecto; NOVUTIENDA_AMBIENTE=staging|emulador, o produccion solo con
 // GCP_PROJECT_ID_PROD y --confirmar-produccion (scripts/guardia-operador.mjs). No imprime identificadores.
-// Compuerta: mientras el secreto de firma de pedidos sea compartido, se rechaza mapear un host a un tenant con `inventarios`
-// si otro tenant con `inventarios` ya tiene host mapeado (también con --verificar). Sin escape.
+// Compuerta de la firma de pedidos (también con --verificar, sin escape): un tenant con `firmaPedidos` heredada (clave maestra; campo ausente) e
+// `inventarios` que tenga host impide que cualquier otro tenant del proyecto tenga host, y un destino heredado con `inventarios` no admite host
+// si otro ya lo tiene. Los tenants con firma derivada no chocan entre sí. Ver plataforma/operador/firma-pedidos.ts.
 // La lógica vive en plataforma/operador/dominio.ts (pura, con la base inyectable).
 import { readFileSync } from 'node:fs';
 import { cargarManifiestos } from './generar-reglas.mjs';

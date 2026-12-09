@@ -7,8 +7,9 @@ import {
   esDisponible, leerDocumentoProducto, precioEnMercado, UBICACION_DISPONIBILIDAD, UBICACIONES, anularPedidoFirmado, confirmarPedidoFirmado,
 } from '@novutienda/inventarios';
 import {
-  esMercadoDe, leerCotizacionDe, mercadoDe, precioDeMercado, SinCotizacionUtilizable, type ConfiguracionComercial, type CopiaCotizacion, type LimiteTasa, type ReglaRedondeo,
+  esMercadoDe, esUrlSitio, leerCotizacionDe, mercadoDe, precioDeMercado, SinCotizacionUtilizable, type ConfiguracionComercial, type CopiaCotizacion, type LimiteTasa, type ReglaRedondeo,
 } from '@novutienda/nucleo';
+import { clavePedidosDeTenant } from '@novutienda/nucleo/servidor';
 import { logger } from 'firebase-functions';
 import type { Entorno } from '../entorno.js';
 import { ID_PRODUCTO } from '../llamadas/comunes.js';
@@ -21,10 +22,11 @@ export const CACHE_NOVUCHAT = 'private, max-age=60';
 export const sha256Hex = (texto: string): string => createHash('sha256').update(texto).digest('hex');
 
 export interface ConfigNovuchat {
+  /** `SITIO_URL` del proyecto: solo vale como respaldo de `tenants/{t}.urlSitio` cuando el proyecto tiene un único tenant (DC4). */
   readonly sitioUrl: string;
   readonly mediosBaseUrl: string;
   readonly limite: LimiteTasa;
-  /** Secreto HMAC del pedido firmado. */
+  /** Secreto MAESTRO del pedido firmado; la clave de cada tenant sale de `tenants/{t}.firmaPedidos` (`clavePedidosDeTenant`). */
   readonly secretoPedidos: string;
 }
 
@@ -194,6 +196,18 @@ function areaDe(clave: string, categorias: ReadonlyMap<string, CategoriaPublicad
   return { area: c?.nombre ?? clave, areaClave: clave, ordenArea: c?.orden ?? null };
 }
 
+/**
+ * URL del sitio del tenant para `urlProducto` (DC4): `tenants/{t}.urlSitio`; si falta, `SITIO_URL` solo cuando el proyecto tiene un único
+ * tenant (si no, el enlace apuntaría al sitio de otro); si no, `null` y el producto sale sin enlace. Un valor inválido cuenta como ausente.
+ */
+export async function urlSitioDelTenant(e: Entorno, tenantId: string, sitioUrl: string): Promise<string | null> {
+  const propia = (await e.firestore.doc(`tenants/${tenantId}`).get()).data()?.['urlSitio'];
+  if (esUrlSitio(propia)) return propia.replace(/\/+$/, '');
+  if (sitioUrl === '') return null;
+  const dos = await e.firestore.collection('tenants').select().limit(2).get();
+  return dos.size === 1 && dos.docs[0]?.id === tenantId ? sitioUrl : null;
+}
+
 async function catalogo(e: Entorno, tenantId: string, comercial: ConfiguracionComercial, mercadoId: string, cfg: ConfigNovuchat): Promise<{ estable: Record<string, unknown>; generadoEn: string } | RespuestaApi> {
   // `mercadoId` ya se comprobó contra los mercados del tenant (`esMercadoDe`), por eso `mercadoDe` no devuelve `undefined`.
   const mercado = mercadoDe(comercial, mercadoId)!;
@@ -216,6 +230,7 @@ async function catalogo(e: Entorno, tenantId: string, comercial: ConfiguracionCo
     e.firestore.doc(`tenants/${tenantId}/publicado/negocio`).get(),
   ]);
   const categorias = categoriasPublicadas(negocioDoc.data());
+  const urlSitio = await urlSitioDelTenant(e, tenantId, cfg.sitioUrl);
   const tienda = tiendaPublicada(negocioDoc.data());
   const lista: unknown = estadoDoc.data()?.['productos'];
   const candidatos = Array.isArray(lista) ? [...new Set(lista.filter((x): x is string => typeof x === 'string'))] : [];
@@ -278,7 +293,7 @@ async function catalogo(e: Entorno, tenantId: string, comercial: ConfiguracionCo
       id: p.productoId, nombre: p.nombre, precio: precio.monto, precioCentavos: precio.centavos, moneda, stock: stockTienda, disponible, stockPorAlmacen: por,
       foto: fotos[0] ?? null, fotos, activo: true, ...areaDe(p.categoria ?? '', categorias),
       descripcion: descripcionCorta(typeof pub['descripcion'] === 'string' ? pub['descripcion'] : ''),
-      urlProducto: cfg.sitioUrl !== '' && typeof pub['slug'] === 'string' ? `${cfg.sitioUrl}/producto/${pub['slug']}` : null,
+      urlProducto: urlSitio !== null && typeof pub['slug'] === 'string' ? `${urlSitio}/producto/${pub['slug']}` : null,
     });
     if (items.length >= MAX_ITEMS_CATALOGO) break;
   }
@@ -340,13 +355,25 @@ export async function manejarInventario(e: Entorno, req: PeticionHttp, cfg: Conf
   return conEtag(req, estable, { ...estable, generadoEn: new Date(e.ahora()).toISOString() });
 }
 
+/**
+ * Secreto con que se firma y verifica un pedido del tenant del host: `tenants/{t}.firmaPedidos` = `derivada` -> HKDF del maestro con el id
+ * del tenant; ausente o `heredada` -> el maestro (tenants anteriores). `undefined` (sin maestro o valor desconocido) = 503. La clave
+ * derivada de un tenant no verifica la firma de otro: cada host usa la de su propio tenant.
+ */
+async function secretoDePedidosDe(e: Entorno, cfg: ConfigNovuchat, tenantId: string): Promise<string | undefined> {
+  if (cfg.secretoPedidos === '') return undefined;
+  const doc = await e.firestore.doc(`tenants/${tenantId}`).get();
+  return clavePedidosDeTenant(cfg.secretoPedidos, tenantId, doc.data()?.['firmaPedidos']);
+}
+
 /** `POST /api/novuchat/v1/pedidos/confirmar`: HMAC-SHA256 de `{marca}.{cuerpo exacto}`, ventana de 5 minutos. */
 export async function manejarPedido(e: Entorno, req: PeticionHttp, cfg: ConfigNovuchat, tenantId: string, autorizado: () => Promise<boolean>): Promise<RespuestaApi> {
   if (req.metodo !== 'POST') return json(405, { error: 'metodo_no_permitido' }, { Allow: 'POST' });
-  if (cfg.secretoPedidos === '') return json(503, { error: 'no_configurado' });
+  const secreto = await secretoDePedidosDe(e, cfg, tenantId);
+  if (secreto === undefined) return json(503, { error: 'no_configurado' });
   // D1: el valor a precio de lista del pedido usa la MISMA política de redondeo efectiva que el catálogo (incluye `config/redondeo`).
   const r = await confirmarPedidoFirmado(
-    { db: e.db, secreto: cfg.secretoPedidos, ahora: e.ahora, autorizado, redondeo: () => e.redondeoDelTenant(tenantId) },
+    { db: e.db, secreto, ahora: e.ahora, autorizado, redondeo: () => e.redondeoDelTenant(tenantId) },
     { tenantId, marcaTiempo: req.cabeceras['x-marca-tiempo'] ?? '', firma: req.cabeceras['x-firma'] ?? '', cuerpo: req.cuerpoCrudo },
   );
   return json(r.estado, r.cuerpo as Datos);
@@ -355,9 +382,10 @@ export async function manejarPedido(e: Entorno, req: PeticionHttp, cfg: ConfigNo
 /** `POST /api/novuchat/v1/pedidos/anular`: misma firma, ventana y control de encendido que confirmar; cuerpo `{ pedidoId, anuladoEn }`. */
 export async function manejarAnulacion(e: Entorno, req: PeticionHttp, cfg: ConfigNovuchat, tenantId: string, autorizado: () => Promise<boolean>): Promise<RespuestaApi> {
   if (req.metodo !== 'POST') return json(405, { error: 'metodo_no_permitido' }, { Allow: 'POST' });
-  if (cfg.secretoPedidos === '') return json(503, { error: 'no_configurado' });
+  const secreto = await secretoDePedidosDe(e, cfg, tenantId);
+  if (secreto === undefined) return json(503, { error: 'no_configurado' });
   const r = await anularPedidoFirmado(
-    { db: e.db, secreto: cfg.secretoPedidos, ahora: e.ahora, autorizado },
+    { db: e.db, secreto, ahora: e.ahora, autorizado },
     { tenantId, marcaTiempo: req.cabeceras['x-marca-tiempo'] ?? '', firma: req.cabeceras['x-firma'] ?? '', cuerpo: req.cuerpoCrudo },
   );
   return json(r.estado, r.cuerpo as Datos);

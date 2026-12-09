@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import type { Tenant } from '@novutienda/nucleo';
 import { aplicarAlta, CONFIG_SITIO_BASE, construirTenant, diferenciasTenant, type AlmacenTenant } from '../../plataforma/operador/alta.js';
-import { otroConInventariosYHost, type LectorCompuerta } from '../../plataforma/operador/inventarios-compartido.js';
+import { firmaHeredadaBloquea, type LectorCompuerta } from '../../plataforma/operador/firma-pedidos.js';
 import { manifiestosEnOrden } from '../../plataforma/registro.js';
 
 const manifiestos = manifiestosEnOrden();
@@ -87,7 +87,7 @@ describe('aplicarAlta con almacén simulado (sin red)', () => {
         escrituras.push(doc);
       },
       tieneSubcolecciones: subcolecciones,
-      inventariosCompartido: async () => false,
+      firmaHeredadaBloquea: async () => false,
     };
     return { almacen, escrituras };
   };
@@ -122,7 +122,8 @@ describe('aplicarAlta con almacén simulado (sin red)', () => {
     const { almacen, escrituras } = memoria();
     const r = await aplicarAlta({ tenantId: 't', config: cfg(), manifiestos, almacen, aplicar: true });
     expect(r.aplicado).toBe(true);
-    expect(escrituras).toEqual([tenantDe(cfg())]);
+    // Un tenant nuevo nace con clave de firma propia (derivada).
+    expect(escrituras).toEqual([{ ...tenantDe(cfg()), firmaPedidos: 'derivada' }]);
     expect(escrituras[0]?.estado).toBe('activo');
   });
   it('documento existente conserva su estado (suspendido) y no lo cambia', async () => {
@@ -168,9 +169,9 @@ describe('aplicarAlta con almacén simulado (sin red)', () => {
   });
 });
 
-describe('compuerta D-B1 en el alta', () => {
+describe('firma de pedidos en el alta', () => {
   const inv = { modulos: { inventarios: { version: '1', submodulos: [] } } };
-  // Datos: tenants/{t} y dominios/{h}; `b` no tiene inventarios al inicio.
+  // Datos: tenants/{t} y dominios/{h}.
   const montar = (docs: Record<string, Record<string, unknown>>, previo: unknown) => {
     const lector: LectorCompuerta = {
       get: async (ruta) => ({ existe: docs[ruta] !== undefined, data: () => docs[ruta] }),
@@ -181,28 +182,71 @@ describe('compuerta D-B1 en el alta', () => {
       leer: async () => previo,
       escribir: async (_id, doc) => void escrituras.push(doc),
       tieneSubcolecciones: async () => false,
-      inventariosCompartido: (id) => otroConInventariosYHost(lector, id, { exigirHostPropio: true }),
+      firmaHeredadaBloquea: (id, deseado) => firmaHeredadaBloquea(lector, id, { exigirHostPropio: true, propio: deseado as unknown as Record<string, unknown> }),
     };
     return { almacen, escrituras };
   };
-  const previoB = { ...JSON.parse(JSON.stringify(tenantDe(cfg({ modulos: [] })))) } as Record<string, unknown>;
-  previoB['extra'] = 1; // campo ajeno: el alta tiene qué escribir aunque no encienda inventarios
+  const legado = (extra: Record<string, unknown> = {}) => ({ ...(JSON.parse(JSON.stringify(tenantDe(cfg({ modulos: [] })))) as Record<string, unknown>), extra: 1, ...extra }); // `extra`: campo ajeno, para que el alta tenga qué escribir
   const dominios = { 'dominios/uno.ejemplo.test': { tenantId: 'tenant-a' }, 'dominios/dos.ejemplo.test': { tenantId: 'tenant-b' } };
 
-  it('encender inventarios en un tenant con host cuando otro con inventarios ya tiene host se rechaza (con y sin aplicar)', async () => {
+  it('un tenant nuevo nace con firma derivada; el diff de un tenant existente no la inventa', async () => {
+    const { almacen, escrituras } = montar({}, null);
+    const r = await aplicarAlta({ tenantId: 'tenant-b', config: cfg(), manifiestos, almacen, aplicar: true });
+    expect(r.aplicado).toBe(true);
+    expect(escrituras[0]?.firmaPedidos).toBe('derivada');
+    const previo = legado();
+    const m = montar({}, previo);
+    await aplicarAlta({ tenantId: 'tenant-b', config: cfg({ modulos: [] }), manifiestos, almacen: m.almacen, aplicar: true });
+    expect(m.escrituras[0]).not.toHaveProperty('firmaPedidos');
+  });
+  it('conserva firmaPedidos y urlSitio de un tenant existente (no son campos ajenos)', async () => {
+    const previo = legado({ firmaPedidos: 'derivada', urlSitio: 'https://tienda.ejemplo.test' });
+    expect(diferenciasTenant(previo, { ...tenantDe(cfg({ modulos: [] })), firmaPedidos: 'derivada', urlSitio: 'https://tienda.ejemplo.test' } as Tenant)).toEqual([
+      'extra: campo ajeno -> se retira',
+    ]);
+    const m = montar({}, previo);
+    await aplicarAlta({ tenantId: 'tenant-b', config: cfg({ modulos: [] }), manifiestos, almacen: m.almacen, aplicar: true });
+    expect(m.escrituras[0]).toMatchObject({ firmaPedidos: 'derivada', urlSitio: 'https://tienda.ejemplo.test' });
+    expect(m.escrituras[0]).not.toHaveProperty('extra');
+  });
+  it('un valor desconocido de firmaPedidos en el documento lanza y no escribe', async () => {
+    const m = montar({}, legado({ firmaPedidos: 'otra' }));
+    await expect(aplicarAlta({ tenantId: 'tenant-b', config: cfg({ modulos: [] }), manifiestos, almacen: m.almacen, aplicar: true })).rejects.toThrow(/firmaPedidos/);
+    expect(m.escrituras).toEqual([]);
+  });
+  it('un tenant heredado con inventarios y host, con otro tenant con host, se rechaza (con y sin aplicar)', async () => {
     for (const aplicar of [false, true]) {
-      const m = montar({ 'tenants/tenant-a': inv, ...dominios }, previoB);
+      const m = montar({ ...dominios }, legado());
       const e = await aplicarAlta({ tenantId: 'tenant-b', config: cfg(), manifiestos, almacen: m.almacen, aplicar }).catch((x: unknown) => x);
-      expect((e as Error).message).toMatch(/inventarios/);
+      expect((e as Error).message).toMatch(/heredada/);
       expect((e as Error).message).not.toMatch(/tenant-[ab]/);
       expect(m.escrituras).toEqual([]);
     }
   });
-  it('un alta que no enciende inventarios, o un tenant sin host, sigue funcionando', async () => {
-    const m = montar({ 'tenants/tenant-a': inv, ...dominios }, previoB);
-    await expect(aplicarAlta({ tenantId: 'tenant-b', config: cfg({ modulos: [] }), manifiestos, almacen: m.almacen, aplicar: true })).resolves.toMatchObject({ aplicado: true });
-    const sinHost = montar({ 'tenants/tenant-a': inv, 'dominios/uno.ejemplo.test': { tenantId: 'tenant-a' } }, previoB);
+  it('un tenant derivado no choca con otro tenant derivado ni con uno sin inventarios', async () => {
+    const m = montar({ 'tenants/tenant-a': { firmaPedidos: 'derivada', ...inv }, ...dominios }, legado({ firmaPedidos: 'derivada' }));
+    await expect(aplicarAlta({ tenantId: 'tenant-b', config: cfg(), manifiestos, almacen: m.almacen, aplicar: true })).resolves.toMatchObject({ aplicado: true });
+    const sinInv = montar({ 'tenants/tenant-a': { modulos: {} }, ...dominios }, legado());
+    await expect(aplicarAlta({ tenantId: 'tenant-b', config: cfg({ modulos: [] }), manifiestos, almacen: sinInv.almacen, aplicar: true })).resolves.toMatchObject({ aplicado: true });
+  });
+  it('un tenant heredado sin host sigue funcionando', async () => {
+    const sinHost = montar({ 'tenants/tenant-a': inv, 'dominios/uno.ejemplo.test': { tenantId: 'tenant-a' } }, legado());
     await expect(aplicarAlta({ tenantId: 'tenant-b', config: cfg(), manifiestos, almacen: sinHost.almacen, aplicar: true })).resolves.toMatchObject({ aplicado: true });
+  });
+  it('en la producción común se rechaza un tenant heredado y se admite uno derivado o nuevo', async () => {
+    const heredado = montar({}, legado());
+    await expect(aplicarAlta({ tenantId: 'tenant-b', config: cfg({ modulos: [] }), manifiestos, almacen: heredado.almacen, aplicar: true, produccionComun: true })).rejects.toThrow(/producción común/);
+    expect(heredado.escrituras).toEqual([]);
+    const nuevo = montar({}, null);
+    await expect(aplicarAlta({ tenantId: 'tenant-b', config: cfg(), manifiestos, almacen: nuevo.almacen, aplicar: true, produccionComun: true })).resolves.toMatchObject({ aplicado: true });
+    const derivado = montar({}, legado({ firmaPedidos: 'derivada' }));
+    await expect(aplicarAlta({ tenantId: 'tenant-b', config: cfg({ modulos: [] }), manifiestos, almacen: derivado.almacen, aplicar: true, produccionComun: true })).resolves.toMatchObject({ aplicado: true });
+  });
+  it('sin produccionComun un heredado existente sigue igual (Casa Bermejo no cambia)', async () => {
+    const previo = JSON.parse(JSON.stringify(tenantDe(cfg()))) as unknown;
+    const m = montar({}, previo);
+    expect(await aplicarAlta({ tenantId: 'tenant-b', config: cfg(), manifiestos, almacen: m.almacen, aplicar: true })).toEqual({ diferencias: [], aplicado: false });
+    expect(m.escrituras).toEqual([]);
   });
 });
 
@@ -216,7 +260,7 @@ describe('alta: apariencia base del sitio (sitio/config)', () => {
         escrituras.push(doc);
       },
       tieneSubcolecciones: async () => false,
-      inventariosCompartido: async () => false,
+      firmaHeredadaBloquea: async () => false,
       leerConfigSitio: async () => sitio,
       crearConfigSitio: async (_id, doc) => {
         creadas.push(doc);

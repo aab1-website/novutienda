@@ -88,6 +88,7 @@ const NOMBRES: Readonly<Record<string, string>> = {
   'dominio.eliminar': 'Dominio web quitado',
   'tenant.plan': 'Plan del negocio cambiado',
   'tenant.estado': 'Estado del negocio cambiado',
+  'tenant.url-sitio': 'Dirección del sitio del negocio fijada',
   // Copia de seguridad (D8): cada parte que se descarga queda registrada aparte.
   'pos.respaldo-descargado': 'Copia de seguridad: ventas y caja descargadas',
   'recibos.respaldo-descargado': 'Copia de seguridad: recibos descargados',
