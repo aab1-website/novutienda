@@ -458,7 +458,7 @@ del despliegue fallan a propósito. Verificar en staging el origen del límite d
 
 **Paso A′ (obligatorio, ANTES de desplegar).** El tenant de `/api/cotizacion`, `/api/disponibilidad`, `/api/contacto` y `/api/novuchat/v1/pedidos/confirmar` sale del host. Sin mapeo, esas rutas responden `404`. Con `scripts/dominio-tenant.mjs` (`docs/produccion/dominios-de-tenant.md`) se mapea cada host que sirve el sitio del tenant: `<sitio>.web.app`, `<sitio>.firebaseapp.com` y el dominio propio, si existe. Cada `--aplicar` pide el «sí» de Andres.
 
-**Compuerta D-B1 (la impone `dominio-tenant.mjs`).** No se mapea el host de un segundo tenant con `inventarios` encendido hasta el PR D (secreto de firma por tenant): hoy el secreto de pedidos es compartido y una firma de un tenant valdría 5 minutos en otro.
+**Compuerta de la firma de pedidos (la impone `dominio-tenant.mjs`; reemplaza a D-B1).** Un tenant con firma `heredada` (clave maestra; los anteriores a la derivación) con `inventarios` y host impide que otro tenant del proyecto tenga host: compartirían la clave y una firma valdría 5 minutos en el host del otro. Los tenants con `firmaPedidos: 'derivada'` tienen clave propia y no chocan. Ver `docs/produccion/dominios-de-tenant.md`.
 
 **Requisito antes de desplegar B.** NovuChat debe llamar `pedidos/confirmar` con el dominio del sitio del tenant, no con la URL directa de la función (si no, `404`), y el paso A′ debe estar hecho o el sitio público deja de cotizar. El host elige el tenant pero NO autentica: la función es pública y, en pedidos, la firma sigue siendo obligatoria. Un cambio de mapeo tarda hasta 60 s en verse por instancia. Hay un límite global por instancia (300/min) y por origen (60/min) para hosts fuera de caché.
 
