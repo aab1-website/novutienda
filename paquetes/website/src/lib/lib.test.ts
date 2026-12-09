@@ -4,7 +4,7 @@ import { agregar, cambiarCantidad, cantidadDe, CLAVE_CARRITO, leerCarrito, MAX_C
 import { convertir, textoReferencia } from './convertidor.js';
 import { formatearMonto, parsearMonto } from './dinero.js';
 import { EVENTOS, emitir, escuchar } from './eventos.js';
-import { guardarMercado, leerMercado, mercadoAlCargar, mercadoDeDireccion, monedaDe } from './mercado.js';
+import { detectarMercado, guardarMercado, leerMercado, mercadoAlCargar, mercadoDeDireccion, mercadoDePais, mercadoDeZonaHoraria, monedaDe } from './mercado.js';
 import { alternarTema, guardarTema, leerTema, temaEfectivo } from './tema.js';
 import { enlaceWhatsApp, mensajeConsulta } from './whatsapp.js';
 import { configCliente } from './config-cliente.js';
@@ -202,5 +202,35 @@ describe('un solo carrito, «Mi pedido»', () => {
     expect(CLAVE_CARRITO).toBe('cb.carrito');
     const m = mensajeConsulta([{ id: 'a-1', nombre: 'A', cantidad: 2 }, { id: 'b-2', nombre: 'B', cantidad: 1 }]);
     expect(m).not.toMatch(/total|Bs|\$|US\$|\d+[.,]\d{2}/i);
+  });
+});
+
+describe('mercado por IP (sin ventana de país)', () => {
+  const ambos = ['BO', 'AR'] as const;
+  it('lee el país de /pais.json solo si el sitio vende ahí', () => {
+    expect(mercadoDePais({ pais: 'AR' }, ambos)).toBe('AR');
+    expect(mercadoDePais({ pais: 'bo' }, ambos)).toBe('BO');
+    expect(mercadoDePais({ pais: null }, ambos)).toBeNull();
+    expect(mercadoDePais({ pais: 'CL' }, ambos)).toBeNull();
+    expect(mercadoDePais({ pais: 'AR' }, ['BO'])).toBeNull();
+    expect(mercadoDePais('AR', ambos)).toBeNull();
+    expect(mercadoDePais(null, ambos)).toBeNull();
+  });
+  it('la zona horaria del equipo es el respaldo', () => {
+    expect(mercadoDeZonaHoraria('America/Argentina/Buenos_Aires', ambos)).toBe('AR');
+    expect(mercadoDeZonaHoraria('America/Argentina/Salta', ambos)).toBe('AR');
+    expect(mercadoDeZonaHoraria('America/Buenos_Aires', ambos)).toBe('AR');
+    expect(mercadoDeZonaHoraria('America/La_Paz', ambos)).toBe('BO');
+    expect(mercadoDeZonaHoraria('America/Santiago', ambos)).toBeNull();
+    expect(mercadoDeZonaHoraria(undefined, ambos)).toBeNull();
+  });
+  it('IP de Argentina → AR; de otro país → inicial; sin respuesta → zona horaria', async () => {
+    const zona = (z: string | undefined) => () => z;
+    expect(await detectarMercado({ leerPais: async () => ({ pais: 'AR' }), zonaHoraria: zona('America/La_Paz') }, ambos, 'BO')).toBe('AR');
+    expect(await detectarMercado({ leerPais: async () => ({ pais: null }), zonaHoraria: zona('America/Argentina/Salta') }, ambos, 'BO')).toBe('BO');
+    expect(await detectarMercado({ leerPais: async () => ({ pais: 'BO' }), zonaHoraria: zona(undefined) }, ambos, 'BO')).toBe('BO');
+    const falla = async (): Promise<unknown> => { throw new Error('tiempo agotado'); };
+    expect(await detectarMercado({ leerPais: falla, zonaHoraria: zona('America/Argentina/Cordoba') }, ambos, 'BO')).toBe('AR');
+    expect(await detectarMercado({ leerPais: falla, zonaHoraria: zona('Europe/Madrid') }, ambos, 'BO')).toBe('BO');
   });
 });

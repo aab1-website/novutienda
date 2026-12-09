@@ -5,6 +5,10 @@
 @font-face { font-family: Ubuntu; font-weight: 700; font-style: normal; font-display: swap; src: url('/fuentes/ubuntu-latin-700.woff2') format('woff2'); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
 
 *, *::before, *::after { box-sizing: border-box; }
+/* Respaldo si /plantillas.css no llega (red móvil cortada, caché a medio desplegar): sin variables los fondos quedaban
+   transparentes y los textos se encimaban (celular, 09/12/2026). Valores de «cielo» claro; `html[data-plantilla=…]` de
+   plantillas.css tiene más especificidad que `:root` y siempre manda cuando carga. */
+:root { --cb-fondo: #f4f6f9; --cb-seccion: #f7f9fc; --cb-superficie: #fff; --cb-superficie-2: #f8fafc; --cb-texto: #0f172a; --cb-texto-suave: #4b5563; --cb-acento: #0077b3; --cb-cta: #0077b3; --cb-cta-texto: #fff; --cb-cta-hover: #006a9f; --cb-borde: #d5dce6; --cb-borde-control: #6b7280; --cb-peligro: #b91c1c; --cb-acento-heroe: #00d9ff; }
 html { scroll-behavior: smooth; scroll-padding-top: 96px; -webkit-text-size-adjust: 100%; }
 html.sin-desplazar { overflow: hidden; }
 body { margin: 0; min-height: 100vh; background: var(--cb-fondo); color: var(--cb-texto); font-family: Ubuntu, system-ui, -apple-system, 'Segoe UI', sans-serif; font-size: 16px; line-height: 1.5; }
@@ -61,7 +65,6 @@ main:focus { outline: none; }
 .bandera { width: 14px; height: 10px; border-radius: 2px; flex: none; border: 1px solid rgba(0, 0, 0, .25); }
 .bandera-bo > .bandera, .bandera.bandera-bo { background: linear-gradient(#d52b1e 0 33%, #fcd116 33% 66%, #007934 66%); }
 .bandera-ar > .bandera, .bandera.bandera-ar { background: linear-gradient(#74acdf 0 33%, #ffffff 33% 66%, #74acdf 66%); }
-.bandera-grande { width: 40px; height: 28px; border-radius: 4px; }
 
 /* Héroe */
 .heroe { position: relative; overflow: hidden; background: #000; color: #fff; }
@@ -286,10 +289,6 @@ button.whatsapp-flotante { border: 0; padding: 0; cursor: progress; opacity: .75
 .dialogo-cabecera { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .dialogo-titulo { font-size: 20px; letter-spacing: .04em; text-transform: uppercase; }
 .dialogo-texto { color: var(--cb-texto-suave); font-size: 15px; }
-.opciones-pais { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
-.opcion-pais { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 18px 10px; border-radius: 14px; border: 1px solid var(--cb-borde-control); background: var(--cb-superficie-2); cursor: pointer; }
-.opcion-pais:hover { border-color: var(--cb-acento); }
-.opcion-pais span:last-child { font-size: 13px; color: var(--cb-texto-suave); }
 .lista-carrito { display: flex; flex-direction: column; gap: 12px; }
 .linea-carrito { display: grid; grid-template-columns: 1fr auto auto; align-items: center; gap: 10px; padding-bottom: 12px; border-bottom: 1px solid var(--cb-borde); }
 .linea-nombre { font-weight: 500; }
