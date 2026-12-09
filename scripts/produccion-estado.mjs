@@ -25,6 +25,22 @@ export const PERMISOS_FIJOS_ROL_DESPLIEGUE = [
   'pubsub.topics.create', 'pubsub.topics.get',
 ];
 export const ROL_DESPLIEGUE = 'despliegueFuncionesIam';
+/** Environments de GitHub por omisión (la producción dedicada del primer cliente (producción dedicada)). Una producción común usa otros nombres (`--entorno`). */
+export const ENTORNOS_POR_OMISION = { production: 'production', 'produccion-sitio': 'produccion-sitio' };
+/** Sufijo de las variables de repositorio de producción (`GCP_PROJECT_ID_PROD`, `VITE_*_PROD`). Otra producción usa otro (`--sufijo-repositorio`). */
+export const SUFIJO_POR_OMISION = '_PROD';
+/** Nombre del Environment del sitio que corresponde a un Environment de producción: `produccion-sitio` para `production`, `<entorno>-sitio` para otro. */
+export const entornoSitioDe = (entorno) => (entorno === 'production' ? 'produccion-sitio' : `${entorno}-sitio`);
+/** Nombre de una variable de repositorio de la lista del documento (`*_PROD`) con el sufijo de la producción que se revisa. */
+export const nombreRepositorio = (nombre, sufijo = SUFIJO_POR_OMISION) => (nombre.endsWith(SUFIJO_POR_OMISION) ? `${nombre.slice(0, -SUFIJO_POR_OMISION.length)}${sufijo}` : nombre);
+/** Decisión D6: recuperación a cualquier momento de los últimos 7 días y respaldo diario guardado 14 días. */
+export const PITR_RETENCION_SEG = 7 * 86400;
+export const RESPALDO_RETENCION_SEG = 14 * 86400;
+/** Avisos de presupuesto exigidos a la producción común (fracción del monto mensual). */
+export const UMBRALES_PRESUPUESTO = [0.5, 0.9, 1];
+/** Servicios con App Check exigido en la producción común. Functions se exige por `APP_CHECK_EXIGIDO` (variable del Environment), no por servicio. */
+export const SERVICIOS_APP_CHECK_EXIGIDOS = ['firestore.googleapis.com', 'firebasestorage.googleapis.com'];
+export const APIS_PRODUCCION_COMUN = ['billingbudgets.googleapis.com', 'monitoring.googleapis.com', 'firebaseappcheck.googleapis.com'];
 /** Roles que ninguna cuenta de servicio propia puede tener en producción. */
 const ROLES_AMPLIOS = new Set(['roles/editor', 'roles/owner']);
 const PUBLICOS = new Set(['allUsers', 'allAuthenticatedUsers']);
@@ -202,7 +218,7 @@ const vinculos = (politica, ctx, filtroRol = () => true) => {
  * Lee el estado de un proyecto. `sitios` = `{ panel, sitio }` (ids reales, de las variables de su Environment) para nombrar Hosting.
  * Nunca escribe. Cada categoría que no se puede leer queda en `errores` y la comparación la trata como bloqueante.
  */
-export async function leerEstado({ proyecto, sitios = {}, sujeto, token, cliente = clienteGcp(token, proyecto) }) {
+export async function leerEstado({ proyecto, sitios = {}, sujeto, token, ampliado = false, cliente = clienteGcp(token, proyecto) }) {
   const { llamar, paginar } = cliente;
   const e = { errores: [] };
   const intentar = async (categoria, fn) => {
@@ -216,6 +232,8 @@ export async function leerEstado({ proyecto, sitios = {}, sujeto, token, cliente
     intentar('facturacion', async () => {
       const b = await llamar('facturacion', `https://cloudbilling.googleapis.com/v1/projects/${proyecto}/billingInfo`);
       e.facturacion = b.billingEnabled === true;
+      const cuenta = /^billingAccounts\/([A-Za-z0-9-]+)$/.exec(b.billingAccountName ?? '')?.[1];
+      if (cuenta) { e.cuentaFacturacion = cuenta; ctx.extra = [...(ctx.extra ?? []), cuenta]; }
     }),
     intentar('apis', async () => {
       const s = await paginar('apis', `https://serviceusage.googleapis.com/v1/projects/${ctx.numero}/services?filter=state:ENABLED&pageSize=200`, 'services');
@@ -326,7 +344,13 @@ export async function leerEstado({ proyecto, sitios = {}, sujeto, token, cliente
     }),
     intentar('firestore', async () => {
       const d = await llamar('firestore', `https://firestore.googleapis.com/v1/projects/${proyecto}/databases/(default)`, { permitir404: true });
-      e.firestore = d ? { existe: true, ubicacion: d.locationId, tipo: d.type } : { existe: false };
+      e.firestore = d
+        ? {
+          existe: true, ubicacion: d.locationId, tipo: d.type,
+          pitr: d.pointInTimeRecoveryEnablement === 'POINT_IN_TIME_RECOVERY_ENABLED',
+          retencionSeg: Number.parseInt(d.versionRetentionPeriod ?? '0', 10) || 0,
+        }
+        : { existe: false };
     }),
     intentar('artefactos', async () => {
       const r = await llamar('artefactos', `https://artifactregistry.googleapis.com/v1/projects/${proyecto}/locations/${REGION}/repositories/gcf-artifacts`, { permitir404: true });
@@ -347,8 +371,45 @@ export async function leerEstado({ proyecto, sitios = {}, sujeto, token, cliente
         }
       }));
     }),
+    ...(ampliado ? lecturasComunes({ proyecto, ctx, e, intentar, llamar, paginar }) : []),
   ]);
   return e;
+}
+
+/**
+ * Lecturas que solo exige la producción común (respaldos, presupuesto, políticas de alerta): se hacen solo con `ampliado`, para que
+ * la paridad de la producción dedicada siga leyendo exactamente lo mismo que antes (y no falle por una API que no usa).
+ */
+function lecturasComunes({ proyecto, ctx, e, intentar, llamar, paginar }) {
+  const seg = (t) => Number.parseInt(String(t ?? '0'), 10) || 0;
+  return [
+    intentar('respaldos', async () => {
+      const r = await llamar('respaldos', `https://firestore.googleapis.com/v1/projects/${proyecto}/databases/(default)/backupSchedules`, { permitir404: true });
+      e.respaldos = (r?.backupSchedules ?? []).map((b) => ({ diario: b.dailyRecurrence !== undefined, semanal: b.weeklyRecurrence !== undefined, retencionSeg: seg(b.retention) }));
+    }),
+    intentar('presupuestos', async () => {
+      // Espera a la lectura de facturación (la cuenta sale de ahí); si falló, esa categoría ya figura en errores.
+      const info = await llamar('facturacion', `https://cloudbilling.googleapis.com/v1/projects/${proyecto}/billingInfo`);
+      const cuenta = /^billingAccounts\/([A-Za-z0-9-]+)$/.exec(info.billingAccountName ?? '')?.[1];
+      if (!cuenta) { e.presupuestos = []; return; }
+      const todos = await paginar('presupuestos', `https://billingbudgets.googleapis.com/v1/billingAccounts/${cuenta}/budgets?pageSize=100`, 'budgets');
+      e.presupuestos = todos
+        .filter((b) => (b.budgetFilter?.projects ?? []).includes(`projects/${ctx.numero}`))
+        .map((b) => ({
+          monto: b.amount?.specifiedAmount ? Number(b.amount.specifiedAmount.units ?? 0) + (b.amount.specifiedAmount.nanos ?? 0) / 1e9 : undefined,
+          moneda: b.amount?.specifiedAmount?.currencyCode,
+          umbrales: (b.thresholdRules ?? []).map((t) => Number(t.thresholdPercent)).sort((x, y) => x - y),
+        }));
+    }),
+    intentar('alertas', async () => {
+      const politicas = await paginar('alertas', `https://monitoring.googleapis.com/v3/projects/${proyecto}/alertPolicies?pageSize=100`, 'alertPolicies');
+      const condiciones = (p) => (p.conditions ?? []);
+      const resumen = (p) => ({ existe: true, habilitada: p.enabled !== false, canales: (p.notificationChannels ?? []).length > 0 });
+      const registro = politicas.find((p) => condiciones(p).some((c) => /jsonPayload\.alerta="cotizacion"/.test(c.conditionMatchedLog?.filter ?? '')));
+      const latido = politicas.find((p) => condiciones(p).some((c) => c.conditionAbsent && /request_count/.test(c.conditionAbsent.filter ?? '') && /service_name="cotizacion"/.test(c.conditionAbsent.filter ?? '')));
+      e.alertas = { registro: registro ? resumen(registro) : { existe: false }, latido: latido ? resumen(latido) : { existe: false } };
+    }),
+  ];
 }
 
 // ---------------------------------------------------------------------------------------------------------------- lectura (GitHub)
@@ -372,7 +433,7 @@ export function repoPorDefecto() {
  * para resolver ids de sitios y comparar, y nunca se imprimen). También la fase del pase: si el Environment `production`
  * tiene algún despliegue con estado `success`.
  */
-export function leerGithub(repo, ejecutar = gh) {
+export function leerGithub(repo, ejecutar = gh, { entorno = ENTORNOS_POR_OMISION.production, entornoSitio = ENTORNOS_POR_OMISION['produccion-sitio'] } = {}) {
   const json = (ruta) => JSON.parse(ejecutar(['api', ruta]));
   const todas = (ruta, campo) => {
     const out = [];
@@ -387,13 +448,15 @@ export function leerGithub(repo, ejecutar = gh) {
   const env = (n) => ({ variables: vars(`repos/${repo}/environments/${n}/variables`), secretos: secretos(`repos/${repo}/environments/${n}/secrets`) });
   const r = {
     repositorio: { variables: vars(`repos/${repo}/actions/variables`), secretos: secretos(`repos/${repo}/actions/secrets`) },
-    production: env('production'),
-    'produccion-sitio': env('produccion-sitio'),
+    // Las claves son los papeles lógicos (`production`, `produccion-sitio`); el nombre real del Environment es el de `entornos`.
+    production: env(entorno),
+    'produccion-sitio': env(entornoSitio),
     staging: env('staging'),
+    entornos: { production: entorno, 'produccion-sitio': entornoSitio },
   };
   const despliegues = [];
   for (let pagina = 1; ; pagina += 1) {
-    const lote = json(`repos/${repo}/deployments?environment=production&per_page=100&page=${pagina}`);
+    const lote = json(`repos/${repo}/deployments?environment=${encodeURIComponent(entorno)}&per_page=100&page=${pagina}`);
     despliegues.push(...lote);
     if (lote.length < 100) break;
   }
@@ -587,11 +650,11 @@ export function diferenciasParidad(stg, prod, { fase }) {
 }
 
 /** Reglas propias de producción (no son paridad): fallan cerrado aunque staging tampoco las cumpla. */
-export function reglasProduccion(prod, { fase, sitiosProd }) {
+export function reglasProduccion(prod, { fase, sitiosProd, entornos = ENTORNOS_POR_OMISION }) {
   const d = [];
   const r = (clave, detalle, extra = {}) => d.push({ categoria: 'regla', clave, tipo: 'regla', detalle, ...extra });
   if (prod.facturacion === false) r('facturacion', 'el proyecto no tiene facturación activa (plan Blaze): lo vincula Andres');
-  for (const [cuenta, env] of [['sa:despliegue', 'production'], ['sa:despliegue-sitio', 'produccion-sitio']]) {
+  for (const [cuenta, env] of [['sa:despliegue', entornos.production], ['sa:despliegue-sitio', entornos['produccion-sitio']]]) {
     if (!prod.cuentas?.has(cuenta)) { r(`cuenta|${cuenta}`, `falta la cuenta (Environment ${env})`); continue; }
     const v = conjunto(prod.iamCuentas?.get(cuenta));
     if (!v.has(`wif:subject:${env}|roles/iam.workloadIdentityUser`)) r(`wif|${cuenta}`, `la cuenta no está atada al subject del Environment ${env}`);
@@ -645,13 +708,61 @@ export function reglasProduccion(prod, { fase, sitiosProd }) {
   return d;
 }
 
+/**
+ * Exigencias propias de la producción común (perfil `comun`; decisiones D6 y D7 del plan de producción híbrida, 09/12/2026): Firestore
+ * con recuperación a cualquier momento de los últimos 7 días (PITR) y respaldo diario guardado 14 días; presupuesto con avisos al 50, 90
+ * y 100 %; las políticas de alerta de `docs/produccion/alertas.md`; App Check exigido en Firestore, Storage y Functions. Cada una se
+ * emite solo si su lectura funcionó (una lectura fallida ya figura en `errores`: nunca se confunde con «falta»).
+ * `presupuesto` = `{ monto, moneda }` si la persona lo indicó (el monto nunca se inventa).
+ */
+export function reglasComun(prod, ghEstado, { presupuesto, entornos = ENTORNOS_POR_OMISION } = {}) {
+  const d = [];
+  const r = (clave, detalle) => d.push({ categoria: 'regla', clave, tipo: 'regla', detalle });
+  for (const api of APIS_PRODUCCION_COMUN) if (prod.apis && !prod.apis.has(api)) d.push({ categoria: 'api', clave: api, tipo: 'falta' });
+  if (prod.firestore?.existe) {
+    if (!prod.firestore.pitr || prod.firestore.retencionSeg < PITR_RETENCION_SEG) r('pitr', 'Firestore sin recuperación a un momento dado (PITR) de 7 días');
+  }
+  if (prod.respaldos) {
+    const bien = prod.respaldos.filter((b) => b.diario && b.retencionSeg === RESPALDO_RETENCION_SEG);
+    if (bien.length === 0) {
+      r(prod.respaldos.length === 0 ? 'respaldo|ausente' : 'respaldo|distinto', prod.respaldos.length === 0 ? 'no hay respaldo programado de Firestore (diario, 14 días)' : 'hay respaldos programados, pero ninguno es diario con retención de 14 días');
+    }
+  }
+  if (prod.presupuestos) {
+    if (prod.presupuestos.length === 0) r('presupuesto|ausente', 'no hay un presupuesto del proyecto con avisos al 50, 90 y 100 %');
+    else {
+      const ok = prod.presupuestos.filter((b) => UMBRALES_PRESUPUESTO.every((u) => b.umbrales.some((x) => Math.abs(x - u) < 1e-9)));
+      if (ok.length === 0) r('presupuesto|umbrales', 'el presupuesto del proyecto no avisa al 50, 90 y 100 %');
+      else if (presupuesto && !ok.some((b) => b.monto === presupuesto.monto && b.moneda === presupuesto.moneda)) r('presupuesto|monto', 'el monto del presupuesto no es el indicado');
+    }
+  }
+  if (prod.alertas) {
+    for (const [clave, texto] of [['registro', 'la política de alerta por registro de cotización'], ['latido', 'la política de latido de cotización (ausencia de ejecuciones)']]) {
+      const a = prod.alertas[clave];
+      if (!a.existe) r(`alerta|${clave}`, `falta ${texto} (docs/produccion/alertas.md)`);
+      else if (!a.habilitada) r(`alerta|${clave}|deshabilitada`, `${texto} está deshabilitada`);
+      else if (!a.canales) r(`alerta|${clave}|canal`, `${texto} no tiene canal de notificación`);
+    }
+  }
+  if (prod.appCheck) {
+    for (const svc of SERVICIOS_APP_CHECK_EXIGIDOS) {
+      if ((prod.appCheck.exigencia.get(svc) ?? 'UNENFORCED') !== 'ENFORCED') r(`app-check|exigido|${svc}`, 'App Check no está en modo exigido en este servicio');
+    }
+  }
+  // Functions: se exige por la variable del Environment (el valor por defecto del código es false fuera del Environment `production`).
+  const v = ghEstado?.production?.variables;
+  if (v && v.get('APP_CHECK_EXIGIDO') !== 'true') d.push({ categoria: 'github', clave: `production|variables|APP_CHECK_EXIGIDO`, tipo: 'regla', detalle: `falta APP_CHECK_EXIGIDO=true en el Environment ${entornos.production} (App Check exigido en Functions)` });
+  return d;
+}
+
 /** Revisión de GitHub frente a la lista del documento. `proyectoProd` es el id que se revisa (no se imprime). */
-export function reglasGithub(ghEstado, lista, { proyectoProd }) {
+export function reglasGithub(ghEstado, lista, { proyectoProd, sufijo = SUFIJO_POR_OMISION }) {
   const d = [];
   const r = (clave, detalle, extra = {}) => d.push({ categoria: 'github', clave, tipo: 'regla', detalle, ...extra });
-  const prodRepo = ghEstado.repositorio.variables.get('GCP_PROJECT_ID_PROD');
+  const variableProyecto = nombreRepositorio('GCP_PROJECT_ID_PROD', sufijo);
+  const prodRepo = ghEstado.repositorio.variables.get(variableProyecto);
   if (prodRepo !== proyectoProd) {
-    r('GCP_PROJECT_ID_PROD', 'la variable del repositorio apunta a otro proyecto: el Environment production es de otro cliente (fase 1). Un tag desplegaría allá');
+    r(variableProyecto, 'la variable del repositorio apunta a otro proyecto: el Environment production es de otro cliente (fase 1). Un tag desplegaría allá');
     return d;
   }
   for (const [destino, tipos] of Object.entries(lista)) {
@@ -659,7 +770,8 @@ export function reglasGithub(ghEstado, lista, { proyectoProd }) {
     if (!real) { r(destino, 'destino de la lista del documento que este script no sabe leer'); continue; }
     for (const tipo of ['variables', 'secretos']) {
       const nombres = tipo === 'variables' ? new Set(real.variables.keys()) : real.secretos;
-      for (const n of tipos[tipo].requeridas) {
+      for (const n0 of tipos[tipo].requeridas) {
+        const n = destino === 'repositorio' ? nombreRepositorio(n0, sufijo) : n0;
         if (n.includes('<')) {
           const prefijo = n.slice(0, n.indexOf('<'));
           if (![...nombres].some((x) => x.startsWith(prefijo) && x.length > prefijo.length)) r(`${destino}|${tipo}|${n}`, 'falta (al menos una)');
@@ -679,8 +791,9 @@ export function reglasGithub(ghEstado, lista, { proyectoProd }) {
   if (vs.has('FIREBASE_SITE_PANEL') && vp.has('FIREBASE_SITE_PANEL') && vs.get('FIREBASE_SITE_PANEL') !== vp.get('FIREBASE_SITE_PANEL')) r('produccion-sitio|FIREBASE_SITE_PANEL|valor', 'no coincide con la de production (es la guardia contra desplegar el sitio sobre el panel)');
   if (vs.has('MEDIOS_BASE_URL') && vp.has('MEDIOS_BASE_URL') && vs.get('MEDIOS_BASE_URL') !== vp.get('MEDIOS_BASE_URL')) r('produccion-sitio|MEDIOS_BASE_URL|valor', 'no coincide con la de production');
   const vr = ghEstado.repositorio.variables;
-  if (vr.has('VITE_MEDIOS_BASE_URL_PROD') && vp.has('MEDIOS_BASE_URL') && vr.get('VITE_MEDIOS_BASE_URL_PROD').replace(/\/$/, '') !== vp.get('MEDIOS_BASE_URL').replace(/\/$/, '')) {
-    r('repositorio|VITE_MEDIOS_BASE_URL_PROD|valor', 'no coincide con MEDIOS_BASE_URL de production (la CSP del panel lo exige)');
+  const vite = nombreRepositorio('VITE_MEDIOS_BASE_URL_PROD', sufijo);
+  if (vr.has(vite) && vp.has('MEDIOS_BASE_URL') && vr.get(vite).replace(/\/$/, '') !== vp.get('MEDIOS_BASE_URL').replace(/\/$/, '')) {
+    r(`repositorio|${vite}|valor`, 'no coincide con MEDIOS_BASE_URL de production (la CSP del panel lo exige)');
   }
   return d;
 }

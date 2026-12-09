@@ -15,7 +15,7 @@ import { limiteMemoria, type LimiteTasa } from '@novutienda/nucleo';
 import { tablaDeCallable, horarioDe } from '../../coordinador/encendido.js';
 import { crearLimiteTasa, esEntornoDePruebas } from '../../conectores/firebase/index.js';
 import { entregarEvento } from './bus.js';
-import { enteroDe, exigirConfiguracionDeServicio, OPCIONES_GLOBALES, PARAMETROS, SECRETOS } from './config.js';
+import { API_MAX_INSTANCES, enteroDe, exigirConfiguracionDeServicio, OPCIONES_GLOBALES, PARAMETROS, SECRETOS } from './config.js';
 import { construccionDeLaInstancia, disparoInmediatoDeLaInstancia, disparoSitioDeLaInstancia, entorno, verificadoresSitio } from './entorno.js';
 import { ipDelCliente } from './origen.js';
 import { enrutar, type ConfigRouter } from './http/router.js';
@@ -141,7 +141,7 @@ export const CABECERAS_SEGURIDAD_API: Readonly<Record<string, string>> = {
 };
 
 export const api = onRequest(
-  { memory: '512MiB', cors: false, invoker: 'public', secrets: [SECRETOS.pedidos, SECRETOS.reconstruccion, SECRETOS.salLimite] },
+  { memory: '512MiB', maxInstances: API_MAX_INSTANCES, cors: false, invoker: 'public', secrets: [SECRETOS.pedidos, SECRETOS.reconstruccion, SECRETOS.salLimite] },
   async (req, res) => {
     res.set(CABECERAS_SEGURIDAD_API);
     try {

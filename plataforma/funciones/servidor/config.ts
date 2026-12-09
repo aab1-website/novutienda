@@ -115,6 +115,15 @@ export function enteroDe(valor: string, defecto: number): number {
   return Number.isInteger(n) && n > 0 ? n : defecto;
 }
 
+/**
+ * Tope de instancias de la función `api` (HTTP público: sitio, catálogo de NovuChat, contacto, vista). Todas las tiendas de una
+ * producción común la comparten, así que el valor por omisión es 30 (D7, plan de producción híbrida, 09/12/2026); el resto de las
+ * funciones conserva el tope global de `OPCIONES_GLOBALES`. Se ajusta con la variable `API_MAX_INSTANCES` del entorno del proceso
+ * que despliega (firebase-tools evalúa el código al desplegar). No es un `defineInt`: firebase-tools exigiría una línea en el
+ * dotenv para todo parámetro (`preparar-despliegue-firebase.sh`, `preparar-despliegue-cobertura-parametros.test.ts`).
+ */
+export const API_MAX_INSTANCES = enteroDe(process.env['API_MAX_INSTANCES'] ?? '', 30);
+
 export class ConfiguracionIncompleta extends Error {
   constructor(faltan: readonly string[]) {
     super(`Configuración incompleta de las funciones: falta ${faltan.join(', ')}`);

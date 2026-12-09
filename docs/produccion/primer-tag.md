@@ -142,3 +142,46 @@ Todo esto se hace **antes de crear el tag**. El único job de producción que au
 5. Publicar el contenido desde el panel de producción. Desde ahí es automático: el disparo de la plataforma (o el sondeo cada 15 minutos) reconstruye el sitio con el código del tag en vivo, lo despliega, hace humo y certifica.
 
 Si `post-despliegue` falla en un tag posterior, el rollback restaura solo el panel. El sitio se revierte por sitio, clonando `<sitio>:previa` sobre `<sitio>:live` (`reconstruccion-sitio.md`, «Rollback por sitio»). Tras un tag nuevo, el sitio pasa a compilarse con ese tag en la siguiente reconstrucción (publicación o la diaria de las 07:00).
+
+## Producción común (multitenant): scripts y variables por Environment
+
+Plan: `NOVUTIENDA_plan-produccion-hibrida_2026-12-09` (decisiones D1 a D7 de Andres). Los clientes nuevos van a **una producción común** en un proyecto
+propio (nombre propuesto: `novutienda-prod`, siempre `us-east1`; **este documento no lo crea**: lo crea una persona y vincula la facturación). El primer cliente
+conserva su producción dedicada y **nada de lo anterior en este documento cambia para ella**: los scripts, con sus valores por omisión, hacen exactamente lo mismo.
+
+### Scripts: `--entorno`, `--perfil` y lo que suman
+
+`paridad-produccion.mjs` (solo lectura) y `armar-produccion.mjs` (simulacro por omisión) aceptan, además de lo ya descrito:
+
+- `--entorno <nombre>`: Environment de GitHub de esta producción (por omisión `production`). El del sitio es `--entorno-sitio <nombre>` (por omisión `produccion-sitio` para `production`, `<entorno>-sitio` para otro). Con otro nombre, el WIF se ata al subject de **ese** Environment.
+- `--sufijo-repositorio <_SUFIJO>` (por omisión `_PROD`): sufijo de las variables **del repositorio** de esta producción, para no pisar las del primer cliente (producción dedicada) (`GCP_PROJECT_ID_PROD` pasa a `GCP_PROJECT_ID<sufijo>`, `VITE_*_PROD` a `VITE_*<sufijo>`). Las variables y secretos de cada Environment conservan sus nombres: son del Environment.
+- `--perfil dedicada|comun` (por omisión `dedicada`, sin cambios). `comun` suma las comprobaciones siguientes y solo entonces lee las APIs de respaldos, presupuestos y Monitoring:
+  - Firestore con recuperación a un momento dado (PITR) de **7 días** y un respaldo programado **diario con retención de 14 días** (D6).
+  - Un presupuesto del proyecto con avisos al **50, 90 y 100 %**. El monto lo da Andres con `--presupuesto <monto> [--moneda <ISO>]` (por omisión USD); el script nunca lo inventa y, sin monto, el paso queda manual.
+  - Las políticas de `docs/produccion/alertas.md` (registro y latido de la cotización, habilitadas y con canal).
+  - App Check en modo **exigido** en Firestore y Storage, y `APP_CHECK_EXIGIDO=true` en el Environment (Functions).
+  - Las APIs `billingbudgets`, `monitoring` y `firebaseappcheck`.
+
+Con `--aplicar --confirmar-produccion --confirmar-plan <huella>`, `armar-produccion.mjs` aplica PITR, el respaldo diario, el presupuesto (solo con monto) y App Check exigido (solo si ya hay una app web con reCAPTCHA registrada; exigirlo antes dejaría fuera al panel y al sitio). Las políticas de alerta y todo lo que ya exista con otra configuración (respaldos, presupuesto) salen como pasos manuales: nunca se pisan. Ejemplo (simulacro, no escribe):
+
+```bash
+node scripts/armar-produccion.mjs --proyecto novutienda-prod --staging "$GCP_PROJECT_ID_STAGING" \
+  --entorno produccion-comun --sufijo-repositorio _COMUN --perfil comun --presupuesto <monto> \
+  --sitio-panel <id-del-panel> --sitio <id-del-sitio-por-omision>
+```
+
+### Capacidad (D7)
+
+La función `api` (HTTP público de todas las tiendas) tiene un tope de **30 instancias** por omisión, ajustable con la variable `API_MAX_INSTANCES` del entorno del proceso que despliega (no es un parámetro de firebase-tools: ese exigiría una línea en el dotenv de cada despliegue; pasarla desde el workflow es parte de B3); el resto de las funciones conserva el tope global (10). El límite de tasa de los callables del panel es por tienda (`…:${tenantId}…`); el de los endpoints públicos (contacto, vista, disponibilidad, NovuChat) es por origen y, en algunos casos, global de la instancia, **no por tienda**: queda anotado para decidir si se rediseña.
+
+### Variables y secretos de la producción común
+
+Los nombres son los mismos que los de «Variables y secretos para el primer despliegue»; cambia dónde se cargan:
+
+| Dónde | Qué |
+|---|---|
+| Environment de la común (`--entorno`, p. ej. `produccion-comun`) | Lo mismo que el Environment `production`: `PROD_URL`, `PANEL_URL`, `FIREBASE_SITE_PANEL`, `FIREBASE_SITE_SITIO`, `FIREBASE_DEPLOY_ONLY`, `FIREBASE_DEPLOY_FORCE`, `MEDIOS_BASE_URL`, `MEDIOS_BUCKET_PUBLICO`, `RECAPTCHA_CLAVE_SITIO`, `SITIO_REPO_GITHUB`, **`APP_CHECK_EXIGIDO=true` (obligatoria en la común)**; secretos `GCP_SA_DEPLOY_PROD`, `GCP_WIF_PROVIDER` y `SITIOS_TENANT` |
+| Environment del sitio de la común (`<entorno>-sitio`) | Lo mismo que `produccion-sitio`: `FIREBASE_SITE_PANEL`, `MEDIOS_BASE_URL`; secretos `GCP_SA_SITIO_PROD`, `GCP_WIF_PROVIDER`, `SITIOS_TENANT`, `SITIO_NEGOCIO_<CLAVE>` y `SITIO_RECONSTRUCCION_SECRETO` |
+| Repositorio, con el sufijo elegido (p. ej. `_COMUN`) | `GCP_PROJECT_ID<sufijo>`, `VITE_FIREBASE_API_KEY<sufijo>`, `VITE_FIREBASE_APP_ID<sufijo>`, `VITE_RECAPTCHA_ENTERPRISE_SITE_KEY<sufijo>`, `VITE_FIREBASE_STORAGE_BUCKET<sufijo>`, `VITE_MEDIOS_BASE_URL<sufijo>` |
+
+Que los workflows lean esos nombres y ese Environment (y que la aprobación del Environment nuevo exista) es el bloque B3; este documento y los scripts solo preparan y verifican.
