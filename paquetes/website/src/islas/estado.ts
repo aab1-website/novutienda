@@ -11,6 +11,9 @@ import { almacenLocal, clienteCotizacion, mercadoDetectado } from './navegador.j
  * `?pais=` de la dirección, luego el recordado y, si la persona nunca eligió, el del país de su IP (sin guardarlo: solo
  * queda recordado lo que la persona elige). Ya no se pregunta el país en la primera visita.
  */
+/** La persona eligió país en esta página (vale aunque localStorage no deje guardar): lo detectado ya no se aplica. */
+let eligioEnEstaPagina = false;
+
 export function useMercado(inicial: Mercado, permitidos: readonly Mercado[]): readonly [Mercado, (m: Mercado) => void] {
   const [mercado, setMercado] = useState<Mercado>(inicial);
   useEffect(() => {
@@ -21,7 +24,7 @@ export function useMercado(inicial: Mercado, permitidos: readonly Mercado[]): re
     if (sinEleccion) {
       void mercadoDetectado(permitidos, inicial).then((m) => {
         // Si la persona eligió mientras tanto, manda su elección.
-        if (vivo && leerMercado(almacenLocal(), permitidos) === null) setMercado(m);
+        if (vivo && !eligioEnEstaPagina && leerMercado(almacenLocal(), permitidos) === null) setMercado(m);
       });
     }
     const dejar = escuchar<Mercado>(EVENTOS.mercado, setMercado);
@@ -32,6 +35,7 @@ export function useMercado(inicial: Mercado, permitidos: readonly Mercado[]): re
     // Solo al montar: `inicial` y `permitidos` no cambian durante la vida de la isla.
   }, []);
   return [mercado, (m) => {
+    eligioEnEstaPagina = true;
     guardarMercado(almacenLocal(), m);
     setMercado(m);
     emitir(EVENTOS.mercado, m);
