@@ -3,18 +3,32 @@ import type { Mercado } from '@novutienda/nucleo';
 import { configCliente } from '../lib/config-cliente.js';
 import type { CotizacionCliente } from '../lib/cotizacion-cliente.js';
 import { EVENTOS, emitir, escuchar } from '../lib/eventos.js';
-import { guardarMercado, mercadoAlCargar } from '../lib/mercado.js';
-import { almacenLocal, clienteCotizacion } from './navegador.js';
+import { guardarMercado, leerMercado, mercadoAlCargar, mercadoDeDireccion } from '../lib/mercado.js';
+import { almacenLocal, clienteCotizacion, mercadoDetectado } from './navegador.js';
 
 /**
  * Mercado elegido: arranca con el inicial del sitio (igual en servidor y cliente) y se ajusta al montar: primero el
- * `?pais=` de la dirección, luego el recordado.
+ * `?pais=` de la dirección, luego el recordado y, si la persona nunca eligió, el del país de su IP (sin guardarlo: solo
+ * queda recordado lo que la persona elige). Ya no se pregunta el país en la primera visita.
  */
 export function useMercado(inicial: Mercado, permitidos: readonly Mercado[]): readonly [Mercado, (m: Mercado) => void] {
   const [mercado, setMercado] = useState<Mercado>(inicial);
   useEffect(() => {
-    setMercado(mercadoAlCargar(almacenLocal(), window.location.search, permitidos, inicial));
-    return escuchar<Mercado>(EVENTOS.mercado, setMercado);
+    const almacen = almacenLocal();
+    const sinEleccion = permitidos.length > 1 && mercadoDeDireccion(window.location.search, permitidos) === null && leerMercado(almacen, permitidos) === null;
+    setMercado(mercadoAlCargar(almacen, window.location.search, permitidos, inicial));
+    let vivo = true;
+    if (sinEleccion) {
+      void mercadoDetectado(permitidos, inicial).then((m) => {
+        // Si la persona eligió mientras tanto, manda su elección.
+        if (vivo && leerMercado(almacenLocal(), permitidos) === null) setMercado(m);
+      });
+    }
+    const dejar = escuchar<Mercado>(EVENTOS.mercado, setMercado);
+    return () => {
+      vivo = false;
+      dejar();
+    };
     // Solo al montar: `inicial` y `permitidos` no cambian durante la vida de la isla.
   }, []);
   return [mercado, (m) => {

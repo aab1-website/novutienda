@@ -1,5 +1,5 @@
 import AxeBuilder from '@axe-core/playwright';
-import { expect, test, type Locator, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page, type Route } from '@playwright/test';
 import { DOMINIOS_DE_MEDICION, decidirConsentimiento, simularApi, vigilar } from './comun.js';
 
 const PAGINAS = ['/', '/404', '/productos', '/productos/televisores', '/producto/televisor-ejemplo-55', '/contacto', '/privacidad', '/seccion/como-comprar'];
@@ -135,22 +135,28 @@ test.describe('precio, país y compra', () => {
     await expect(page.locator('[data-producto-id="ejemplo-tv-55"] .precio-valor')).not.toContainText('Bs');
   });
 
-  test('ventana de país en la primera visita: role=dialog, foco atrapado, Escape y elección recordada', async ({ page }) => {
+  test('sin ventana de país: la moneda sale de la IP (/pais.json), no se guarda, y lo que la persona elige queda recordado', async ({ page }) => {
     await simularApi(page);
+    await page.route('**/pais.json', (r: Route) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ pais: 'AR' }) }));
     await page.addInitScript(() => localStorage.setItem('cb.consentimiento', JSON.stringify({ v: 1, analitica: false, marketing: false })));
     await page.goto('/');
-    const dlg = page.getByRole('dialog', { name: '¿Desde dónde nos visitas?' });
-    await expect(dlg).toBeVisible();
-    await expect(dlg).toHaveAttribute('aria-modal', 'true');
-    for (let i = 0; i < 6; i += 1) {
-      await page.keyboard.press('Tab');
-      expect(await dlg.evaluate((el) => el.contains(document.activeElement))).toBe(true);
-    }
-    await dlg.getByRole('button', { name: /Argentina/ }).click();
-    await expect(dlg).toHaveCount(0);
-    await page.reload();
+    await expect(page.getByRole('button', { name: 'ARS: ver precios en pesos argentinos' })).toHaveAttribute('aria-pressed', 'true');
     await expect(page.getByRole('dialog', { name: '¿Desde dónde nos visitas?' })).toHaveCount(0);
-    await expect(page.getByRole('button', { name: 'Ver precios en pesos argentinos' })).toHaveAttribute('aria-pressed', 'true');
+    expect(await page.evaluate(() => localStorage.getItem('cb.mercado'))).toBeNull();
+    await page.getByRole('button', { name: 'BOB: ver precios en bolivianos' }).click();
+    await page.reload();
+    await expect(page.getByRole('button', { name: 'BOB: ver precios en bolivianos' })).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  test('si /pais.json falla, el país sale de la zona horaria del equipo', async ({ browser }) => {
+    const ctx = await browser.newContext({ timezoneId: 'America/Argentina/Buenos_Aires' });
+    const page = await ctx.newPage();
+    await simularApi(page);
+    await page.route('**/pais.json', (r: Route) => r.abort());
+    await page.addInitScript(() => localStorage.setItem('cb.consentimiento', JSON.stringify({ v: 1, analitica: false, marketing: false })));
+    await page.goto('/');
+    await expect(page.getByRole('button', { name: 'ARS: ver precios en pesos argentinos' })).toHaveAttribute('aria-pressed', 'true');
+    await ctx.close();
   });
 
   test('Escape cierra la ventana y devuelve el foco al botón que la abrió', async ({ page }) => {
@@ -664,13 +670,10 @@ test.describe('accesibilidad (axe) en claro y oscuro con las 5 plantillas', () =
     }
   }
 
-  test('con el aviso de cookies y la ventana de país abiertos', async ({ page }) => {
+  test('con el aviso de cookies abierto', async ({ page }) => {
     await simularApi(page);
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await page.goto('/');
-    await page.getByRole('dialog', { name: '¿Desde dónde nos visitas?' }).waitFor();
-    await auditar(page, 'ventana-pais');
-    await page.getByRole('button', { name: /Bolivia/ }).click();
     await page.getByRole('dialog', { name: 'Cookies y medición' }).waitFor();
     await auditar(page, 'cookies');
     await page.getByRole('button', { name: 'Personalizar' }).click();

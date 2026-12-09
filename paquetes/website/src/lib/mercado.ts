@@ -43,3 +43,43 @@ export function mercadoAlCargar(a: AlmacenClaveValor | null, busqueda: string, p
   }
   return leerMercado(a, permitidos) ?? inicial;
 }
+
+/**
+ * País de la visita según su IP. Lo resuelve Firebase Hosting sin servidor: con `i18n` en `firebase.json`, la petición a
+ * `/pais.json` recibe `/localized/ALL_<país>/pais.json` cuando existe para el país de la IP, y si no el `/pais.json` raíz
+ * (`{"pais":null}`). Nada sale a terceros y no se guarda ninguna IP.
+ */
+export const RUTA_PAIS = '/pais.json';
+
+/** Mercado del cuerpo de `/pais.json` (`{"pais":"AR"}`), o `null` si no es un país en que vende el sitio. Nunca lanza. */
+export function mercadoDePais(cuerpo: unknown, permitidos: readonly Mercado[]): Mercado | null {
+  if (typeof cuerpo !== 'object' || cuerpo === null) return null;
+  const v = (cuerpo as { pais?: unknown }).pais;
+  const m = typeof v === 'string' ? v.trim().toUpperCase() : null;
+  return esMercado(m) && permitidos.includes(m) ? m : null;
+}
+
+/** Respaldo cuando `/pais.json` no responde: la zona horaria del equipo. `null` si no indica un país en que vende el sitio. */
+export function mercadoDeZonaHoraria(zona: string | undefined, permitidos: readonly Mercado[]): Mercado | null {
+  if (zona === undefined) return null;
+  const m: Mercado | null = zona.startsWith('America/Argentina/') || zona === 'America/Buenos_Aires' ? 'AR' : zona === 'America/La_Paz' ? 'BO' : null;
+  return m !== null && permitidos.includes(m) ? m : null;
+}
+
+export interface DepsDeteccion {
+  /** Cuerpo JSON de `/pais.json`; rechaza si la petición falla o tarda demasiado. */
+  readonly leerPais: () => Promise<unknown>;
+  readonly zonaHoraria: () => string | undefined;
+}
+
+/**
+ * Mercado sugerido para una visita que aún no eligió país: el de la IP; si la IP es de un país en que el sitio no vende, el
+ * inicial; si la consulta falla, el de la zona horaria del equipo y, en último caso, el inicial. Nunca lanza.
+ */
+export async function detectarMercado(deps: DepsDeteccion, permitidos: readonly Mercado[], inicial: Mercado): Promise<Mercado> {
+  try {
+    return mercadoDePais(await deps.leerPais(), permitidos) ?? inicial;
+  } catch {
+    return mercadoDeZonaHoraria(deps.zonaHoraria(), permitidos) ?? inicial;
+  }
+}
