@@ -38,7 +38,7 @@ describe('urlProducto del catálogo de NovuChat (DC4)', () => {
     const r = await urls({ sitioUrl: SITIO_URL, urlSitio: 'https://tienda-propia.ejemplo.invalid/', otrosTenants: 2 });
     expect(r.every((u) => u?.startsWith('https://tienda-propia.ejemplo.invalid/producto/') === true)).toBe(true);
   });
-  it('sin urlSitio y con un único tenant usa SITIO_URL (Casa Bermejo no cambia)', async () => {
+  it('sin urlSitio y con un único tenant usa SITIO_URL (el cliente de la producción dedicada no cambia)', async () => {
     const r = await urls({ sitioUrl: SITIO_URL });
     expect(r.every((u) => u?.startsWith(`${SITIO_URL}/producto/`) === true)).toBe(true);
   });

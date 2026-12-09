@@ -24,12 +24,12 @@ Regla de negocio decidida: se descuenta SIEMPRE del almacén `tienda`; en produc
 
 **Clave de firma por tienda (PR B1, 09/12/2026).** El formato en la red no cambia (`X-Marca-Tiempo`, `X-Firma`, cuerpo exacto, ventana de 5 minutos); cambia la clave con la que se firma. El host del pedido fija el tenant y cada tenant tiene la suya, de modo que una firma válida de la tienda A da 401 (`firma-invalida`) en el host de la tienda B. El campo `tenants/{t}.firmaPedidos` dice cómo se obtiene:
 - `derivada` (todo tenant nuevo): clave = HKDF-SHA256 (RFC 5869) con IKM = el secreto maestro `NOVUCHAT_PEDIDOS_SECRETO` en UTF-8, sal vacía, `info` = `novutienda/pedidos/v1/` + el id del tenant, 32 bytes de salida. La clave es esa salida en **hexadecimal minúscula (64 caracteres), y el secreto HMAC es ese texto tal cual (su UTF-8), no los 32 bytes**. `X-Firma` sigue siendo `HMAC-SHA256(clave, "{marca}.{cuerpo}")` en hexadecimal.
-- `heredada` o campo ausente (Casa Bermejo): la clave es el propio secreto maestro, como hasta hoy; nada cambia byte a byte.
+- `heredada` o campo ausente (el cliente de la producción dedicada): la clave es el propio secreto maestro, como hasta hoy; nada cambia byte a byte.
 - Un valor desconocido responde 503 `no_configurado` (falla cerrado).
 
 **Cómo recibe NovuChat la clave de cada tienda (D2).** NovuChat no recalcula nada ni conoce el maestro: guarda UNA clave por tienda y llama al dominio de cada tienda. La plataforma la deja en el Secret Manager del proyecto, como el secreto `novuchat-pedidos-<tenant>`, con `secretmanager.secretAccessor` solo para la cuenta de servicio de NovuChat, con `scripts/secreto-tenant.mjs` (`--verificar` por defecto; `--aplicar` con el «sí» de Andres; nunca muestra el valor). La clave nunca viaja por mensajes. Si el maestro rota, el script agrega una versión nueva y NovuChat lee la última.
 
-**Enlace de cada producto (DC4).** `urlProducto` del catálogo se arma con `tenants/{t}.urlSitio` (la URL del sitio de esa tienda, la escribe `scripts/sitios-tenant.mjs url-sitio`). Si falta, se usa `SITIO_URL` solo cuando el proyecto tiene un único tenant (producción dedicada, como Casa Bermejo); si el proyecto tiene varios y la tienda no tiene `urlSitio`, `urlProducto` es `null` (nunca el sitio de otra tienda).
+**Enlace de cada producto (DC4).** `urlProducto` del catálogo se arma con `tenants/{t}.urlSitio` (la URL del sitio de esa tienda, la escribe `scripts/sitios-tenant.mjs url-sitio`). Si falta, se usa `SITIO_URL` solo cuando el proyecto tiene un único tenant (producción dedicada, como el cliente de la producción dedicada); si el proyecto tiene varios y la tienda no tiene `urlSitio`, `urlProducto` es `null` (nunca el sitio de otra tienda).
 
 No hay anulación parcial. No hay plazo: NovuChat anula solo lo que no entregó. Confirmar un pedido ya anulado responde 409 `pedido-anulado`.
 La plataforma ya implementa y prueba esto (módulo Inventarios: `confirmarPedidoFirmado` y `anularPedidoFirmado`).
