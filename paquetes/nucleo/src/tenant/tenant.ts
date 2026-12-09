@@ -1,6 +1,7 @@
 import type { Resultado } from '../contratos/claim.js';
 import { esPlanId, validarComercialContraPlan, type PlanId } from '../limites/planes.js';
 import { COMERCIAL_LEGADO_TRES_MONEDAS } from '../tipo-cambio/tipos.js';
+import { esFirmaPedidos, type FirmaPedidos } from './firma-pedidos.js';
 import { validarConfiguracionComercial, type ConfiguracionComercial } from './mercados.js';
 
 export type Moneda = 'BOB' | 'USD' | 'ARS';
@@ -28,6 +29,10 @@ export interface Tenant {
   readonly estado: EstadoTenant;
   readonly plan: PlanId;
   readonly modulos: { readonly [idModulo: string]: ModuloTenant };
+  /** Cómo se obtiene su clave de firma de pedidos de NovuChat; ausente = `heredada` (el secreto maestro). Un tenant nuevo nace `derivada`. */
+  readonly firmaPedidos?: FirmaPedidos;
+  /** URL pública (https, solo origen) del sitio del tenant; la escribe `sitios-tenant.mjs`. La usa el catálogo de NovuChat para `urlProducto`. */
+  readonly urlSitio?: string;
   /** Mercados y monedas que declara el tenant (configuración v3). Ausente solo en el documento LEGADO. */
   readonly comercial?: ConfiguracionComercial;
   /** LEGADO (documento anterior a la v3, sin `comercial`): ver `comercialLegado`. */
@@ -71,6 +76,16 @@ const esObjeto = (x: unknown): x is Record<string, unknown> =>
 /** Un tenantId válido no contiene `/` ni caracteres que alteren una ruta. */
 export const esTenantIdValido = (x: unknown): x is string => typeof x === 'string' && TENANT_ID.test(x);
 
+/** URL de un sitio: `https://host` sin ruta, consulta, fragmento ni credenciales (el mismo contrato que `SITIOS_TENANT`). */
+export function esUrlSitio(x: unknown): x is string {
+  if (typeof x !== 'string' || !/^https:\/\/[^/?#\s@]+\/?$/.test(x)) return false;
+  try {
+    return new URL(x).pathname === '/';
+  } catch {
+    return false;
+  }
+}
+
 /** Valida el documento `tenants/{t}` leído de la base de datos. */
 export function validarTenant(x: unknown): Resultado<Tenant> {
   if (!esObjeto(x)) return { ok: false, error: 'El tenant debe ser un objeto' };
@@ -93,6 +108,8 @@ export function validarTenant(x: unknown): Resultado<Tenant> {
     const legado = comercialLegado(x);
     if (!legado.ok) return legado;
   }
+  if (x['firmaPedidos'] !== undefined && !esFirmaPedidos(x['firmaPedidos'])) return { ok: false, error: 'firmaPedidos debe ser derivada o heredada' };
+  if (x['urlSitio'] !== undefined && !esUrlSitio(x['urlSitio'])) return { ok: false, error: 'urlSitio debe ser https sin ruta' };
   const modulos = x['modulos'];
   if (!esObjeto(modulos)) return { ok: false, error: 'modulos debe ser un objeto' };
   for (const [id, m] of Object.entries(modulos)) {
