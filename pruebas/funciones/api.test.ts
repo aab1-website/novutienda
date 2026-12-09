@@ -138,6 +138,8 @@ describe.skipIf(!hayEmulador)('API HTTP (emulador)', () => {
     });
 
     it('200 con precio final por mercado, stock de tienda y ETag; 304 con If-None-Match', async () => {
+      // DC4: el emulador compartido tiene varios tenants, así que `urlProducto` sale de la `urlSitio` propia del tenant (no de `SITIO_URL`).
+      await h.firestore.doc(`tenants/${T}`).update({ urlSitio: 'https://sitio.ejemplo.test' });
       const r = await http('/api/novuchat/v1/catalogo?mercado=BO', { headers: auth });
       expect(r.status).toBe(200);
       expect(r.cabeceras.get('cache-control')).toBe('private, max-age=60');
