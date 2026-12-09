@@ -1,4 +1,7 @@
 // Alta de tenant: `tenants/<t>/config.json` (v2) -> documento `tenants/{t}` en Firestore (L2-5).
+// Firma de pedidos de NovuChat: un tenant nuevo nace con `firmaPedidos: 'derivada'` (clave propia, derivada del maestro); uno existente conserva
+// la suya (ausente = heredada, el maestro) y `urlSitio`. `--produccion-comun` (solo con NOVUTIENDA_AMBIENTE=produccion) rechaza toda firma
+// heredada: la producción común no admite tenants que compartan la clave maestra. Compuerta: ver plataforma/operador/firma-pedidos.ts.
 // Con la consola encendida deja además `tenants/{t}/sitio/config` (plantilla por defecto, sin WhatsApp) si no existe; nunca la pisa.
 //
 //   node scripts/alta-tenant.mjs <tenant> --proyecto <id> [--verificar]   solo lectura: muestra el diff contra el documento actual
@@ -19,11 +22,12 @@ const falla = (mensaje) => {
   process.exit(1);
 };
 
-const USO = 'uso: alta-tenant.mjs <tenant> --proyecto <id> [--verificar | --aplicar] [--confirmar-produccion]';
+const USO = 'uso: alta-tenant.mjs <tenant> --proyecto <id> [--verificar | --aplicar] [--confirmar-produccion] [--produccion-comun]';
 const args = process.argv.slice(2);
 let tenant;
 let proyectoArg;
 let confirmarProduccion = false;
+let produccionComun = false;
 const banderas = [];
 for (let i = 0; i < args.length; i += 1) {
   const a = args[i];
@@ -31,12 +35,14 @@ for (let i = 0; i < args.length; i += 1) {
     i += 1;
     proyectoArg = args[i];
   } else if (a === '--confirmar-produccion') confirmarProduccion = true;
+  else if (a === '--produccion-comun') produccionComun = true;
   else if (a === '--aplicar' || a === '--verificar') banderas.push(a);
   else if (a.startsWith('--') || tenant !== undefined) falla(USO);
   else tenant = a;
 }
 if (tenant === undefined || banderas.length > 1) falla(USO);
 const aplicar = banderas[0] === '--aplicar';
+if (produccionComun && process.env.NOVUTIENDA_AMBIENTE !== 'produccion') falla('--produccion-comun solo aplica con NOVUTIENDA_AMBIENTE=produccion');
 if (!/^[a-z0-9][a-z0-9-]{0,62}$/.test(tenant)) falla('el tenant no es un identificador válido');
 let proyecto;
 try {
@@ -56,7 +62,7 @@ try {
 const manifiestos = await cargarManifiestos();
 // Los ganchos de TypeScript ya están registrados por cargarManifiestos.
 const { aplicarAlta } = await import(pathToFileURL(resolve('plataforma/operador/alta.ts')).href);
-const { MENSAJE_INVENTARIOS_COMPARTIDO, otroConInventariosYHost } = await import(pathToFileURL(resolve('plataforma/operador/inventarios-compartido.ts')).href);
+const { firmaHeredadaBloquea, MENSAJE_FIRMA_HEREDADA } = await import(pathToFileURL(resolve('plataforma/operador/firma-pedidos.ts')).href);
 const { getApps, initializeApp } = await import('firebase-admin/app');
 const { getFirestore } = await import('firebase-admin/firestore');
 if (getApps().length === 0) initializeApp({ projectId: proyecto });
@@ -71,7 +77,7 @@ const sinIdentificadores = async (fn) => {
 };
 // Serialización con claves ordenadas, para comparar documentos sin depender del orden.
 const canonico = (v) => JSON.stringify(v, (_k, x) => (x && typeof x === 'object' && !Array.isArray(x) ? Object.fromEntries(Object.entries(x).sort(([a], [b]) => (a < b ? -1 : 1))) : x));
-// Lector de la compuerta D-B1 sobre una transacción de Firestore.
+// Lector de la compuerta de la firma de pedidos sobre una transacción de Firestore.
 const lectorDe = (tx) => ({
   get: async (ruta) => {
     const s = await tx.get(db.doc(ruta));
@@ -80,7 +86,7 @@ const lectorDe = (tx) => ({
   listar: async (coleccion) => (await tx.get(db.collection(coleccion))).docs.map((d) => ({ ruta: d.ref.path, data: () => d.data() })),
 });
 const almacen = {
-  inventariosCompartido: (id) => sinIdentificadores(() => db.runTransaction((tx) => otroConInventariosYHost(lectorDe(tx), id, { exigirHostPropio: true }))),
+  firmaHeredadaBloquea: (id, deseado) => sinIdentificadores(() => db.runTransaction((tx) => firmaHeredadaBloquea(lectorDe(tx), id, { exigirHostPropio: true, propio: deseado }))),
   leer: (id) =>
     sinIdentificadores(async () => {
       const s = await db.collection('tenants').doc(id).get();
@@ -96,9 +102,7 @@ const almacen = {
         if (canonico(actual) !== canonico(previo)) {
           throw new Error('el documento cambió durante el alta: reintente');
         }
-        if (doc.modulos?.inventarios !== undefined && (await otroConInventariosYHost(lectorDe(tx), id, { exigirHostPropio: true }))) {
-          throw new Error(MENSAJE_INVENTARIOS_COMPARTIDO);
-        }
+        if (await firmaHeredadaBloquea(lectorDe(tx), id, { exigirHostPropio: true, propio: doc })) throw new Error(MENSAJE_FIRMA_HEREDADA);
         tx.set(ref, doc);
       }),
     ),
@@ -123,7 +127,7 @@ const almacen = {
 };
 
 try {
-  const r = await aplicarAlta({ tenantId: tenant, config, manifiestos, almacen, aplicar });
+  const r = await aplicarAlta({ tenantId: tenant, config, manifiestos, almacen, aplicar, produccionComun });
   if (r.diferencias.length === 0) console.log('alta-tenant: el documento ya coincide con config.json.');
   else for (const d of r.diferencias) console.log(`  ${d}`);
   console.log(r.aplicado ? 'alta-tenant: aplicado.' : 'alta-tenant: sin escritura (use --aplicar para escribir).');

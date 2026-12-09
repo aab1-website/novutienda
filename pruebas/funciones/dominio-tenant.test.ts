@@ -235,7 +235,7 @@ describe.skipIf(!hayEmulador)('scripts/dominio-tenant.mjs contra el emulador', (
   }, 60_000);
 });
 
-describe.skipIf(!hayEmulador)('compuerta de inventarios: dos asignaciones en paralelo (emulador)', () => {
+describe.skipIf(!hayEmulador)('compuerta de la firma heredada: dos asignaciones en paralelo (emulador)', () => {
   const lanzar = (host: string, tenant: string) =>
     new Promise<number | null>((fin) => {
       const p = spawn('node', ['scripts/dominio-tenant.mjs', '--host', host, '--tenant', tenant, '--proyecto', 'demo-pruebas', '--aplicar'], {
@@ -244,7 +244,7 @@ describe.skipIf(!hayEmulador)('compuerta de inventarios: dos asignaciones en par
       });
       p.on('close', fin);
     });
-  it('con dos tenants con inventarios, a lo sumo uno queda con host', async () => {
+  it('con dos tenants heredados con inventarios, a lo sumo uno queda con host', async () => {
     const h = herramientas();
     const a = unico('inv-a').toLowerCase();
     const b = unico('inv-b').toLowerCase();
@@ -259,38 +259,63 @@ describe.skipIf(!hayEmulador)('compuerta de inventarios: dos asignaciones en par
   }, 90_000);
 });
 
-describe('compuerta de inventarios (secreto de pedidos compartido)', () => {
-  const conInv = { plan: 'base', estado: 'activo', modulos: { inventarios: { version: '1', submodulos: [] } } };
+describe('compuerta de la firma de pedidos (clave maestra compartida por los heredados)', () => {
+  const heredadaInv = { plan: 'base', estado: 'activo', modulos: { inventarios: { version: '1', submodulos: [] } } };
+  const derivadaInv = { ...heredadaInv, firmaPedidos: 'derivada' };
   const sinInv = { plan: 'base', estado: 'activo', modulos: {} };
-  const prepara = (b: typeof conInv | typeof sinInv) => {
+  const prepara = (a: Record<string, unknown>, b: Record<string, unknown>) => {
     const m = montaje();
-    m.doble.poner(`tenants/${A}`, conInv);
+    m.doble.poner(`tenants/${A}`, a);
     m.doble.poner(`tenants/${B}`, b);
     return m;
   };
-  it('un solo tenant con inventarios admite varios hosts', async () => {
-    const m = prepara(sinInv);
-    await m.correr({ host: 'uno.ejemplo.test' });
-    await expect(m.correr({ host: 'dos.ejemplo.test' })).resolves.toMatchObject({ aplicado: true });
-  });
-  it('un segundo tenant con inventarios se rechaza, con aplicar o sin él, sin ids en el mensaje', async () => {
-    const m = prepara(conInv);
-    await m.correr({ host: 'uno.ejemplo.test' });
+  const rechazado = async (m: ReturnType<typeof prepara>) => {
     for (const aplicar of [true, false]) {
       const e = await m.correr({ host: 'dos.ejemplo.test', tenantId: B, aplicar }).catch((x: unknown) => x);
       expect(e).toBeInstanceOf(RechazoDominio);
-      expect((e as Error).message).toMatch(/inventarios/);
+      expect((e as Error).message).toMatch(/heredada/);
       expect((e as Error).message).not.toMatch(/tenant-[ab]/);
     }
     expect(m.doble.dato('dominios/dos.ejemplo.test')).toBeUndefined();
+  };
+  it('un solo tenant heredado con inventarios admite varios hosts', async () => {
+    const m = prepara(heredadaInv, sinInv);
+    await m.correr({ host: 'uno.ejemplo.test' });
+    await expect(m.correr({ host: 'dos.ejemplo.test' })).resolves.toMatchObject({ aplicado: true });
   });
-  it('un segundo tenant sin inventarios se permite', async () => {
-    const m = prepara(sinInv);
+  it('un heredado con inventarios y host impide que otro tenant con inventarios tenga host, con aplicar o sin él, sin ids en el mensaje', async () => {
+    const m = prepara(heredadaInv, heredadaInv);
+    await m.correr({ host: 'uno.ejemplo.test' });
+    await rechazado(m);
+  });
+  it('un heredado con inventarios y host impide también a un tenant sin inventarios o derivado', async () => {
+    for (const b of [sinInv, derivadaInv]) {
+      const m = prepara(heredadaInv, b);
+      await m.correr({ host: 'uno.ejemplo.test' });
+      await rechazado(m);
+    }
+  });
+  it('un destino heredado con inventarios no admite host si otro tenant ya tiene uno', async () => {
+    const m = prepara(derivadaInv, heredadaInv);
+    await m.correr({ host: 'uno.ejemplo.test' });
+    await rechazado(m);
+  });
+  it('un heredado sin inventarios no bloquea (el pedido firmado exige el módulo)', async () => {
+    const m = prepara(sinInv, sinInv);
     await m.correr({ host: 'uno.ejemplo.test' });
     await expect(m.correr({ host: 'dos.ejemplo.test', tenantId: B })).resolves.toMatchObject({ aplicado: true });
   });
+  it('dos tenants derivados tienen cada uno su host: la firma de A no sirve en B (dos claves distintas)', async () => {
+    const m = prepara(derivadaInv, derivadaInv);
+    await m.correr({ host: 'uno.ejemplo.test' });
+    await expect(m.correr({ host: 'dos.ejemplo.test', tenantId: B })).resolves.toMatchObject({ aplicado: true });
+  });
+  it('un heredado con inventarios y un derivado, sin host el heredado, se admiten', async () => {
+    const m = prepara(heredadaInv, derivadaInv);
+    await expect(m.correr({ host: 'dos.ejemplo.test', tenantId: B })).resolves.toMatchObject({ aplicado: true });
+  });
   it('eliminar y reasignar sin conflicto no se bloquean', async () => {
-    const m = prepara(sinInv);
+    const m = prepara(sinInv, sinInv);
     await m.correr({ host: 'uno.ejemplo.test' });
     await expect(m.correr({ host: 'uno.ejemplo.test', tenantId: B, reasignar: true })).resolves.toMatchObject({ aplicado: true });
     await expect(m.correr({ host: 'uno.ejemplo.test', tenantId: B, eliminar: true })).resolves.toMatchObject({ aplicado: true });
