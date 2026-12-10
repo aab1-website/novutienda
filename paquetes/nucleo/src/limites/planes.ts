@@ -4,10 +4,10 @@ import type { ConfiguracionComercial } from '../tenant/mercados.js';
 
 /**
  * Identificador de plan. `base` admite un mercado y una moneda; `multimercado` admite varios
- * (el tenant de tres monedas). `pruebas` es `base` con más usuarios, para ensayar en staging; solo se
+ * (el tenant de tres monedas); `multimercado-ampliado` es `multimercado` con 6 usuarios. `pruebas` es `base` con más usuarios, para ensayar en staging; solo se
  * asigna en ese ambiente (lo garantiza el script de asignación y el coordinador, no este tipo).
  */
-export type PlanId = 'base' | 'multimercado' | 'pruebas';
+export type PlanId = 'base' | 'multimercado' | 'multimercado-ampliado' | 'pruebas';
 
 /**
  * Claves con tope en el plan. `almacenes` aún no figura en `LimiteColeccion`
@@ -28,11 +28,12 @@ export type TopesPlan = { readonly [clave in ClaveLimite | ClaveComercial | Clav
  * Topes por plan: lo contratado en la propuesta (200 productos, 3 usuarios,
  * 3 almacenes y 1 caja ACTIVA por turno; `cajas` cuenta cajas abiertas), más
  * un mercado y una moneda en el plan base. `multimercado` repite los topes de
- * uso y admite hasta 5 mercados y 5 monedas. `fotosPortada` (8 en todos) es el cupo de fotos subidas al carrusel de portada.
+ * uso y admite hasta 5 mercados y 5 monedas; `multimercado-ampliado` los repite con 6 usuarios. `fotosPortada` (8 en todos) es el cupo de fotos subidas al carrusel de portada.
  */
 export const PLANES: { readonly [plan in PlanId]: TopesPlan } = {
   base: { productos: 200, usuarios: 3, cajas: 1, almacenes: 3, mercados: 1, monedas: 1, fotosPortada: 8 },
   multimercado: { productos: 200, usuarios: 3, cajas: 1, almacenes: 3, mercados: 5, monedas: 5, fotosPortada: 8 },
+  'multimercado-ampliado': { productos: 200, usuarios: 6, cajas: 1, almacenes: 3, mercados: 5, monedas: 5, fotosPortada: 8 },
   pruebas: { productos: 200, usuarios: 10, cajas: 1, almacenes: 3, mercados: 1, monedas: 1, fotosPortada: 8 },
 };
 

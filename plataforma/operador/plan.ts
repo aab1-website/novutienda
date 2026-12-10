@@ -1,11 +1,11 @@
-// Asignación del plan de un tenant (`base` o `pruebas`). Lo ejecuta solo el operador.
+// Asignación del plan de un tenant (`base`, `pruebas`, `multimercado` o `multimercado-ampliado`). Lo ejecuta solo el operador.
 // Lógica pura: la base llega por inyección; aquí no hay red. Los mensajes no llevan identificadores ni datos personales.
-import { PLANES, esPlanId, esTenantIdValido, registrarAuditoria } from '@novutienda/nucleo';
+import { PLANES, esPlanId, esTenantIdValido, registrarAuditoria, validarComercialContraPlan, validarConfiguracionComercial } from '@novutienda/nucleo';
 import type { TransaccionAuditoria } from '@novutienda/nucleo';
 import { operadorDe } from './personal.js';
 
-/** Planes que este script asigna. `multimercado` y otros se dan de alta por otra vía. */
-export const PLANES_ASIGNABLES = ['base', 'pruebas'] as const;
+/** Planes que este script asigna. */
+export const PLANES_ASIGNABLES = ['base', 'pruebas', 'multimercado', 'multimercado-ampliado'] as const;
 export type PlanAsignable = (typeof PLANES_ASIGNABLES)[number];
 
 export interface TransaccionPlan extends TransaccionAuditoria {
@@ -25,7 +25,9 @@ export interface ResultadoPlan {
 /**
  * Asigna `plan` a `tenants/{t}`. Sin `aplicar` solo informa. El plan `pruebas` solo se asigna en staging o emulador
  * (`ambiente`); en cualquier otro valor se rechaza, aunque la guardia de entorno del script ya lo impide.
- * Con `aplicar` escribe el plan y audita (`tenant.plan`) en la misma transacción. Si ya tiene ese plan no escribe.
+ * Si el tenant declara `comercial`, el plan nuevo debe admitirlo (`validarComercialContraPlan`: un tenant de 2 o más mercados no pasa a
+ * `base` ni a `pruebas`, y uno de un mercado puede pasar a cualquiera); el tenant en forma anterior (sin `comercial`) no se mide, como
+ * en `validarTenant`. Con `aplicar` escribe el plan y audita (`tenant.plan`) en la misma transacción. Si ya tiene ese plan no escribe.
  */
 export async function asignarPlan(o: {
   readonly tenantId: string;
@@ -36,7 +38,7 @@ export async function asignarPlan(o: {
   readonly aplicar: boolean;
 }): Promise<ResultadoPlan> {
   if (!esTenantIdValido(o.tenantId)) throw new Error('el tenant no es un identificador válido');
-  if (!(PLANES_ASIGNABLES as readonly string[]).includes(o.plan) || !esPlanId(o.plan)) throw new Error('plan no asignable: use base o pruebas');
+  if (!(PLANES_ASIGNABLES as readonly string[]).includes(o.plan) || !esPlanId(o.plan)) throw new Error('plan no asignable: use base, pruebas, multimercado o multimercado-ampliado');
   const a = o.plan as PlanAsignable;
   if (a === 'pruebas' && o.ambiente !== 'staging' && o.ambiente !== 'emulador') throw new Error('el plan pruebas solo se asigna en staging');
   const operador = operadorDe(o.operador);
@@ -51,6 +53,13 @@ export async function asignarPlan(o: {
   // Misma transacción: el plan y, al bajar de `pruebas` a `base`, el contador de usuarios (aviso sin identificadores).
   const { de, usuarios } = await o.db.runTransaction(async (tx) => {
     const plan = await leer(tx);
+    const comercial = (await tx.get(ruta)).data()?.['comercial'];
+    if (comercial !== undefined) {
+      const c = validarConfiguracionComercial(comercial);
+      if (!c.ok) throw new Error('el tenant tiene una configuración comercial inválida');
+      const v = validarComercialContraPlan(a, c.valor);
+      if (!v.ok) throw new Error(v.error);
+    }
     if (plan !== 'pruebas' || a !== 'base') return { de: plan, usuarios: undefined };
     const n = (await tx.get(`${ruta}/contadores/uso`)).data()?.['usuarios'];
     return { de: plan, usuarios: typeof n === 'number' ? n : undefined };

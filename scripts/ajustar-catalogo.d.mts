@@ -3,6 +3,7 @@ export function leerArgumentos(args: readonly string[]): {
   tenant: string;
   proyectoArg: string | undefined;
   inactivar: string[];
+  sku: { id: string; sku: string }[];
   vaciarTitulosSeo: boolean;
   informe: string | undefined;
   aplicar: boolean;

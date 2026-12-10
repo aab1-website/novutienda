@@ -12,6 +12,7 @@ describe('topes comerciales por plan', () => {
     expect(PLANES.multimercado.mercados).toBeGreaterThanOrEqual(2);
     expect(PLANES.multimercado.monedas).toBeGreaterThanOrEqual(3);
     expect(esPlanId('multimercado')).toBe(true);
+    expect(esPlanId('multimercado-ampliado')).toBe(true);
     expect(esPlanId('pruebas')).toBe(true);
   });
   it('el plan base acepta un tenant de una moneda', () => {
@@ -22,6 +23,9 @@ describe('topes comerciales por plan', () => {
   });
   it('el plan base rechaza dos monedas de caja con un solo mercado', () => {
     expect(validarComercialContraPlan('base', { ...una, monedas: ['COP', 'USD'] })).toMatchObject({ ok: false, error: expect.stringContaining('1 moneda') });
+  });
+  it('el plan multimercado-ampliado admite el tenant de tres monedas', () => {
+    expect(validarComercialContraPlan('multimercado-ampliado', COMERCIAL_LEGADO_TRES_MONEDAS).ok).toBe(true);
   });
   it('el plan multimercado admite el tenant de tres monedas', () => {
     expect(validarComercialContraPlan('multimercado', COMERCIAL_LEGADO_TRES_MONEDAS).ok).toBe(true);

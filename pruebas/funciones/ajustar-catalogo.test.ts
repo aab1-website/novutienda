@@ -30,7 +30,7 @@ function escenario() {
   db.poner(r('fichasWeb/rota'), { slug: 'rota' });
   db.poner(r('sitio/estado'), { cambios: 5, ultimoCambioEn: 'antes', corteCatalogoEn: '2026-12-01T00:00:00.000Z', avisoSitio: { motivo: 'sin_fotos', en: 'x' } });
   const base: BaseDatosAjuste = {
-    runTransaction: (fn) => db.runTransaction((tx: TransaccionIdentidad) => fn({ get: tx.get.bind(tx) as never, set: tx.set.bind(tx), create: tx.create.bind(tx), nuevoId: tx.nuevoId.bind(tx), marcaTiempoServidor: tx.marcaTiempoServidor.bind(tx) })),
+    runTransaction: (fn) => db.runTransaction((tx: TransaccionIdentidad) => fn({ get: tx.get.bind(tx) as never, set: tx.set.bind(tx), delete: tx.delete.bind(tx), create: tx.create.bind(tx), nuevoId: tx.nuevoId.bind(tx), marcaTiempoServidor: tx.marcaTiempoServidor.bind(tx) })),
     listarIds: async (c) => [...db.docs.keys()].filter((k) => k.startsWith(`${c}/`) && !k.slice(c.length + 1).includes('/')).map((k) => k.slice(c.length + 1)),
   };
   const correr = (o: { aplicar: boolean; inactivar?: string[]; vaciar?: boolean }) =>
@@ -38,6 +38,76 @@ function escenario() {
   const fotografia = () => JSON.stringify([...db.docs].map(([k, v]) => [k, v.datos]));
   return { db, correr, fotografia };
 }
+
+describe('ajustarCatalogo: cambio de SKU', () => {
+  const montar = () => {
+    const e = escenario();
+    e.db.poner(r('skus/CAB-1'), { productoId: 'lavadora' });
+    e.db.poner(r('skus/TEL-1'), { productoId: 'telefono' });
+    e.db.poner(r('productos/telefono'), producto({ sku: 'TEL-1', version: 9 }));
+    e.db.poner(r('productos/lavadora'), producto());
+    const base: BaseDatosAjuste = {
+      runTransaction: (fn) => e.db.runTransaction((tx: TransaccionIdentidad) => fn({ get: tx.get.bind(tx) as never, set: tx.set.bind(tx), delete: tx.delete.bind(tx), create: tx.create.bind(tx), nuevoId: tx.nuevoId.bind(tx), marcaTiempoServidor: tx.marcaTiempoServidor.bind(tx) })),
+      listarIds: async () => [],
+    };
+    const correr = (cambiarSku: { id: string; sku: string }[], aplicar: boolean) =>
+      ajustarCatalogo({ tenantId: T, db: base, operador: 'Op@Example.com', inactivar: [], cambiarSku, vaciarTitulosSeo: false, aplicar, ahora: () => AHORA });
+    return { ...e, correr };
+  };
+
+  it('cambia el SKU, mueve la reserva, sube la versión y audita', async () => {
+    const e = montar();
+    const i = await e.correr([{ id: 'lavadora', sku: 'LAV-9' }], true);
+    expect(i.skus).toEqual({ pedidos: 1, cambiados: 1, yaTienen: 0 });
+    expect(e.db.dato(r('productos/lavadora'))).toEqual({ ...producto(), sku: 'LAV-9', version: 5 });
+    expect(e.db.dato(r('existenciasPublicas/lavadora'))).toEqual({ productoId: 'lavadora', disponible: true, version: 5 });
+    expect(e.db.dato(r('skus/LAV-9'))).toEqual({ productoId: 'lavadora' });
+    expect(e.db.dato(r('skus/CAB-1'))).toBeUndefined();
+    const auditoria = e.db.coleccion(r('auditoria'));
+    expect(auditoria).toHaveLength(1);
+    expect(auditoria[0]).toMatchObject({ accion: 'inventarios.producto-actualizar' });
+  });
+
+  it('el simulacro cuenta y no escribe', async () => {
+    const e = montar();
+    const antes = e.fotografia();
+    const i = await e.correr([{ id: 'lavadora', sku: 'LAV-9' }], false);
+    expect(i.skus.cambiados).toBe(1);
+    expect(e.fotografia()).toBe(antes);
+  });
+
+  it('un SKU reservado por otro producto falla sin escribir (ni los demás pedidos)', async () => {
+    const e = montar();
+    const antes = e.fotografia();
+    await expect(e.correr([{ id: 'lavadora', sku: 'LAV-9' }, { id: 'telefono', sku: 'CAB-1' }], true)).rejects.toThrow('ya está reservado');
+    expect(e.fotografia()).toBe(antes);
+  });
+
+  it('un producto inexistente falla sin escribir', async () => {
+    const e = montar();
+    const antes = e.fotografia();
+    await expect(e.correr([{ id: 'no-hay', sku: 'NUEVO-1' }], true)).rejects.toThrow('no existe');
+    expect(e.fotografia()).toBe(antes);
+  });
+
+  it('pedir el SKU que el producto ya tiene no toca nada', async () => {
+    const e = montar();
+    const antes = e.fotografia();
+    expect((await e.correr([{ id: 'lavadora', sku: 'CAB-1' }], true)).skus).toEqual({ pedidos: 1, cambiados: 0, yaTienen: 1 });
+    expect(e.fotografia()).toBe(antes);
+  });
+
+  it('rechaza el formato que rechaza el alta: «/» y espacios', async () => {
+    const e = montar();
+    await expect(e.correr([{ id: 'lavadora', sku: 'TAC-12CHSD/ZG11' }], true)).rejects.toThrow('formato');
+    await expect(e.correr([{ id: 'lavadora', sku: 'PARTYBOX 720' }], true)).rejects.toThrow('formato');
+  });
+
+  it('el script lee --sku como pares productoId=SKU', () => {
+    expect(leerArgumentos(['t', '--sku', 'a1=X-1, b2=Y.2'])).toMatchObject({ sku: [{ id: 'a1', sku: 'X-1' }, { id: 'b2', sku: 'Y.2' }] });
+    expect(() => leerArgumentos(['t', '--sku', 'a1'])).toThrow('productoId=NUEVO_SKU');
+  });
+});
 
 describe('ajustarCatalogo', () => {
   it('simulacro: cuenta lo que haría y no escribe nada', async () => {
@@ -116,7 +186,7 @@ describe('ajustarCatalogo', () => {
 describe('scripts/ajustar-catalogo.mjs', () => {
   it('lee los argumentos', () => {
     expect(leerArgumentos(['t', '--proyecto', 'p', '--inactivar', 'a1, b2,', '--inactivar', 'c3', '--vaciar-titulos-seo'])).toMatchObject({ tenant: 't', proyectoArg: 'p', inactivar: ['a1', 'b2', 'c3'], vaciarTitulosSeo: true, aplicar: false });
-    expect(() => leerArgumentos(['t', '--proyecto', 'p'])).toThrow('--inactivar o --vaciar-titulos-seo');
+    expect(() => leerArgumentos(['t', '--proyecto', 'p'])).toThrow('--inactivar, --sku o --vaciar-titulos-seo');
     expect(() => leerArgumentos(['t', '--inactivar', '--aplicar'])).toThrow('uso:');
     expect(() => leerArgumentos(['t', '--vaciar-titulos-seo', '--confirmar-produccion'])).toThrow('solo acompaña');
     expect(() => leerArgumentos(['T!', '--vaciar-titulos-seo'])).toThrow('tenant');

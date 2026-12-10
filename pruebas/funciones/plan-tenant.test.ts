@@ -2,7 +2,7 @@
 import { spawnSync } from 'node:child_process';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import type { TransaccionIdentidad } from '@novutienda/nucleo';
+import { COMERCIAL_LEGADO_TRES_MONEDAS, type TransaccionIdentidad } from '@novutienda/nucleo';
 import { asignarPlan, type BaseDatosPlan, type TransaccionPlan } from '../../plataforma/operador/plan.js';
 import { DobleDb } from '../limites/doble-db.js';
 
@@ -69,8 +69,38 @@ describe('asignarPlan', () => {
     expect(m.doble.coleccion(`${RUTA}/auditoria`)).toEqual([]);
   });
 
+  it('asigna multimercado y multimercado-ampliado entre planes multimercado, con auditoría y en producción', async () => {
+    const m = montaje('multimercado');
+    m.doble.poner(RUTA, { estado: 'activo', plan: 'multimercado', comercial: COMERCIAL_LEGADO_TRES_MONEDAS });
+    expect(await m.correr('multimercado-ampliado', { ambiente: 'produccion' })).toMatchObject({ de: 'multimercado', a: 'multimercado-ampliado', aplicado: true });
+    expect(m.doble.dato(RUTA)).toMatchObject({ plan: 'multimercado-ampliado' });
+    expect(m.doble.coleccion(`${RUTA}/auditoria`)).toEqual([
+      expect.objectContaining({ accion: 'tenant.plan', resumenAntes: { plan: 'multimercado' }, resumenDespues: { plan: 'multimercado-ampliado' } }),
+    ]);
+    expect((await m.correr('multimercado')).aplicado).toBe(true);
+  });
+
+  it('un tenant de varios mercados no pasa a base ni a pruebas; uno de un mercado sí puede subir a multimercado', async () => {
+    const m = montaje('multimercado');
+    m.doble.poner(RUTA, { estado: 'activo', plan: 'multimercado', comercial: COMERCIAL_LEGADO_TRES_MONEDAS });
+    await expect(m.correr('base')).rejects.toThrow(/admite 1 mercado/);
+    await expect(m.correr('pruebas')).rejects.toThrow(/admite 1 mercado/);
+    expect(m.doble.dato(RUTA)).toMatchObject({ plan: 'multimercado' });
+    expect(m.doble.coleccion(`${RUTA}/auditoria`)).toEqual([]);
+    const uno = montaje('base');
+    uno.doble.poner(RUTA, { estado: 'activo', plan: 'base', comercial: { ...COMERCIAL_LEGADO_TRES_MONEDAS, mercados: COMERCIAL_LEGADO_TRES_MONEDAS.mercados.slice(0, 1), monedas: COMERCIAL_LEGADO_TRES_MONEDAS.monedas.slice(0, 1) } });
+    expect((await uno.correr('multimercado-ampliado')).aplicado).toBe(true);
+  });
+
+  it('el simulacro de un plan multimercado no escribe y la validación comercial también rige sin aplicar', async () => {
+    const m = montaje('multimercado');
+    m.doble.poner(RUTA, { estado: 'activo', plan: 'multimercado', comercial: COMERCIAL_LEGADO_TRES_MONEDAS });
+    expect(await m.correr('multimercado-ampliado', { aplicar: false })).toMatchObject({ aplicado: false, diferencias: ['plan: multimercado -> multimercado-ampliado'] });
+    expect(m.doble.dato(RUTA)).toMatchObject({ plan: 'multimercado' });
+    await expect(m.correr('base', { aplicar: false })).rejects.toThrow(/admite 1 mercado/);
+  });
+
   it('rechaza planes no asignables, tenants inexistentes o inválidos y planes actuales desconocidos', async () => {
-    await expect(montaje('base').correr('multimercado')).rejects.toThrow(/no asignable/);
     await expect(montaje('base').correr('otro')).rejects.toThrow(/no asignable/);
     await expect(montaje(undefined, true).correr('pruebas')).rejects.toThrow(/no existe/);
     await expect(montaje(undefined).correr('pruebas')).rejects.toThrow(/plan válido/);
@@ -85,7 +115,7 @@ describe('asignarPlan', () => {
   });
 
   it('los mensajes de error no incluyen el id del tenant', async () => {
-    const e = await montaje('base').correr('multimercado').then(() => new Error('no falló'), (x: unknown) => x as Error);
+    const e = await montaje('base').correr('otro').then(() => new Error('no falló'), (x: unknown) => x as Error);
     expect(e.message).not.toContain(T);
   });
 });
@@ -114,7 +144,7 @@ describe('scripts/plan-tenant.mjs: guardia de entorno', () => {
 
   it('exige --proyecto y un plan válido', () => {
     expect(correr({ GOOGLE_CLOUD_PROJECT: 'proyecto-stg', NOVUTIENDA_AMBIENTE: 'staging' }, []).salida).toMatch(/--proyecto/);
-    const r = spawnSync(process.execPath, [script, T, '--plan', 'multimercado'], { env: { PATH: process.env['PATH'] ?? '' }, encoding: 'utf8' });
+    const r = spawnSync(process.execPath, [script, T, '--plan', 'otro'], { env: { PATH: process.env['PATH'] ?? '' }, encoding: 'utf8' });
     expect(r.status).toBe(1);
     expect(`${r.stderr}`).toMatch(/uso:/);
   });
