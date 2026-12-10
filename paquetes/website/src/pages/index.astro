@@ -43,6 +43,7 @@ const wa = enlaceWhatsApp(config.whatsappNovuchat, 'Hola, tengo una consulta.');
           <div id="portada-grilla" class="grilla-productos portada-grilla">
             {escritos.map((p) => <div class="portada-item" data-portada-id={p.id} hidden={!iniciales.has(p.id)}><TarjetaProducto producto={p} /></div>)}
           </div>
+          <div id="portada-sin-stock" hidden><CatalogoVacio conBoton motivo="sin-existencias" /></div>
           <p class="portada-ver-todos"><a id="portada-ver-todos" class="boton boton-secundario" href="/productos">Ver todos los productos ({productos.length})</a></p>
         </>
       )}

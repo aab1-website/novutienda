@@ -5,6 +5,8 @@ import { monedaDe } from '../lib/mercado.js';
 import { precioLocal } from '../lib/precio-vista.js';
 import { contarFiltros, limitesDePrecio, refinar, SIN_FILTROS, type Refinado } from '../lib/refinar.js';
 import { textoProductos } from '../lib/paginas.js';
+import { TEXTO_SIN_EXISTENCIAS, TEXTO_SIN_EXISTENCIAS_SIN_BOTON } from '../lib/catalogo-vacio.js';
+import { enlaceWhatsApp } from '../lib/whatsapp.js';
 import { Deslizante, textoPrecio } from './Deslizante.js';
 import { Dialogo } from './Dialogo.js';
 import { useCotizacion, useMercado } from './estado.js';
@@ -22,6 +24,8 @@ interface Props {
   redondeo: Redondeo;
   whatsapp: string | null;
   indice?: string;
+  /** Ruta de la página 1 de la lista (para volver desde una página cuyos productos están todos agotados). */
+  base?: string;
 }
 
 const ANCHO_COLUMNA = '(min-width: 901px)';
@@ -31,7 +35,7 @@ const ANCHO_COLUMNA = '(min-width: 901px)';
  * computadora o como hoja inferior en el celular. Actúa sobre TODO el catálogo con el índice estático (`/indice-productos.json`).
  * Las tarjetas de la página ya vienen en el HTML (sin JavaScript se ven); con filtros activos se ocultan y se pintan los resultados.
  */
-export default function RefinarCatalogo({ categoria, marca, marcas, inicial, mercados, redondeo, whatsapp, indice = '/indice-productos.json' }: Props) {
+export default function RefinarCatalogo({ categoria, marca, marcas, inicial, mercados, redondeo, whatsapp, indice = '/indice-productos.json', base }: Props) {
   const [mercado] = useMercado(inicial, mercados);
   const cot = useCotizacion(mercado);
   const [filtro, setFiltro] = useState<Refinado>(SIN_FILTROS);
@@ -41,6 +45,8 @@ export default function RefinarCatalogo({ categoria, marca, marcas, inicial, mer
   const [agotados, setAgotados] = useState<ReadonlySet<string>>(new Set());
   const [fallo, setFallo] = useState(false);
   const pedido = useRef(false);
+  /** `null` = aún no se sabe; `'pagina'` = todos los de esta página están agotados (hay en otras); `'todo'` = no queda nada con stock en el alcance. */
+  const [vacio, setVacio] = useState<null | 'pagina' | 'todo'>(null);
 
   useEffect(() => {
     const m = window.matchMedia(ANCHO_COLUMNA);
@@ -70,10 +76,27 @@ export default function RefinarCatalogo({ categoria, marca, marcas, inicial, mer
   }, [columna, abierto]);
 
   // Productos que se agotaron después de construir el sitio: se ocultan de las tarjetas que ya vienen en la página.
+  // Si no queda ninguna visible se dice por qué (y se oculta la paginación): nunca una lista en blanco.
   useEffect(() => {
     const tarjetas = Array.from(document.querySelectorAll<HTMLElement>('[data-lista-servidor] [data-producto-id]'));
-    void agotadosAhora(tarjetas.map((t) => t.dataset['productoId'] ?? '')).then((a) => {
+    void agotadosAhora(tarjetas.map((t) => t.dataset['productoId'] ?? '')).then(async (a) => {
       for (const t of tarjetas) t.hidden = a.has(t.dataset['productoId'] ?? '');
+      if (tarjetas.length === 0 || !tarjetas.every((t) => t.hidden)) return;
+      // Toda la página agotada: ¿queda algo con stock en el resto del alcance? Se mira el índice estático.
+      let quedan = false;
+      try {
+        const r = await fetch(indice, { headers: { Accept: 'application/json' } });
+        if (r.ok) {
+          const j = (await r.json()) as readonly EntradaCatalogo[];
+          const alcance = j.filter((e) => (categoria === undefined || e.c === categoria) && (marca === undefined || e.marca === marca));
+          const ag = await agotadosAhora(alcance.map((e) => e.i));
+          quedan = alcance.some((e) => !ag.has(e.i));
+        }
+      } catch {
+        // Sin índice: se asume que no hay más.
+      }
+      setVacio(quedan ? 'pagina' : 'todo');
+      if (!quedan) for (const n of document.querySelectorAll<HTMLElement>('nav.paginacion')) n.hidden = true;
     });
   }, []);
 
@@ -91,8 +114,9 @@ export default function RefinarCatalogo({ categoria, marca, marcas, inicial, mer
   const activos = contarFiltros(filtro);
   const hay = activos > 0;
   useEffect(() => {
-    for (const el of document.querySelectorAll<HTMLElement>('[data-lista-servidor], nav.paginacion')) el.hidden = hay;
-  }, [hay]);
+    for (const el of document.querySelectorAll<HTMLElement>('[data-lista-servidor]')) el.hidden = hay;
+    for (const el of document.querySelectorAll<HTMLElement>('nav.paginacion')) el.hidden = hay || vacio === 'todo';
+  }, [hay, vacio]);
 
   // En el celular la categoría actual se deja a la vista en su fila con desplazamiento.
   useEffect(() => {
@@ -179,9 +203,22 @@ export default function RefinarCatalogo({ categoria, marca, marcas, inicial, mer
           </div>
         )}
       </div>
+      {vacio !== null && !hay && <SinStock whatsapp={whatsapp} enOtras={vacio === 'pagina'} base={base} />}
       {!columna && abierto && (
         <Dialogo titulo="Refinar la búsqueda" variante="inferior" onCerrar={() => setAbierto(false)}>{panel(true)}</Dialogo>
       )}
     </>
+  );
+}
+
+/** Lista sin nada a la vista porque todo está agotado: dice por qué y remite a WhatsApp (el mismo texto que el resto del sitio). */
+function SinStock({ whatsapp, enOtras, base }: { whatsapp: string | null; enOtras: boolean; base: string | undefined }) {
+  const wa = enlaceWhatsApp(whatsapp, 'Hola, quisiera saber cuándo llegarán productos.');
+  return (
+    <div class="catalogo-vacio" role="status">
+      <p class="subtitulo">{wa !== null ? TEXTO_SIN_EXISTENCIAS : TEXTO_SIN_EXISTENCIAS_SIN_BOTON}</p>
+      {wa !== null && <a class="boton boton-cta" href={wa} target="_blank" rel="noopener noreferrer">ESCRIBIR POR WHATSAPP</a>}
+      {enOtras && base !== undefined && <p class="aviso-estado"><a href={base}>Ver los productos disponibles</a></p>}
+    </div>
   );
 }
