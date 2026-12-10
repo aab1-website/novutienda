@@ -40,7 +40,7 @@ const marcas = marcasDe(categoriaActual === undefined ? enVenta : enVenta.filter
 ) : (
   <>
     <div class="catalogo">
-      <RefinarCatalogo client:load categoria={categoriaActual} marca={marcaActual} marcas={marcas} inicial={config.mercadoInicial} mercados={config.mercados} redondeo={config.redondeo} whatsapp={config.whatsappNovuchat} />
+      <RefinarCatalogo client:load categoria={categoriaActual} marca={marcaActual} marcas={marcas} inicial={config.mercadoInicial} mercados={config.mercados} redondeo={config.redondeo} whatsapp={config.whatsappNovuchat} base={base} />
       <div class="grilla-productos" data-lista-servidor>
         {items.map((p) => <TarjetaProducto producto={p} />)}
       </div>

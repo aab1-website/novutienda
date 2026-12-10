@@ -25,7 +25,6 @@
       "offers": [
         {
           "@type": "Offer",
-          "availability": "https://schema.org/InStock",
           "eligibleRegion": {
             "@type": "Country",
             "name": "AR"
@@ -90,7 +89,6 @@
       "offers": [
         {
           "@type": "Offer",
-          "availability": "https://schema.org/InStock",
           "eligibleRegion": {
             "@type": "Country",
             "name": "BO"
@@ -117,7 +115,6 @@
       "offers": [
         {
           "@type": "Offer",
-          "availability": "https://schema.org/InStock",
           "eligibleRegion": {
             "@type": "Country",
             "name": "BO"
@@ -128,7 +125,6 @@
         },
         {
           "@type": "Offer",
-          "availability": "https://schema.org/InStock",
           "eligibleRegion": {
             "@type": "Country",
             "name": "AR"
@@ -159,7 +155,6 @@
       "offers": [
         {
           "@type": "Offer",
-          "availability": "https://schema.org/InStock",
           "eligibleRegion": {
             "@type": "Country",
             "name": "BO"
@@ -170,7 +165,6 @@
         },
         {
           "@type": "Offer",
-          "availability": "https://schema.org/InStock",
           "eligibleRegion": {
             "@type": "Country",
             "name": "AR"
@@ -197,7 +191,6 @@
       "offers": [
         {
           "@type": "Offer",
-          "availability": "https://schema.org/InStock",
           "eligibleRegion": {
             "@type": "Country",
             "name": "BO"
@@ -208,7 +201,6 @@
         },
         {
           "@type": "Offer",
-          "availability": "https://schema.org/InStock",
           "eligibleRegion": {
             "@type": "Country",
             "name": "AR"
@@ -235,7 +227,6 @@
       "offers": [
         {
           "@type": "Offer",
-          "availability": "https://schema.org/InStock",
           "eligibleRegion": {
             "@type": "Country",
             "name": "BO"
@@ -246,7 +237,6 @@
         },
         {
           "@type": "Offer",
-          "availability": "https://schema.org/InStock",
           "eligibleRegion": {
             "@type": "Country",
             "name": "AR"

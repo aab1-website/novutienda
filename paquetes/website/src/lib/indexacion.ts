@@ -1,9 +1,12 @@
 /** Indexación por ambiente: solo producción se indexa; staging y desarrollo llevan `noindex` y `Disallow: /`. */
 export const esProduccion = (ambiente: string | undefined): boolean => ambiente === 'production';
 
-export function textoRobots(ambiente: string | undefined): string {
+export function textoRobots(ambiente: string | undefined, origen?: string): string {
+  let base = origen ?? '';
+  while (base.endsWith('/')) base = base.slice(0, -1);
+  const mapa = base !== '' ? `Sitemap: ${base}/sitemap.xml\n` : '';
   return esProduccion(ambiente)
-    ? 'User-agent: *\nAllow: /\nDisallow: /api/\n'
+    ? `User-agent: *\nAllow: /\nDisallow: /api/\n${mapa}`
     : 'User-agent: *\nDisallow: /\n';
 }
 
