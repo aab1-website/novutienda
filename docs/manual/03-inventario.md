@@ -13,6 +13,19 @@ Reglas que conviene saber:
 - El supervisor registra ingresos y traspasos, abre y cierra conteos, busca series y exporta datos. Solo el administrador crea o edita productos y precios, hace ajustes, importa productos y cancela conteos.
 - Mientras un almacén tiene un **conteo ciego** abierto, ni el vendedor ni el supervisor ven las existencias de ese almacén (verán «Oculto»). El administrador sí las ve. Así quien cuenta no copia lo que dice el sistema.
 
+### Reglas del código SKU
+
+El SKU es el código con que su negocio identifica cada producto (por ejemplo, el código del proveedor). El sistema lo usa para buscar, importar y reconocer el producto, por eso tiene reglas fijas:
+
+- **Se admiten:** letras sin tilde (A a Z, mayúsculas o minúsculas), números, punto (.), guion (-) y guion bajo (_). Hasta 40 caracteres, y debe empezar con una letra o un número.
+- **No se admiten:** espacios, barra «/», barra invertida, tildes, «ñ», «#», «+», comas, paréntesis ni otros signos.
+- **Si el código del proveedor trae un signo que no se admite, cámbielo por un guion.** Ejemplos: «TAC-12CHSD/ZG11» se escribe «TAC-12CHSD-ZG11»; «PARTYBOX 720» se escribe «PARTYBOX-720». Use siempre la misma forma, en el panel y en sus planillas, para encontrarlo después.
+- **No se repite:** dos productos no pueden tener el mismo SKU. Si lo intenta, el panel dice «Ese SKU ya lo usa otro producto.» Si solo cambia una mayúscula respecto de otro producto, el panel le avisa para que revise, pero lo deja guardar.
+- **No se cambia después de crear el producto:** en «Datos del producto» verá «El SKU no se edita.» Si un SKU quedó mal escrito, pida el cambio a soporte de NovuTienda: se corrige sin perder existencias, ventas, precios ni fotos.
+- Si escribe un signo no admitido, el panel muestra «Use letras, números, punto, guion o guion bajo, hasta 40 caracteres.» y no deja crear el producto. En la importación, esa fila sale como error y no se carga.
+
+Qué hace falta para que un producto se vea en la página web y se pueda vender: vea [07-catalogo-y-sitio.md](07-catalogo-y-sitio.md), apartado «Qué necesita un producto para verse en la web y venderse».
+
 Arriba, el botón «Cómo funciona el inventario» abre una ayuda breve con estos mismos temas.
 
 Pestañas: «Productos y existencias», «Existencias por almacén», «Ingreso», «Traspasos», «Ajuste» (solo el administrador), «Conteo ciego», «Buscar serie», «Registro de acciones» e «Importar y exportar».
