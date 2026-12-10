@@ -36,24 +36,24 @@ export interface OpcionesDisparo {
   /** Tiempo máximo por intento. Por defecto 10 s. */
   readonly tiempoMaximoMs?: number;
   /**
-   * Ambiente de las funciones que disparan (staging | production). Por defecto staging, cuyo cuerpo no cambia (sin la entrada
-   * `ambiente`: el workflow la toma como staging). En production el cuerpo lleva `ambiente: production`.
+   * Ambiente de las funciones que disparan (staging | production | produccion-comun). Por defecto staging, cuyo cuerpo no cambia (sin la entrada
+   * `ambiente`: el workflow la toma como staging). En production y produccion-comun el cuerpo lleva `ambiente`.
    */
   readonly ambiente?: AmbienteDisparo;
   /** Intentos máximos (1 a 3; por defecto 3). El aviso inmediato al publicar usa 1: quien publica no espera reintentos. */
   readonly intentos?: number;
 }
 
-export type AmbienteDisparo = 'staging' | 'production';
-export const AMBIENTES_DISPARO: readonly AmbienteDisparo[] = ['staging', 'production'];
+export type AmbienteDisparo = 'staging' | 'production' | 'produccion-comun';
+export const AMBIENTES_DISPARO: readonly AmbienteDisparo[] = ['staging', 'production', 'produccion-comun'];
 
 export function ambienteValido(ambiente: string): ambiente is AmbienteDisparo {
   return (AMBIENTES_DISPARO as readonly string[]).includes(ambiente);
 }
 
-/** Cuerpo exacto del dispatch. staging: el contrato original, sin `ambiente`; production: con `ambiente: production`. */
+/** Cuerpo exacto del dispatch. staging: el contrato original, sin `ambiente`; los demás: con `ambiente`. */
 export function cuerpoDisparo(ambiente: AmbienteDisparo = 'staging'): string {
-  const inputs = ambiente === 'production' ? { clave: CLAVE_COLA_PENDIENTES, ambiente } : { clave: CLAVE_COLA_PENDIENTES };
+  const inputs = ambiente !== 'staging' ? { clave: CLAVE_COLA_PENDIENTES, ambiente } : { clave: CLAVE_COLA_PENDIENTES };
   return JSON.stringify({ ref: RAMA_SITIO, inputs });
 }
 

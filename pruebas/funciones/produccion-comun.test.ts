@@ -9,7 +9,6 @@ import {
   PERMISOS_FIJOS_ROL_DESPLIEGUE, cargarListaDocumento, clasificar, entornoSitioDe, leerGithub, nombreRepositorio, reglasComun, reglasGithub, reglasProduccion,
   type Estado, type EstadoGithub,
 } from '../../scripts/produccion-estado.mjs';
-import { API_MAX_INSTANCES } from '../../plataforma/funciones/servidor/config.js';
 
 const ENV = { GCP_PROJECT_ID_STAGING: 'tienda-stg' };
 const SITIOS = { panel: 'tienda-panel', sitio: 'tienda-prod' };
@@ -275,8 +274,9 @@ describe('evaluar: lo nuevo no cambia nada en la producción dedicada', () => {
 
 describe('D7: capacidad de la función api', () => {
   const codigo = readFileSync(fileURLToPath(new URL('../../plataforma/funciones/servidor/index.ts', import.meta.url)), 'utf8');
-  it('el tope por omisión es 30 y sale de una constante del entorno de despliegue (no de un parámetro de firebase-tools)', () => {
-    expect(API_MAX_INSTANCES).toBe(30);
-    expect(codigo).toMatch(/export const api = onRequest\(\s*\{[^}]*maxInstances: API_MAX_INSTANCES/);
+  const config = readFileSync(fileURLToPath(new URL('../../plataforma/funciones/servidor/config.ts', import.meta.url)), 'utf8');
+  it('el tope por omisión es 30 y es un parámetro (defineInt), porque firebase-tools no ve el entorno del job', () => {
+    expect(config).toContain("defineInt('API_MAX_INSTANCES', { default: 30 })");
+    expect(codigo).toMatch(/export const api = onRequest\(\s*\{[^}]*maxInstances: PARAMETROS\.apiMaxInstancias/);
   });
 });

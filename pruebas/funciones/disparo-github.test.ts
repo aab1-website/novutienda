@@ -190,9 +190,33 @@ describe('disparo de GitHub: configuración', () => {
     }
   });
 
+  it('produccion-comun: el cuerpo lleva ambiente=produccion-comun', async () => {
+    const llamadas: string[] = [];
+    vi.stubGlobal('fetch', (_url: string, init: { body: string }) => { llamadas.push(init.body); return Promise.resolve({ status: 204 }); });
+    try {
+      const d = disparoSitioDeConfiguracion(REPO, TOKEN, {}, avisar, 'produccion-comun');
+      expect(await d?.disparar()).toEqual({ ok: true });
+      expect(llamadas).toEqual(['{"ref":"main","inputs":{"clave":"cola:pendientes","ambiente":"produccion-comun"}}']);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('AMBIENTE_DISPARO_SITIO vacío conserva el ambiente de CONSTRUCTOR_SITIO_APP_ENV (production)', async () => {
+    const llamadas: string[] = [];
+    vi.stubGlobal('fetch', (_url: string, init: { body: string }) => { llamadas.push(init.body); return Promise.resolve({ status: 204 }); });
+    try {
+      const d = disparoSitioDeConfiguracion(REPO, TOKEN, {}, avisar, 'production');
+      await d?.disparar();
+      expect(llamadas).toEqual(['{"ref":"main","inputs":{"clave":"cola:pendientes","ambiente":"production"}}']);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('ambiente desconocido: deshabilitado con un aviso fijo, sin lanzar', () => {
     expect(disparoSitioDeConfiguracion(REPO, TOKEN, {}, avisar, 'prod')).toBeUndefined();
-    expect(avisos).toEqual(['disparo de reconstrucción deshabilitado: CONSTRUCTOR_SITIO_APP_ENV no es staging ni production']);
+    expect(avisos).toEqual(['disparo de reconstrucción deshabilitado: CONSTRUCTOR_SITIO_APP_ENV no es staging, production ni produccion-comun']);
   });
 });
 

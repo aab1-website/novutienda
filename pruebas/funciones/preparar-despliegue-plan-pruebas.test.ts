@@ -50,6 +50,8 @@ function correr(ambiente: 'staging' | 'production', extra: Record<string, string
     PATH: `${join(dir, 'bin')}:${process.env['PATH'] ?? ''}`,
     RUNNER_TEMP: join(dir, 'runner'),
     AMBIENTE: ambiente,
+    // B3: en production el perfil y el tope de la API son entradas obligatorias.
+    ...(ambiente === 'production' ? { PERFIL_PRODUCCION: 'dedicada', P_API_MAX_INSTANCES: '10' } : {}),
     PROYECTO: 'proyecto-x',
     SITIO_ID: 'sitio-x',
     PANEL_ID: 'panel-x',

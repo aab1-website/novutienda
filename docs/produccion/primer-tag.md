@@ -147,14 +147,14 @@ Si `post-despliegue` falla en un tag posterior, el rollback restaura solo el pan
 
 Plan: `NOVUTIENDA_plan-produccion-hibrida_2026-12-09` (decisiones D1 a D7 de Andres). Los clientes nuevos van a **una producción común** en un proyecto
 propio (nombre propuesto: `novutienda-prod`, siempre `us-east1`; **este documento no lo crea**: lo crea una persona y vincula la facturación). El primer cliente
-conserva su producción dedicada y **nada de lo anterior en este documento cambia para ella**: los scripts, con sus valores por omisión, hacen exactamente lo mismo.
+conserva su producción dedicada y **nada de lo anterior en este documento cambia para ella**, salvo que su job fija `API_MAX_INSTANCES=10` de forma explícita (B3, sección «Despliegue de la común (B3)»): los scripts, con sus valores por omisión, hacen exactamente lo mismo.
 
 ### Scripts: `--entorno`, `--perfil` y lo que suman
 
 `paridad-produccion.mjs` (solo lectura) y `armar-produccion.mjs` (simulacro por omisión) aceptan, además de lo ya descrito:
 
 - `--entorno <nombre>`: Environment de GitHub de esta producción (por omisión `production`). El del sitio es `--entorno-sitio <nombre>` (por omisión `produccion-sitio` para `production`, `<entorno>-sitio` para otro). Con otro nombre, el WIF se ata al subject de **ese** Environment.
-- `--sufijo-repositorio <_SUFIJO>` (por omisión `_PROD`): sufijo de las variables **del repositorio** de esta producción, para no pisar las del primer cliente (producción dedicada) (`GCP_PROJECT_ID_PROD` pasa a `GCP_PROJECT_ID<sufijo>`, `VITE_*_PROD` a `VITE_*<sufijo>`). Las variables y secretos de cada Environment conservan sus nombres: son del Environment.
+- `--sufijo-repositorio <_SUFIJO>` (por omisión `_PROD`): sufijo de las variables **del repositorio** de esta producción, para no pisar las de la producción dedicada del primer cliente (`GCP_PROJECT_ID_PROD` pasa a `GCP_PROJECT_ID<sufijo>`, `VITE_*_PROD` a `VITE_*<sufijo>`). Las variables y secretos de cada Environment conservan sus nombres: son del Environment.
 - `--perfil dedicada|comun` (por omisión `dedicada`, sin cambios). `comun` suma las comprobaciones siguientes y solo entonces lee las APIs de respaldos, presupuestos y Monitoring:
   - Firestore con recuperación a un momento dado (PITR) de **7 días** y un respaldo programado **diario con retención de 14 días** (D6).
   - Un presupuesto del proyecto con avisos al **50, 90 y 100 %**. El monto lo da Andres con `--presupuesto <monto> [--moneda <ISO>]` (por omisión USD); el script nunca lo inventa y, sin monto, el paso queda manual.
@@ -172,7 +172,7 @@ node scripts/armar-produccion.mjs --proyecto novutienda-prod --staging "$GCP_PRO
 
 ### Capacidad (D7)
 
-La función `api` (HTTP público de todas las tiendas) tiene un tope de **30 instancias** por omisión, ajustable con la variable `API_MAX_INSTANCES` del entorno del proceso que despliega (no es un parámetro de firebase-tools: ese exigiría una línea en el dotenv de cada despliegue; pasarla desde el workflow es parte de B3); el resto de las funciones conserva el tope global (10). El límite de tasa de los callables del panel es por tienda (`…:${tenantId}…`); el de los endpoints públicos (contacto, vista, disponibilidad, NovuChat) es por origen y, en algunos casos, global de la instancia, **no por tienda**: queda anotado para decidir si se rediseña.
+La función `api` (HTTP público de todas las tiendas) toma su tope de instancias del parámetro `API_MAX_INSTANCES`, declarado con `defineInt` (por omisión 30). El parámetro llega al dotenv que escribe `preparar-despliegue-firebase.sh`; una variable de entorno suelta del job no llega al descubrimiento de funciones de firebase-tools, por eso no se usa. El workflow lo fija en cada producción y es obligatorio allí: dedicada 10, común 30; staging queda en 30 por omisión. El resto de las funciones conserva el tope global (10). El límite de tasa de los callables del panel es por tienda (`…:${tenantId}…`); el de los endpoints públicos (contacto, vista, disponibilidad, NovuChat) es por origen y, en algunos casos, global de la instancia, **no por tienda**: queda anotado para decidir si se rediseña.
 
 ### Variables y secretos de la producción común
 
@@ -184,4 +184,26 @@ Los nombres son los mismos que los de «Variables y secretos para el primer desp
 | Environment del sitio de la común (`<entorno>-sitio`) | Lo mismo que `produccion-sitio`: `FIREBASE_SITE_PANEL`, `MEDIOS_BASE_URL`; secretos `GCP_SA_SITIO_PROD`, `GCP_WIF_PROVIDER`, `SITIOS_TENANT`, `SITIO_NEGOCIO_<CLAVE>` y `SITIO_RECONSTRUCCION_SECRETO` |
 | Repositorio, con el sufijo elegido (p. ej. `_COMUN`) | `GCP_PROJECT_ID<sufijo>`, `VITE_FIREBASE_API_KEY<sufijo>`, `VITE_FIREBASE_APP_ID<sufijo>`, `VITE_RECAPTCHA_ENTERPRISE_SITE_KEY<sufijo>`, `VITE_FIREBASE_STORAGE_BUCKET<sufijo>`, `VITE_MEDIOS_BASE_URL<sufijo>` |
 
-Que los workflows lean esos nombres y ese Environment (y que la aprobación del Environment nuevo exista) es el bloque B3; este documento y los scripts solo preparan y verifican.
+Que los workflows lean esos nombres y ese Environment lo hace el bloque B3 (hecho; ver la sección siguiente). La aprobación del Environment nuevo la exige el propio workflow.
+
+## Despliegue de la común (B3)
+
+La meta cerrada de este bloque está en `docs/produccion/meta-b3.md`.
+
+**Orden y salto.** En un tag `v*` (o `workflow_dispatch` con `DESPLEGAR`), la común se despliega primero, con su Environment `produccion-comun` y su propia aprobación. La dedicada corre después y solo si la común terminó en éxito, o si se saltó porque no está configurada. Si la común se saltó por cualquier otro motivo, la dedicada no corre: el orden falla cerrado.
+
+**Interruptor.** La variable de repositorio `GCP_PROJECT_ID_COMUN` decide. Vacía, el job `estado-produccion-comun` emite un aviso, escribe «Producción común no configurada: se salta» en el resumen y la dedicada despliega como hasta ahora, con el run en verde. Debe cargarse en último lugar, cuando todo lo demás de la común ya existe.
+
+**Guardia de revisores.** Con `GCP_PROJECT_ID_COMUN` cargada, `estado-produccion-comun` consulta el Environment `produccion-comun` y falla si no existe, si no tiene revisores obligatorios con «Prevent self-review» o si no restringe los refs que despliegan (regla de tags `v[0-9]*.[0-9]*.[0-9]*`), igual que `production`. El Environment debe tener además su propio secreto `GCP_WIF_PROVIDER`: si falta, el job usaría el del repositorio y la autenticación fallaría (falla cerrado, pero confunde el diagnóstico). GitHub crea un Environment sin protección al primer uso; esta guardia impide que la común se despliegue sin aprobación. Consecuencia buscada: mientras falte esa protección, tampoco corre la dedicada.
+
+**Perfil y firma.** Cada producción declara `PERFIL_PRODUCCION` (`dedicada` o `comun`) en su job; en staging no existe. Del perfil se derivan, nunca de una variable suelta, `FIRMA_SOLO_DERIVADA` y el ambiente del disparo del sitio. Solo la común exige `FIRMA_SOLO_DERIVADA=true`: un tenant sin `firmaPedidos: 'derivada'` recibe `503 no_configurado` al confirmar o anular pedidos de NovuChat. La dedicada y staging no cambian.
+
+**Sitio de la común.** `reconstruir-sitio.yml` acepta `ambiente=produccion-comun` (Environment `produccion-comun-sitio`, variables con sufijo `_COMUN`), compila el tag en vivo del Environment `produccion-comun` y tiene su propio cron. Sin la común configurada termina en verde sin leer secretos. La plataforma de la común dispara con ese ambiente. Detalle en `reconstruccion-sitio.md`.
+
+**Primer tag con la común configurada.** La común queda en rojo en ese tag: el humo del sitio falla porque el sitio aún no existe (igual que en «Orden del primer despliegue», paso 2), y la dedicada no corre ese tag. Procedimiento:
+
+1. `workflow_dispatch` con el tag que ya está en vivo en la dedicada.
+2. Arranque del sitio con `reconstruir-sitio.yml`, `ambiente=produccion-comun`.
+3. «Re-run failed jobs»: la común pasa y la dedicada vuelve a desplegar la misma versión.
+
+**Dominio propio.** El panel de la común se publica en `constienda.novuchat.site`. Ese dominio se agrega a los dominios autorizados de Auth, a los dominios de la clave reCAPTCHA Enterprise del panel y, si existen, a las restricciones por referrer de la clave de API. `PANEL_URL` pasa a ese dominio solo con el certificado activo; mientras tanto queda la URL `web.app` del panel. Si la paridad lo marca como diferencia con staging, se explica en `EXPLICADAS` en un PR revisado por `seguridad`.

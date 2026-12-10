@@ -41,6 +41,13 @@
 # (`si` en staging; vacío —el valor por defecto de config.ts, plan deshabilitado— en production, porque firebase-tools
 # exige una línea por parámetro). Si llega como P_PLAN_PRUEBAS_HABILITADO o PLAN_PRUEBAS_HABILITADO, falla cerrado; y
 # tras empaquetar se comprueba que ningún dist/funciones/.env* lo pisa (en production, ninguno puede darle valor).
+# Producción común (B3): PERFIL_PRODUCCION (dedicada | comun) es obligatoria en production y está prohibida en staging.
+# P_API_MAX_INSTANCES (1 a 100; defineInt('API_MAX_INSTANCES') de config.ts) es obligatoria en production (el job la fija:
+# dedicada 10, común 30) y en staging vale 30 por defecto. firebase-tools descubre las funciones solo con el dotenv: el
+# entorno del job no llega al código, por eso el tope va como parámetro y no como variable de entorno.
+# FIRMA_SOLO_DERIVADA y AMBIENTE_DISPARO_SITIO NO son entradas: los deriva este script de PERFIL_PRODUCCION
+# (comun → true y produccion-comun; dedicada y staging → false y vacío). Si llegan como variable (con o sin P_), falla
+# cerrado; tras empaquetar se comprueba que dist/funciones/.env los trae exactos y que ningún otro .env* los nombra.
 # Los errores nunca imprimen los valores.
 set -euo pipefail
 
@@ -48,6 +55,29 @@ error() { echo "::error::$*"; exit 1; }
 
 [[ "${AMBIENTE:-}" == "staging" || "${AMBIENTE:-}" == "production" ]] \
   || error "AMBIENTE debe ser staging o production."
+# Perfil de producción (B3). Falla cerrado, sin imprimir el valor.
+if [[ "$AMBIENTE" == "production" ]]; then
+  [[ "${PERFIL_PRODUCCION:-}" == "dedicada" || "${PERFIL_PRODUCCION:-}" == "comun" ]] \
+    || error "En production PERFIL_PRODUCCION es obligatoria y debe ser dedicada o comun (la fija el job de ci-node-firebase.yml)."
+  [[ -n "${P_API_MAX_INSTANCES:-}" ]] \
+    || error "En production API_MAX_INSTANCES es obligatoria (la fija el job: dedicada 10, común 30)."
+elif [[ -n "${PERFIL_PRODUCCION+x}" ]]; then
+  error "PERFIL_PRODUCCION no se admite en staging: solo la fijan los jobs de producción."
+fi
+P_API_MAX_INSTANCES="${P_API_MAX_INSTANCES:-30}"
+[[ "$P_API_MAX_INSTANCES" =~ ^([1-9][0-9]?|100)$ ]] \
+  || error "API_MAX_INSTANCES debe ser un entero de 1 a 100."
+for v in FIRMA_SOLO_DERIVADA AMBIENTE_DISPARO_SITIO; do
+  p="P_${v}"
+  if [[ -n "${!p+x}" || -n "${!v+x}" ]]; then
+    error "$v no se admite como variable ($AMBIENTE): lo fija preparar-despliegue-firebase.sh según PERFIL_PRODUCCION. Quite la variable."
+  fi
+done
+if [[ "$AMBIENTE" == "production" && "$PERFIL_PRODUCCION" == "comun" ]]; then
+  firma_solo_derivada=true; ambiente_disparo_sitio=produccion-comun; sufijo_repo=COMUN
+else
+  firma_solo_derivada=false; ambiente_disparo_sitio=""; sufijo_repo="$([[ "$AMBIENTE" == "production" ]] && echo PROD || echo STAGING)"
+fi
 for v in PROYECTO SITIO_ID PANEL_ID PANEL_URL P_APP_CHECK_EXIGIDO P_SITIO_URL P_MEDIOS_BASE_URL P_MEDIOS_BUCKET_PUBLICO; do
   [[ -n "${!v:-}" ]] || error "Falta la variable ${v#P_} (Environment o repositorio). Ver docs/produccion/pase-a-staging.md."
 done
@@ -176,7 +206,7 @@ if [[ "$img_src" != *" $base/ "* ]]; then
   if [[ "$AMBIENTE" == "staging" && -z "${VITE_MEDIOS_BASE_URL:-}" ]]; then
     echo "::warning::La CSP del panel no incluye la base de medios del ambiente en img-src porque falta la variable del repositorio VITE_MEDIOS_BASE_URL_STAGING. Staging se despliega igual, pero el panel no mostrará miniaturas; cree la variable con el mismo valor que MEDIOS_BASE_URL."
   else
-    error "La CSP sellada del panel no contiene en img-src exactamente la base de medios del ambiente (MEDIOS_BASE_URL con barra final). Revise VITE_MEDIOS_BASE_URL_$([[ "$AMBIENTE" == "production" ]] && echo PROD || echo STAGING): debe tener el mismo valor que MEDIOS_BASE_URL."
+    error "La CSP sellada del panel no contiene en img-src exactamente la base de medios del ambiente (MEDIOS_BASE_URL con barra final). Revise VITE_MEDIOS_BASE_URL_${sufijo_repo}: debe tener el mismo valor que MEDIOS_BASE_URL."
   fi
 fi
 
@@ -206,7 +236,7 @@ parametros="${RUNNER_TEMP:-/tmp}/funciones.env"
 for nombre in APP_CHECK_EXIGIDO RECAPTCHA_CLAVE_SITIO SITIO_URL MEDIOS_BASE_URL MEDIOS_BUCKET_PUBLICO FUNCIONES_SERVICE_ACCOUNT \
   PROXY_SALTOS GITHUB_REPO_SITIO CONSTRUCTOR_SITIO_IMAGEN CONSTRUCTOR_SITIO_MODO CONSTRUCTOR_SITIO_CUENTA \
   CUENTA_FN_CONSTRUCTOR_SITIO CONSTRUCTOR_SITIO_APP_ENV CONSTRUCTOR_SITIO_MAQUINA VITE_FIREBASE_API_KEY VITE_FIREBASE_APP_ID \
-  VITE_RECAPTCHA_ENTERPRISE_SITE_KEY SITIO_PANEL_ID; do
+  VITE_RECAPTCHA_ENTERPRISE_SITE_KEY SITIO_PANEL_ID API_MAX_INSTANCES; do
   var="P_${nombre}"
   valor="${!var:-}"
   [[ "$valor" != *$'\n'* && "$valor" != *$'\r'* ]] || error "El parámetro $nombre contiene un salto de línea o un retorno de carro."
@@ -224,7 +254,7 @@ declare -A POR_DEFECTO=(
   [RECAPTCHA_CLAVE_SITIO]="" [FUNCIONES_SERVICE_ACCOUNT]="" [GITHUB_REPO_SITIO]=""
   [CONSTRUCTOR_SITIO_IMAGEN]="" [CONSTRUCTOR_SITIO_MODO]=github [CONSTRUCTOR_SITIO_CUENTA]=""
   [CUENTA_FN_CONSTRUCTOR_SITIO]="" [CONSTRUCTOR_SITIO_MAQUINA]="" [VITE_FIREBASE_API_KEY]="" [VITE_FIREBASE_APP_ID]=""
-  [VITE_RECAPTCHA_ENTERPRISE_SITE_KEY]=""
+  [VITE_RECAPTCHA_ENTERPRISE_SITE_KEY]="" [API_MAX_INSTANCES]=30
 )
 for nombre in "${!POR_DEFECTO[@]}"; do
   grep -q "^${nombre}=" "$parametros" || printf '%s=%s\n' "$nombre" "${POR_DEFECTO[$nombre]}" >>"$parametros"
@@ -236,6 +266,9 @@ if [[ "$AMBIENTE" == "staging" ]]; then
 else
   printf 'PLAN_PRUEBAS_HABILITADO=\n' >>"$parametros"
 fi
+# Producción común (B3): derivados de PERFIL_PRODUCCION, nunca de una variable (ver la cabecera).
+printf 'FIRMA_SOLO_DERIVADA=%s\n' "$firma_solo_derivada" >>"$parametros"
+printf 'AMBIENTE_DISPARO_SITIO=%s\n' "$ambiente_disparo_sitio" >>"$parametros"
 # Binarios de video (decisión D1 = A, 11/11/2026): se usa el ffmpeg/ffprobe que trae el runtime de Google para
 # Functions (Node 22, Ubuntu 22.04) en /usr/bin. Difiere A PROPÓSITO de config.ts, que deja ambos vacíos para el
 # emulador y las pruebas (sin binarios, el video se rechaza con motivo claro). Aquí nunca quedan vacíos: un valor
@@ -292,5 +325,22 @@ for archivo in dist/funciones/.env*; do
   if grep -Eq "$plan_linea" "$archivo"; then
     error "$archivo define PLAN_PRUEBAS_HABILITADO; solo lo fija dist/funciones/.env, según el ambiente."
   fi
+done
+# Perfil de producción en el resultado empaquetado (B3; falla cerrado, sin imprimir valores): dist/funciones/.env lleva
+# exactamente una línea de cada uno con el valor que corresponde; ningún otro .env* puede nombrarlos (un
+# .env.<proyecto|alias> pisaría el tope de la API o la exigencia de firma derivada).
+for par in "API_MAX_INSTANCES=$P_API_MAX_INSTANCES" "FIRMA_SOLO_DERIVADA=$firma_solo_derivada" \
+  "AMBIENTE_DISPARO_SITIO=$ambiente_disparo_sitio"; do
+  nombre="${par%%=*}"
+  linea="^[[:space:]]*(export[[:space:]]+)?${nombre}[[:space:]]*="
+  if [[ "$(grep -Ec "$linea" dist/funciones/.env || true)" != "1" ]] || ! grep -qxF "$par" dist/funciones/.env; then
+    error "dist/funciones/.env no fija $nombre como corresponde a $AMBIENTE (${PERFIL_PRODUCCION:-staging})."
+  fi
+  for archivo in dist/funciones/.env*; do
+    [[ -f "$archivo" && "$archivo" != "dist/funciones/.env" ]] || continue
+    if grep -Eq "$linea" "$archivo"; then
+      error "$archivo define $nombre; solo lo fija dist/funciones/.env, según el ambiente y el perfil."
+    fi
+  done
 done
 echo "Hosting: targets sitio y panel aplicados; parámetros de Functions: $(cut -d= -f1 "$parametros" | paste -sd, -)"
