@@ -24,7 +24,8 @@ export function jsonLdProducto(p: Producto, c: Contenido): Record<string, unknow
       '@type': 'Offer',
       price: p.precioUsd[m].toFixed(2),
       priceCurrency: 'USD',
-      availability: p.disponible ? 'https://schema.org/InStock' : 'https://schema.org/OutOfStock',
+      // El existente al construir puede estar desfasado: nunca se declara InStock; solo se informa OutOfStock si el build lo vio agotado.
+      ...(p.disponible ? {} : { availability: 'https://schema.org/OutOfStock' }),
       url: urlAbsoluta(o, rutaProducto(p)),
       eligibleRegion: { '@type': 'Country', name: PAIS_DE[m] },
     }));

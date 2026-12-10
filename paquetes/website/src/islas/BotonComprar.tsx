@@ -28,6 +28,8 @@ interface Props {
  */
 export default function BotonComprar({ id, nombre, disponible, whatsapp, verificar = false, conAgregar = true, apiBase = '' }: Props) {
   const [hay, setHay] = useState(disponible);
+  // En la ficha, hasta que responde `/api/disponibilidad` no se afirma nada: el HTML estático puede estar desfasado.
+  const [consultada, setConsultada] = useState(false);
   const [aviso, setAviso] = useState('');
   // `usePedido` lee la configuración del documento: solo existe en el navegador, así que se usa tras montar.
   const [montado, setMontado] = useState(false);
@@ -40,7 +42,10 @@ export default function BotonComprar({ id, nombre, disponible, whatsapp, verific
       .then((r) => (r.ok ? r.json() : null))
       .then((j: { disponibilidad?: Record<string, string> } | null) => {
         const estado = j?.disponibilidad?.[id];
-        if (vivo && (estado === 'disponible' || estado === 'agotado')) setHay(estado === 'disponible');
+        if (vivo && (estado === 'disponible' || estado === 'agotado')) {
+          setHay(estado === 'disponible');
+          setConsultada(true);
+        }
       })
       .catch(() => undefined);
     return () => {
@@ -48,7 +53,7 @@ export default function BotonComprar({ id, nombre, disponible, whatsapp, verific
     };
   }, [id, verificar, apiBase]);
 
-  const estado = verificar ? <p class="estado-disponibilidad" role="status">Disponibilidad: <strong>{hay ? 'Disponible' : 'Agotado'}</strong></p> : null;
+  const estado = verificar ? <p class="estado-disponibilidad" role="status">Disponibilidad: <strong>{consultada ? (hay ? 'Disponible' : 'Agotado') : 'Consultando…'}</strong></p> : null;
   if (!hay) {
     return <div>{estado}<p class="etiqueta-agotado"><Icono nombre="prohibido" tamano={15} /> TEMPORALMENTE AGOTADO</p></div>;
   }

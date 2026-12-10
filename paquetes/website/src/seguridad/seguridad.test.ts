@@ -148,7 +148,7 @@ describe('SEO y JSON-LD', () => {
     expect(ld.sku).toBe('ejemplo-tv-55');
     expect(ld.offers.map((o) => o.price)).toEqual(['450.00', '480.00']);
     expect(ld.offers.every((o) => o.priceCurrency === 'USD')).toBe(true);
-    expect(ld.offers[0]?.availability).toBe('https://schema.org/InStock');
+    expect(ld.offers[0]?.availability).toBeUndefined();
     expect(ld.image[0]).toBe('https://ejemplo.invalid/ejemplo/producto-1.svg');
   });
   it('con precio 0 no hay oferta; agotado se declara; sin garantía ni fotos se omiten', () => {
