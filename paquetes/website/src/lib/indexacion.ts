@@ -2,7 +2,9 @@
 export const esProduccion = (ambiente: string | undefined): boolean => ambiente === 'production';
 
 export function textoRobots(ambiente: string | undefined, origen?: string): string {
-  const mapa = origen !== undefined && origen !== '' ? `Sitemap: ${origen.replace(/\/+$/, '')}/sitemap.xml\n` : '';
+  let base = origen ?? '';
+  while (base.endsWith('/')) base = base.slice(0, -1);
+  const mapa = base !== '' ? `Sitemap: ${base}/sitemap.xml\n` : '';
   return esProduccion(ambiente)
     ? `User-agent: *\nAllow: /\nDisallow: /api/\n${mapa}`
     : 'User-agent: *\nDisallow: /\n';

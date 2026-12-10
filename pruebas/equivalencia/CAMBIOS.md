@@ -70,3 +70,8 @@ Motivo: la caché del CDN de /api/cotizacion baja a 240 s y la del navegador a 6
 
 Sello: 4a1d6de15a64393517b0b1bcc3e39c78c50c8bc0122503e3be4e90713446bce3
 Motivo: el recibo muestra el cambio entregado en efectivo (`pagos[].cambio` y la línea «Cambio: …»), decisión de Andres del 25/11/2026 tras la batería integral.
+
+## Regeneración cbf8624f1b6b
+
+Sello: cbf8624f1b6bd1d690ad9178c4ae7947a22726b60297f64bf903ba14d475c8e2
+Motivo: el JSON-LD de la ficha ya no declara `availability: InStock` sin conocer el stock (sin dato se omite; agotado en el build da `OutOfStock`), pedido de Andres del 10/12/2026 tras verificar que el sitio de producción declaraba InStock con Tienda en 0.
