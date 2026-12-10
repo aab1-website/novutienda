@@ -40,3 +40,10 @@ export function escribirPortada<T extends ItemPortada>(items: readonly T[], tope
   for (const c of new Set(items.map((i) => i.categoria))) for (const id of visiblesPortada(items, c, tope)) ids.add(id);
   return items.filter((i) => ids.has(i.id));
 }
+
+/**
+ * Los que realmente se ven: de los que están escritos en el HTML (`presentes`) y no están agotados, los primeros `tope` de la selección.
+ * Si no queda ninguno se muestra el aviso, aunque la selección tenga productos con stock que no se escribieron.
+ */
+export const visiblesEscritos = (vivos: readonly ItemPortada[], categoria: string | null, presentes: ReadonlySet<string>, tope: number = TOPE_PORTADA): ReadonlySet<string> =>
+  visiblesPortada(vivos.filter((i) => presentes.has(i.id)), categoria, tope);

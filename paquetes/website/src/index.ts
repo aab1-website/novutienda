@@ -28,6 +28,8 @@ export * from './lib/seo.js';
 export * from './lib/descripcion.js';
 export * from './lib/huella.js';
 export * from './lib/indexacion.js';
+export { consultarDisponibilidad, textoEstadoFicha } from './lib/disponibilidad-viva.js';
+export { visiblesEscritos } from './lib/portada.js';
 export * from './lib/eventos.js';
 export * from './lib/vistas.js';
 

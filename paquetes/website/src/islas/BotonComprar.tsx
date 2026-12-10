@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'preact/hooks';
+import { consultarDisponibilidad, textoEstadoFicha } from '../lib/disponibilidad-viva.js';
 import { cantidadDe } from '../lib/carrito.js';
 import { EVENTOS, emitir } from '../lib/eventos.js';
 import { enlaceSegunPrecios } from '../lib/enlace-pedido.js';
@@ -30,6 +31,8 @@ export default function BotonComprar({ id, nombre, disponible, whatsapp, verific
   const [hay, setHay] = useState(disponible);
   // En la ficha, hasta que responde `/api/disponibilidad` no se afirma nada: el HTML estático puede estar desfasado.
   const [consultada, setConsultada] = useState(false);
+  // Sin respuesta válida (error, demora o id desconocido) se oculta la línea de estado: ni se afirma ni se queda «Consultando…».
+  const [sinDato, setSinDato] = useState(false);
   const [aviso, setAviso] = useState('');
   // `usePedido` lee la configuración del documento: solo existe en el navegador, así que se usa tras montar.
   const [montado, setMontado] = useState(false);
@@ -38,22 +41,19 @@ export default function BotonComprar({ id, nombre, disponible, whatsapp, verific
   useEffect(() => {
     if (!verificar) return;
     let vivo = true;
-    fetch(`${apiBase}/api/disponibilidad?ids=${encodeURIComponent(id)}`, { headers: { Accept: 'application/json' } })
-      .then((r) => (r.ok ? r.json() : null))
-      .then((j: { disponibilidad?: Record<string, string> } | null) => {
-        const estado = j?.disponibilidad?.[id];
-        if (vivo && (estado === 'disponible' || estado === 'agotado')) {
-          setHay(estado === 'disponible');
-          setConsultada(true);
-        }
-      })
-      .catch(() => undefined);
+    void consultarDisponibilidad(id, apiBase).then((estado) => {
+      if (!vivo) return;
+      if (estado === null) return setSinDato(true);
+      setHay(estado === 'disponible');
+      setConsultada(true);
+    });
     return () => {
       vivo = false;
     };
   }, [id, verificar, apiBase]);
 
-  const estado = verificar ? <p class="estado-disponibilidad" role="status">Disponibilidad: <strong>{consultada ? (hay ? 'Disponible' : 'Agotado') : 'Consultando…'}</strong></p> : null;
+  const txt = textoEstadoFicha(consultada ? 'conocida' : sinDato ? 'sin-dato' : 'consultando', hay);
+  const estado = verificar && txt !== null ? <p class="estado-disponibilidad" role="status">Disponibilidad: <strong>{txt}</strong></p> : null;
   if (!hay) {
     return <div>{estado}<p class="etiqueta-agotado"><Icono nombre="prohibido" tamano={15} /> TEMPORALMENTE AGOTADO</p></div>;
   }

@@ -17,3 +17,29 @@ export async function agotadosAhora(ids: readonly string[], base = '/api/disponi
   }));
   return agotados;
 }
+
+export type EstadoFicha = 'disponible' | 'agotado' | null;
+
+/**
+ * Disponibilidad de UN producto para la ficha. `null` = no se pudo saber (error de red, respuesta no válida, id desconocido o más de
+ * `esperaMs`): quien llama no debe afirmar nada.
+ */
+export async function consultarDisponibilidad(id: string, apiBase = '', esperaMs = 5000, buscar: typeof fetch = fetch): Promise<EstadoFicha> {
+  const control = new AbortController();
+  const reloj = setTimeout(() => control.abort(), esperaMs);
+  try {
+    const r = await buscar(`${apiBase}/api/disponibilidad?ids=${encodeURIComponent(id)}`, { headers: { Accept: 'application/json' }, signal: control.signal });
+    if (!r.ok) return null;
+    const j = (await r.json()) as { disponibilidad?: Record<string, string> } | null;
+    const v = j?.disponibilidad?.[id];
+    return v === 'disponible' || v === 'agotado' ? v : null;
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(reloj);
+  }
+}
+
+/** Línea de estado de la ficha: sin respuesta válida no hay línea (nunca «Consultando…» para siempre). */
+export const textoEstadoFicha = (fase: 'consultando' | 'sin-dato' | 'conocida', hay: boolean): string | null =>
+  fase === 'sin-dato' ? null : fase === 'consultando' ? 'Consultando…' : hay ? 'Disponible' : 'Agotado';

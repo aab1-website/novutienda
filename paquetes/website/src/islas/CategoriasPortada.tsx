@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'preact/hooks';
 import { agotadosAhora } from '../lib/disponibilidad-viva.js';
-import { anuncioPortada, TOPE_PORTADA, totalPortada, visiblesPortada, type ItemPortada } from '../lib/portada.js';
+import { anuncioPortada, TOPE_PORTADA, totalPortada, visiblesEscritos, type ItemPortada } from '../lib/portada.js';
 
 interface Props {
   categorias: readonly { id: string; nombre: string; href: string }[];
@@ -28,8 +28,9 @@ export default function CategoriasPortada({ categorias, items, tope = TOPE_PORTA
   const vivos = useMemo(() => items.filter((i) => !agotados.has(i.id)), [items, agotados]);
 
   useEffect(() => {
-    const visibles = visiblesPortada(vivos, elegida, tope);
-    for (const el of document.querySelectorAll<HTMLElement>('#portada-grilla [data-portada-id]')) el.hidden = !visibles.has(el.dataset['portadaId'] ?? '');
+    const tarjetas = Array.from(document.querySelectorAll<HTMLElement>('#portada-grilla [data-portada-id]'));
+    const visibles = visiblesEscritos(vivos, elegida, new Set(tarjetas.map((t) => t.dataset['portadaId'] ?? '')), tope);
+    for (const el of tarjetas) el.hidden = !visibles.has(el.dataset['portadaId'] ?? '');
     // Sin nada con stock en la selección: se muestra el aviso (ya escrito, oculto) y no el enlace.
     const vacio = document.getElementById('portada-sin-stock');
     if (vacio !== null) vacio.hidden = visibles.size > 0 || agotados.size === 0;

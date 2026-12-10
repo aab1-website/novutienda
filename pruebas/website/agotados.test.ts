@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { contenidoEjemplo, jsonLdProducto, textoRobots, TEXTO_SIN_EXISTENCIAS } from '@novutienda/website';
+import { consultarDisponibilidad, textoEstadoFicha, visiblesEscritos, contenidoEjemplo, jsonLdProducto, textoRobots, TEXTO_SIN_EXISTENCIAS } from '@novutienda/website';
 
 const SRC = join(fileURLToPath(new URL('../../', import.meta.url)), 'paquetes/website/src');
 const leer = (ruta: string): string => readFileSync(join(SRC, ruta), 'utf8');
@@ -13,7 +13,7 @@ describe('portada: la misma regla de disponibilidad que el catálogo', () => {
   it('consulta la disponibilidad viva y oculta los agotados (no ofrece comprar)', () => {
     expect(isla).toContain("agotadosAhora(items.map((i) => i.id))");
     expect(isla).toContain('!agotados.has(i.id)');
-    expect(isla).toContain('visiblesPortada(vivos, elegida, tope)');
+    expect(isla).toContain('visiblesEscritos(vivos, elegida');
     expect(isla).toContain('totalPortada(vivos, elegida)');
   });
   it('con todo agotado muestra el aviso de sin existencias, ya escrito en la portada', () => {
@@ -40,7 +40,7 @@ describe('catálogo y categorías: nunca una lista en blanco', () => {
 describe('ficha: ni el HTML estático ni el JSON-LD afirman existencias', () => {
   it('el estado de disponibilidad dice «Consultando…» hasta que responde la API', () => {
     const b = leer('islas/BotonComprar.tsx');
-    expect(b).toContain("consultada ? (hay ? 'Disponible' : 'Agotado') : 'Consultando…'");
+    expect(b).toContain('textoEstadoFicha(');
     expect(b).toContain('setConsultada(true)');
   });
   it('JSON-LD: nunca InStock; solo OutOfStock si el build lo vio agotado', () => {
@@ -64,5 +64,34 @@ describe('robots.txt', () => {
   it('sin origen no inventa la línea; fuera de producción solo prohíbe', () => {
     expect(textoRobots('production')).not.toContain('Sitemap');
     expect(textoRobots('staging', 'https://tienda.example')).toBe('User-agent: *\nDisallow: /\n');
+  });
+});
+
+describe('ficha: sin respuesta válida no queda «Consultando…»', () => {
+  const resp = (cuerpo: unknown, ok = true): typeof fetch => (async () => ({ ok, json: async () => cuerpo })) as unknown as typeof fetch;
+  it('error de red, respuesta no ok, id desconocido y demora dan null', async () => {
+    expect(await consultarDisponibilidad('a', '', 50, (async () => { throw new Error('red'); }) as typeof fetch)).toBeNull();
+    expect(await consultarDisponibilidad('a', '', 50, resp({}, false))).toBeNull();
+    expect(await consultarDisponibilidad('a', '', 50, resp({ disponibilidad: { b: 'agotado' } }))).toBeNull();
+    const lento = ((_u: string, init?: RequestInit) => new Promise((_r, rech) => init?.signal?.addEventListener('abort', () => rech(new Error('abort'))))) as unknown as typeof fetch;
+    expect(await consultarDisponibilidad('a', '', 20, lento)).toBeNull();
+  });
+  it('respuesta válida da el estado', async () => {
+    expect(await consultarDisponibilidad('a', '', 50, resp({ disponibilidad: { a: 'agotado' } }))).toBe('agotado');
+    expect(await consultarDisponibilidad('a', '', 50, resp({ disponibilidad: { a: 'disponible' } }))).toBe('disponible');
+  });
+  it('el texto: sin dato no hay línea; consultando es transitorio', () => {
+    expect(textoEstadoFicha('sin-dato', true)).toBeNull();
+    expect(textoEstadoFicha('consultando', true)).toBe('Consultando…');
+    expect(textoEstadoFicha('conocida', false)).toBe('Agotado');
+  });
+});
+
+describe('portada: el aviso se calcula con las tarjetas realmente escritas', () => {
+  const items = [{ id: 'a', categoria: 'x' }, { id: 'b', categoria: 'x' }, { id: 'c', categoria: 'x' }];
+  it('si las escritas de un chip están agotadas, no queda ninguna visible aunque haya más con stock sin escribir', () => {
+    const vivos = items.filter((i) => i.id === 'c'); // a y b agotados; c tiene stock pero no se escribió
+    expect(visiblesEscritos(vivos, 'x', new Set(['a', 'b'])).size).toBe(0);
+    expect(visiblesEscritos(vivos, 'x', new Set(['a', 'b', 'c'])).has('c')).toBe(true);
   });
 });
