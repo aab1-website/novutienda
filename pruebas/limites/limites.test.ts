@@ -5,6 +5,7 @@ import {
   ContadorCorrupto,
   LimiteDelPlan,
   liberar,
+  esPlanId,
   PLANES,
   rutaContador,
   verificarYReservar,
@@ -26,7 +27,13 @@ describe('límites del plan', () => {
   });
 
   it('el cupo de fotos propias de la portada es 8 en base, multimercado y pruebas', () => {
-    for (const plan of ['base', 'multimercado', 'pruebas'] as const) expect(PLANES[plan].fotosPortada).toBe(8);
+    for (const plan of ['base', 'multimercado', 'multimercado-ampliado', 'pruebas'] as const) expect(PLANES[plan].fotosPortada).toBe(8);
+  });
+
+  it('el plan multimercado-ampliado es multimercado con 6 usuarios y no cambia los demás', () => {
+    expect(PLANES['multimercado-ampliado']).toEqual({ ...PLANES.multimercado, usuarios: 6 });
+    expect(PLANES.multimercado.usuarios).toBe(3);
+    expect(esPlanId('multimercado-ampliado')).toBe(true);
   });
 
   it('el plan pruebas es base con 10 usuarios', () => {

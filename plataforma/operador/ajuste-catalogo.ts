@@ -8,6 +8,11 @@
 //    `inventarios.producto-actualizar`.
 //  - Ficha = lo que hace Consola al guardarla (`guardarFicha`): ficha con `seo.titulo` vacío, `version` + 1, `actualizadaEn` y `por`;
 //    `sitio/estado` con un cambio sin publicar más (como `anotarCambio`) y auditoría `ficha.guardar`.
+//  - Cambio de SKU (`--sku`): el panel no lo edita. Cambia `productos/{id}.sku` y mueve la reserva de unicidad (`skus/{sku}` →
+//    `{ productoId }`, como en el alta de Inventarios) en UNA transacción: crea la del SKU nuevo, borra la del anterior (si era de este
+//    producto), sube `version` del producto y de su `existenciasPublicas` (si existe) y audita `inventarios.producto-actualizar`.
+//    Antes de escribir nada, una pasada de solo lectura valida todos los pedidos: ante un producto inexistente o un SKU reservado por
+//    otro producto lanza `ErrorAjuste` sin escribir. El SKU no es dato público: no hay evento ni nada derivado que actualizar.
 // Una transacción por documento, con todas las lecturas antes de las escrituras. Idempotente: un producto ya inactivo o una ficha
 // con el título ya vacío no se tocan. En simulacro hace las mismas lecturas y no escribe. Nunca devuelve identificadores en los
 // conteos: los ids van solo al detalle, que el script escribe en un informe fuera del repositorio.
@@ -25,6 +30,7 @@ export type Datos = Readonly<Record<string, unknown>>;
 export interface TransaccionAjuste extends TransaccionAuditoria {
   get(ruta: string): Promise<{ readonly existe: boolean; data(): Datos | undefined }>;
   set(ruta: string, datos: Datos): void;
+  delete(ruta: string): void;
 }
 export interface BaseDatosAjuste {
   runTransaction<T>(fn: (tx: TransaccionAjuste) => Promise<T>): Promise<T>;
@@ -39,6 +45,8 @@ export interface OpcionesAjuste {
   readonly operador: string;
   /** Productos que deben quedar inactivos. */
   readonly inactivar: readonly string[];
+  /** Cambios de SKU: producto y SKU nuevo. */
+  readonly cambiarSku?: readonly { readonly id: string; readonly sku: string }[];
   /** `true`: vaciar `seo.titulo` en todas las fichas web del tenant. */
   readonly vaciarTitulosSeo: boolean;
   readonly aplicar: boolean;
@@ -47,15 +55,18 @@ export interface OpcionesAjuste {
 }
 
 export type ResultadoProducto = 'inactivado' | 'ya-inactivo' | 'no-existe';
+export type ResultadoSku = 'cambiado' | 'ya-tiene';
 export type ResultadoFicha = 'vaciada' | 'ya-vacia' | 'invalida';
 
 export interface InformeAjuste {
   readonly aplicado: boolean;
   readonly productos: { readonly pedidos: number; readonly inactivados: number; readonly yaInactivos: number; readonly noExisten: number };
+  readonly skus: { readonly pedidos: number; readonly cambiados: number; readonly yaTienen: number };
   readonly fichas: { readonly total: number; readonly vaciadas: number; readonly yaVacias: number; readonly invalidas: number };
   /** Detalle con ids: solo para el informe de archivo, nunca para la salida. */
   readonly detalle: {
     readonly productos: readonly { readonly id: string; readonly resultado: ResultadoProducto }[];
+    readonly skus: readonly { readonly id: string; readonly resultado: ResultadoSku }[];
     readonly fichas: readonly { readonly id: string; readonly resultado: ResultadoFicha }[];
   };
 }
@@ -64,19 +75,43 @@ export interface InformeAjuste {
 const ID_PRODUCTO = /^[a-z0-9][a-z0-9-]{1,59}$/;
 export const esIdProducto = (x: unknown): x is string => typeof x === 'string' && ID_PRODUCTO.test(x);
 
+// Misma regla que `esSku` de Inventarios (`ids.ts`): sin «/» ni espacios. No se relaja aquí.
+const SKU = /^[A-Za-z0-9][A-Za-z0-9._-]{0,39}$/;
+export const esSkuValido = (x: unknown): x is string => typeof x === 'string' && SKU.test(x);
+
 const esObjeto = (x: unknown): x is Datos => typeof x === 'object' && x !== null && !Array.isArray(x);
 const rutaT = (t: string, resto: string): string => `tenants/${t}/${resto}`;
 const MOTIVO = 'operador de plataforma: ajuste de catálogo';
+
+/** Falla si el producto no existe o si el SKU nuevo ya está reservado por otro producto; devuelve el SKU actual del producto. */
+function validarCambioSku(c: { readonly id: string; readonly sku: string }, prod: Datos | undefined, reserva: Datos | undefined): unknown {
+  if (prod === undefined) throw new ErrorAjuste('un producto del cambio de SKU no existe');
+  if (reserva !== undefined && reserva['productoId'] !== c.id) throw new ErrorAjuste('un SKU nuevo ya está reservado por otro producto');
+  return prod['sku'];
+}
 
 export async function ajustarCatalogo(o: OpcionesAjuste): Promise<InformeAjuste> {
   const t = o.tenantId;
   if (!esTenantIdValido(t)) throw new ErrorAjuste('el tenant no es un identificador válido');
   const inactivar = [...new Set(o.inactivar)];
   if (!inactivar.every(esIdProducto)) throw new ErrorAjuste('un id de producto no es válido');
-  if (inactivar.length === 0 && !o.vaciarTitulosSeo) throw new ErrorAjuste('no hay nada que ajustar');
+  const cambiarSku = o.cambiarSku ?? [];
+  if (!cambiarSku.every((c) => esIdProducto(c.id))) throw new ErrorAjuste('un id de producto no es válido');
+  if (!cambiarSku.every((c) => esSkuValido(c.sku))) throw new ErrorAjuste('un SKU nuevo no cumple el formato del alta (letras, números y . _ -, hasta 40 caracteres, sin espacios ni «/»)');
+  if (new Set(cambiarSku.map((c) => c.id)).size !== cambiarSku.length) throw new ErrorAjuste('un producto aparece más de una vez en el cambio de SKU');
+  if (new Set(cambiarSku.map((c) => c.sku)).size !== cambiarSku.length) throw new ErrorAjuste('un SKU nuevo aparece más de una vez en el cambio de SKU');
+  if (inactivar.length === 0 && cambiarSku.length === 0 && !o.vaciarTitulosSeo) throw new ErrorAjuste('no hay nada que ajustar');
   const operador = operadorDe(o.operador);
   const ahora = o.ahora ?? (() => new Date());
   if (!(await o.db.runTransaction((tx) => tx.get(`tenants/${t}`))).existe) throw new ErrorAjuste('el tenant no existe');
+
+  // Pasada previa de solo lectura: nada se escribe si un pedido de SKU no se puede cumplir.
+  const pedidosSku = [...cambiarSku].sort((a, b) => a.id.localeCompare(b.id));
+  for (const c of pedidosSku) {
+    await o.db.runTransaction(async (tx) => {
+      validarCambioSku(c, (await tx.get(rutaT(t, `productos/${c.id}`))).data(), (await tx.get(rutaT(t, `skus/${c.sku}`))).data());
+    });
+  }
 
   const productos: { id: string; resultado: ResultadoProducto }[] = [];
   for (const id of [...inactivar].sort()) {
@@ -109,6 +144,34 @@ export async function ajustarCatalogo(o: OpcionesAjuste): Promise<InformeAjuste>
       return 'inactivado';
     });
     productos.push({ id, resultado });
+  }
+
+  const skus: { id: string; resultado: ResultadoSku }[] = [];
+  for (const c of pedidosSku) {
+    const resultado = await o.db.runTransaction(async (tx): Promise<ResultadoSku> => {
+      const ruta = rutaT(t, `productos/${c.id}`);
+      const rutaPublica = rutaT(t, `existenciasPublicas/${c.id}`);
+      const prod = (await tx.get(ruta)).data();
+      const reservaNueva = (await tx.get(rutaT(t, `skus/${c.sku}`))).data();
+      const publica = (await tx.get(rutaPublica)).data();
+      const anterior = validarCambioSku(c, prod, reservaNueva);
+      if (prod === undefined || anterior === c.sku) return 'ya-tiene';
+      const reservaVieja = typeof anterior === 'string' ? (await tx.get(rutaT(t, `skus/${anterior}`))).data() : undefined;
+      if (!o.aplicar) return 'cambiado';
+      const version = (typeof prod['version'] === 'number' ? prod['version'] : 0) + 1;
+      tx.set(ruta, { ...prod, sku: c.sku, version });
+      if (publica !== undefined) tx.set(rutaPublica, { ...publica, version });
+      tx.set(rutaT(t, `skus/${c.sku}`), { productoId: c.id });
+      // Solo se libera la reserva anterior si era de este producto.
+      if (typeof anterior === 'string' && reservaVieja?.['productoId'] === c.id) tx.delete(rutaT(t, `skus/${anterior}`));
+      registrarAuditoria(tx, {
+        tenantId: t, uid: operador, rol: 'adm', motivo: MOTIVO, ruta,
+        accion: 'inventarios.producto-actualizar',
+        resumenAntes: { sku: typeof anterior === 'string' ? anterior : '' }, resumenDespues: { campos: 'sku', sku: c.sku },
+      });
+      return 'cambiado';
+    });
+    skus.push({ id: c.id, resultado });
   }
 
   const fichas: { id: string; resultado: ResultadoFicha }[] = [];
@@ -148,7 +211,8 @@ export async function ajustarCatalogo(o: OpcionesAjuste): Promise<InformeAjuste>
   return {
     aplicado: o.aplicar,
     productos: { pedidos: inactivar.length, inactivados: cuenta(productos, 'inactivado'), yaInactivos: cuenta(productos, 'ya-inactivo'), noExisten: cuenta(productos, 'no-existe') },
+    skus: { pedidos: cambiarSku.length, cambiados: cuenta(skus, 'cambiado'), yaTienen: cuenta(skus, 'ya-tiene') },
     fichas: { total: fichas.length, vaciadas: cuenta(fichas, 'vaciada'), yaVacias: cuenta(fichas, 'ya-vacia'), invalidas: cuenta(fichas, 'invalida') },
-    detalle: { productos, fichas },
+    detalle: { productos, skus, fichas },
   };
 }

@@ -1,8 +1,8 @@
-// Ajuste puntual del catálogo de un tenant por el operador: dejar inactivos productos nombrados y/o vaciar `seo.titulo` de todas
+// Ajuste puntual del catálogo de un tenant por el operador: dejar inactivos productos nombrados, cambiar su SKU y/o vaciar `seo.titulo` de todas
 // sus fichas web (con el título vacío, el sitio usa el nombre vigente del producto).
 //
-//   node scripts/ajustar-catalogo.mjs <tenant> --proyecto <id> [--inactivar <id1,id2,…>] [--vaciar-titulos-seo] [--informe <ruta>]                       simulacro
-//   node scripts/ajustar-catalogo.mjs <tenant> --proyecto <id> [--inactivar <id1,id2,…>] [--vaciar-titulos-seo] [--informe <ruta>] --aplicar [--confirmar-produccion]
+//   node scripts/ajustar-catalogo.mjs <tenant> --proyecto <id> [--inactivar <id1,id2,…>] [--sku <productoId=NUEVO_SKU,…>] [--vaciar-titulos-seo] [--informe <ruta>]                       simulacro
+//   node scripts/ajustar-catalogo.mjs <tenant> --proyecto <id> [--inactivar <id1,id2,…>] [--sku <productoId=NUEVO_SKU,…>] [--vaciar-titulos-seo] [--informe <ruta>] --aplicar [--confirmar-produccion]
 //
 // Por omisión es simulacro: lee lo mismo y no escribe. La lógica y la elección de cómo escribir (lo que haría el módulo dueño, con
 // auditoría `inventarios.producto-actualizar` y `ficha.guardar`) viven en plataforma/operador/ajuste-catalogo.ts.
@@ -17,7 +17,7 @@ import { pathToFileURL } from 'node:url';
 import { cargarManifiestos } from './generar-reglas.mjs';
 import { exigirFueraDelRepositorio, validarEntornoAlta } from './guardia-operador.mjs';
 
-export const USO = 'uso: ajustar-catalogo.mjs <tenant> --proyecto <id> [--inactivar <id1,id2,…>] [--vaciar-titulos-seo] [--informe <ruta>] [--aplicar [--confirmar-produccion]]';
+export const USO = 'uso: ajustar-catalogo.mjs <tenant> --proyecto <id> [--inactivar <id1,id2,…>] [--sku <productoId=NUEVO_SKU,…>] [--vaciar-titulos-seo] [--informe <ruta>] [--aplicar [--confirmar-produccion]]';
 
 const falla = (mensaje) => {
   console.error(`ajustar-catalogo: ${mensaje}`);
@@ -26,7 +26,7 @@ const falla = (mensaje) => {
 
 /** Argumentos; lanza con `USO` ante cualquier forma inválida. */
 export function leerArgumentos(args) {
-  const r = { tenant: undefined, proyectoArg: undefined, inactivar: [], vaciarTitulosSeo: false, informe: undefined, aplicar: false, confirmarProduccion: false };
+  const r = { tenant: undefined, proyectoArg: undefined, inactivar: [], sku: [], vaciarTitulosSeo: false, informe: undefined, aplicar: false, confirmarProduccion: false };
   const valor = (i) => {
     const v = args[i + 1];
     if (v === undefined || v.startsWith('--')) throw new Error(USO);
@@ -36,7 +36,13 @@ export function leerArgumentos(args) {
     const a = args[i];
     if (a === '--proyecto') r.proyectoArg = valor(i++);
     else if (a === '--inactivar') r.inactivar.push(...valor(i++).split(',').map((s) => s.trim()).filter((s) => s !== ''));
-    else if (a === '--informe') r.informe = valor(i++);
+    else if (a === '--sku') {
+      for (const par of valor(i++).split(',').map((x) => x.trim()).filter((x) => x !== '')) {
+        const k = par.indexOf('=');
+        if (k < 1 || k === par.length - 1) throw new Error(`--sku pide pares productoId=NUEVO_SKU\n${USO}`);
+        r.sku.push({ id: par.slice(0, k).trim(), sku: par.slice(k + 1).trim() });
+      }
+    } else if (a === '--informe') r.informe = valor(i++);
     else if (a === '--vaciar-titulos-seo') r.vaciarTitulosSeo = true;
     else if (a === '--aplicar') r.aplicar = true;
     else if (a === '--confirmar-produccion') r.confirmarProduccion = true;
@@ -45,7 +51,7 @@ export function leerArgumentos(args) {
   }
   if (r.tenant === undefined) throw new Error(USO);
   if (!/^[a-z0-9][a-z0-9-]{0,62}$/.test(r.tenant)) throw new Error('el tenant no es un identificador válido');
-  if (r.inactivar.length === 0 && !r.vaciarTitulosSeo) throw new Error(`indique --inactivar o --vaciar-titulos-seo\n${USO}`);
+  if (r.inactivar.length === 0 && r.sku.length === 0 && !r.vaciarTitulosSeo) throw new Error(`indique --inactivar, --sku o --vaciar-titulos-seo\n${USO}`);
   if (r.confirmarProduccion && !r.aplicar) throw new Error('--confirmar-produccion solo acompaña a --aplicar');
   return r;
 }
@@ -116,6 +122,7 @@ async function principal() {
               return { existe: s.exists, data: () => s.data() };
             },
             set: (ruta, datos) => void tx.set(fs.doc(ruta), datos),
+            delete: (ruta) => void tx.delete(fs.doc(ruta)),
             create: (ruta, datos) => void tx.create(fs.doc(ruta), datos),
             nuevoId: (coleccion) => fs.collection(coleccion).doc().id,
             marcaTiempoServidor: () => FieldValue.serverTimestamp(),
@@ -126,7 +133,7 @@ async function principal() {
 
   let r;
   try {
-    r = await ajustarCatalogo({ tenantId: a.tenant, db, operador: cuentaDelOperador(), inactivar: a.inactivar, vaciarTitulosSeo: a.vaciarTitulosSeo, aplicar: a.aplicar });
+    r = await ajustarCatalogo({ tenantId: a.tenant, db, operador: cuentaDelOperador(), inactivar: a.inactivar, cambiarSku: a.sku, vaciarTitulosSeo: a.vaciarTitulosSeo, aplicar: a.aplicar });
   } catch (e) {
     falla(e instanceof Error ? e.message : 'error desconocido');
   }
@@ -134,6 +141,9 @@ async function principal() {
   console.log(`ajustar-catalogo: entorno ${entorno.ambiente}.`);
   if (a.inactivar.length > 0) {
     console.log(`ajustar-catalogo: productos pedidos ${r.productos.pedidos}; ${a.aplicar ? 'inactivados' : 'por inactivar'} ${r.productos.inactivados}, ya inactivos ${r.productos.yaInactivos}, no existen ${r.productos.noExisten}.`);
+  }
+  if (a.sku.length > 0) {
+    console.log(`ajustar-catalogo: SKU pedidos ${r.skus.pedidos}; ${a.aplicar ? 'cambiados' : 'por cambiar'} ${r.skus.cambiados}, ya tenían ese SKU ${r.skus.yaTienen}.`);
   }
   if (a.vaciarTitulosSeo) {
     console.log(`ajustar-catalogo: fichas ${r.fichas.total}; títulos SEO ${a.aplicar ? 'vaciados' : 'por vaciar'} ${r.fichas.vaciadas}, ya vacíos ${r.fichas.yaVacias}, inválidas ${r.fichas.invalidas}.`);

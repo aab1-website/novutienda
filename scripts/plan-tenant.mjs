@@ -1,7 +1,7 @@
-// Asigna el plan `pruebas` o `base` a un tenant (campo `plan` de `tenants/{t}`). Producción solo con `--plan base`.
+// Asigna un plan (`pruebas`, `base`, `multimercado` o `multimercado-ampliado`) a un tenant (campo `plan` de `tenants/{t}`). Producción: todos menos `pruebas`.
 //
-//   node scripts/plan-tenant.mjs <tenant> --proyecto <id> --plan pruebas|base            muestra lo que haría (no escribe)
-//   node scripts/plan-tenant.mjs <tenant> --proyecto <id> --plan pruebas|base --aplicar   escribe y audita
+//   node scripts/plan-tenant.mjs <tenant> --proyecto <id> --plan pruebas|base|multimercado|multimercado-ampliado            muestra lo que haría (no escribe)
+//   node scripts/plan-tenant.mjs <tenant> --proyecto <id> --plan pruebas|base|multimercado|multimercado-ampliado --aplicar   escribe y audita
 //   (producción: NOVUTIENDA_AMBIENTE=produccion, GCP_PROJECT_ID_PROD y --confirmar-produccion)
 //
 // Entorno (scripts/guardia-operador.mjs `validarEntornoAlta`, como alta-tenant): GOOGLE_CLOUD_PROJECT igual a --proyecto; staging, emulador o,
@@ -18,7 +18,7 @@ const falla = (mensaje) => {
   process.exit(1);
 };
 
-const USO = 'uso: plan-tenant.mjs <tenant> --proyecto <id> --plan pruebas|base [--aplicar] [--confirmar-produccion]';
+const USO = 'uso: plan-tenant.mjs <tenant> --proyecto <id> --plan pruebas|base|multimercado|multimercado-ampliado [--aplicar] [--confirmar-produccion]';
 const args = process.argv.slice(2);
 let tenant;
 let proyectoArg;
@@ -38,7 +38,7 @@ for (let i = 0; i < args.length; i += 1) {
   else if (a.startsWith('--') || tenant !== undefined) falla(USO);
   else tenant = a;
 }
-if (tenant === undefined || !['pruebas', 'base'].includes(plan ?? '')) falla(USO);
+if (tenant === undefined || !['pruebas', 'base', 'multimercado', 'multimercado-ampliado'].includes(plan ?? '')) falla(USO);
 if (!/^[a-z0-9][a-z0-9-]{0,62}$/.test(tenant)) falla('el tenant no es un identificador válido');
 let proyecto;
 let ambiente;
