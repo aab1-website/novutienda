@@ -189,7 +189,7 @@ export function crearEntorno(o: OpcionesEntorno): Entorno {
 /**
  * Disparo de GitHub según la configuración, o `undefined` si queda deshabilitado (parámetro o secreto vacíos o con forma
  * inválida, emulador o pruebas: ahí nunca se llama a la red real). `avisar` recibe un texto fijo, nunca el valor del token.
- * `ambiente` es el de estas funciones (CONSTRUCTOR_SITIO_APP_ENV, que fija preparar-despliegue-firebase.sh según el
+ * `ambiente` es el de estas funciones (AMBIENTE_DISPARO_SITIO o, vacío, CONSTRUCTOR_SITIO_APP_ENV, que fija preparar-despliegue-firebase.sh según el
  * despliegue): en production el dispatch lleva `ambiente: production`; un valor desconocido deshabilita el disparo.
  */
 export function disparoSitioDeConfiguracion(
@@ -213,7 +213,7 @@ export function disparoSitioDeConfiguracion(
   }
   const a = ambiente.trim();
   if (!ambienteValido(a)) {
-    avisar('disparo de reconstrucción deshabilitado: CONSTRUCTOR_SITIO_APP_ENV no es staging ni production');
+    avisar('disparo de reconstrucción deshabilitado: CONSTRUCTOR_SITIO_APP_ENV no es staging, production ni produccion-comun');
     return undefined;
   }
   return crearDisparoGithub({ repo: r, token: t, ambiente: a, ...(rapido ? { intentos: 1, tiempoMaximoMs: TIEMPO_AVISO_INMEDIATO_MS } : {}) });
@@ -230,7 +230,7 @@ export function disparoInmediatoDeLaInstancia(): DisparoGithub | undefined {
   disparoRapidoUnico ??= {
     valor: disparoSitioDeConfiguracion(
       PARAMETROS.githubRepoSitio.value(), SECRETOS.disparoSitio.value(), process.env, () => undefined,
-      PARAMETROS.constructorSitioAppEnv.value(), true,
+      PARAMETROS.ambienteDisparoSitio.value() || PARAMETROS.constructorSitioAppEnv.value(), true,
     ),
   };
   return disparoRapidoUnico.valor;
@@ -244,7 +244,7 @@ export function disparoSitioDeLaInstancia(): DisparoGithub | undefined {
   disparoUnico ??= {
     valor: disparoSitioDeConfiguracion(
       PARAMETROS.githubRepoSitio.value(), SECRETOS.disparoSitio.value(), process.env, (m) => logger.info(m),
-      PARAMETROS.constructorSitioAppEnv.value(),
+      PARAMETROS.ambienteDisparoSitio.value() || PARAMETROS.constructorSitioAppEnv.value(),
     ),
   };
   return disparoUnico.valor;

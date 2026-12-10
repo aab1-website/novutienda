@@ -24,6 +24,11 @@
 #            staging) y compila el tag vX.Y.Z en vivo en `production`. Modo
 #            `arranque:<clave>` para el primer despliegue de un sitio (exige
 #            404 en las dos URL y ninguna versión en la API de Hosting).
+#          + 1.8 (2026-12-09, B3, producción común): ambiente
+#            `produccion-comun` (Environment `produccion-comun-sitio`, sufijo
+#            _COMUN, compila el tag en vivo del Environment `produccion-comun`)
+#            y cron propio. Sin GCP_PROJECT_ID_COMUN, el sondeo termina en
+#            verde sin leer secretos. production no cambia.
 # -----------------------------------------------------------------------------
 # Contrato con las funciones: docs/produccion/reconstruccion-sitio.md (cola
 # firmada `tenants/{t}/reconstrucciones`, estados pendiente → en_curso →
@@ -37,6 +42,7 @@
 # Disparadores:
 #   schedule */15 ...... (DC2) staging: solo los sitios con un trabajo `pendiente`.
 #   schedule 7-59/15 ... lo mismo en production (desfasado 7 minutos).
+#   schedule 11-59/15 .. lo mismo en produccion-comun (desfasado 11 minutos).
 #                        GitHub atrasa los schedule en horas de carga y los
 #                        apaga tras 60 días sin actividad en el repositorio.
 #   workflow_dispatch .. todos los sitios, o solo `clave`; reconstruye aunque
@@ -88,6 +94,15 @@
 #                 pendientes termina en verde y el resto falla.
 #                 Límite: el workflow es el de main y los scripts los del tag;
 #                 un cambio de su contrato exige un tag nuevo antes de usarse.
+#   produccion-comun (B3) .. Environment `produccion-comun-sitio` (main, sin
+#                 revisores; mismos nombres de secretos que produccion-sitio,
+#                 con GCP_SA_SITIO_PROD de la común). Variables del repositorio
+#                 con sufijo _COMUN. Compila el tag del último despliegue
+#                 `success` del Environment `produccion-comun` (lo registra
+#                 post-despliegue-comun). La plataforma común dispara con
+#                 `{clave: cola:pendientes, ambiente: produccion-comun}`. Sin
+#                 GCP_PROJECT_ID_COMUN: el modo pendientes termina en verde
+#                 (::notice::) y un dispatch explícito falla.
 # `elegir-ambiente` valida todo eso antes de tocar ningún secreto.
 #
 # Logs públicos y DISEÑO DE LA MATRIZ: los jobs, resúmenes y mensajes nombran
@@ -105,8 +120,8 @@
 #     escribirlos en GITHUB_ENV y falla cerrado si la clave no existe. Ningún
 #     identificador va en un `env:` de YAML (saldría en claro en la cabecera).
 #
-# Environment `staging` | `produccion-sitio` (mismos nombres; sufijo
-# _STAGING | _PROD donde el CI ya lo usa):
+# Environment `staging` | `produccion-sitio` | `produccion-comun-sitio` (mismos
+# nombres; sufijo _STAGING | _PROD | _COMUN donde el CI ya lo usa):
 #   Secretos: SITIO_RECONSTRUCCION_SECRETO (firma HMAC de la cola),
 #             SITIOS_TENANT (JSON [{clave,tenant,sitio,url}]),
 #             SITIO_NEGOCIO_<CLAVE> (JSON de textos del negocio por sitio),
@@ -127,6 +142,9 @@ on:
     # production (Environment produccion-sitio): cada 15 minutos, desfasado 7.
     # elegir-ambiente compara este texto EXACTO con github.event.schedule.
     - cron: '7-59/15 * * * *'
+    # produccion-comun (Environment produccion-comun-sitio): cada 15 minutos,
+    # desfasado 11. elegir-ambiente compara este texto EXACTO.
+    - cron: '11-59/15 * * * *'
   workflow_dispatch:
     inputs:
       clave:
@@ -137,9 +155,9 @@ on:
       ambiente:
         # Tipo cerrado: GitHub rechaza cualquier otro valor antes de arrancar.
         # Sin la entrada (contrato del disparo de la plataforma) = staging.
-        description: "Ambiente: staging o production (Environment produccion-sitio; compila el tag vX.Y.Z en vivo). Siempre desde main"
+        description: "Ambiente: staging, production (Environment produccion-sitio) o produccion-comun (Environment produccion-comun-sitio); las producciones compilan su tag vX.Y.Z en vivo. Siempre desde main"
         type: choice
-        options: [staging, production]
+        options: [staging, production, produccion-comun]
         required: false
         default: staging
   workflow_run:
@@ -160,14 +178,17 @@ jobs:
   # ---------------------------------------------------------------------------
   # elegir-ambiente: valida el evento, la ref y el ambiente ANTES de que ningún
   # job lea un secreto. Sin Environment (no tiene secretos). Publica:
-  #   nombre   staging | production (APP_ENV del build)
+  #   nombre   staging | production (APP_ENV del build; la común compila como production)
   #   entorno  Environment de GitHub de los demás jobs: staging | produccion-sitio
-  #   sufijo   STAGING | PROD (variables con sufijo)
+  #            | produccion-comun-sitio
+  #   sufijo   STAGING | PROD | COMUN (variables con sufijo)
+  #   grupo    staging | production | produccion-comun (concurrencia de reconstruir)
   #   cuenta   nombre del secreto de la cuenta de servicio del despliegue
   #   ref      commit a compilar (production: el del tag en vivo, por SHA)
   #   version  VITE_APP_VERSION
-  #   seguir   false = production aún sin ningún despliegue correcto en modo
-  #            pendientes: termina en verde sin leer secretos.
+  #   seguir   false = una producción aún sin ningún despliegue correcto (o la
+  #            común sin configurar) en modo pendientes: termina en verde sin
+  #            leer secretos.
   # ---------------------------------------------------------------------------
   elegir-ambiente:
     name: elegir-ambiente
@@ -186,7 +207,7 @@ jobs:
     timeout-minutes: 5
     permissions:
       contents: read
-      deployments: read # último despliegue correcto de production (qué tag está en vivo)
+      deployments: read # último despliegue correcto de production o produccion-comun (qué tag está en vivo)
     outputs:
       nombre: ${{ steps.elegir.outputs.nombre }}
       entorno: ${{ steps.elegir.outputs.entorno }}
@@ -195,6 +216,7 @@ jobs:
       ref: ${{ steps.elegir.outputs.ref }}
       version: ${{ steps.elegir.outputs.version }}
       seguir: ${{ steps.elegir.outputs.seguir }}
+      grupo: ${{ steps.elegir.outputs.grupo }}
     steps:
       - name: Validar evento, ref y ambiente
         id: elegir
@@ -210,37 +232,64 @@ jobs:
           RAMA_DEFECTO: ${{ github.event.repository.default_branch }}
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
+          # Interruptor de la producción común (B3): sin proyecto, no participa.
+          PROYECTO_COMUN: ${{ vars.GCP_PROJECT_ID_COMUN }}
         run: |
           set -euo pipefail
-          # Mismo texto que el cron de production en `on.schedule` (comparación exacta).
+          # Mismos textos que los crons de `on.schedule` (comparación exacta).
           CRON_PRODUCCION='7-59/15 * * * *'
+          CRON_COMUN='11-59/15 * * * *'
           if [[ "$EVENTO" == "schedule" ]]; then
             AMBIENTE=staging
             [[ "$CRON" != "$CRON_PRODUCCION" ]] || AMBIENTE=production
+            [[ "$CRON" != "$CRON_COMUN" ]] || AMBIENTE=produccion-comun
           else
             AMBIENTE="${AMBIENTE_ENTRADA:-staging}"
           fi
-          # Los dos Environments (staging y produccion-sitio) solo admiten main.
+          # Los Environments (staging, produccion-sitio y produccion-comun-sitio) solo admiten main.
           [[ "$REF" == "refs/heads/main" ]] \
             || { echo "::error::reconstruir-sitio.yml solo corre desde main (también en production: compila el tag en vivo)."; exit 1; }
           pendientes=false
           [[ "$EVENTO" != "schedule" && "$CLAVE" != "cola:pendientes" ]] || pendientes=true
           seguir=true
+          nombre="$AMBIENTE"
           case "$AMBIENTE" in
             staging)
-              entorno=staging; sufijo=STAGING; cuenta=GCP_SA_DEPLOY_STAGING
+              entorno=staging; sufijo=STAGING; cuenta=GCP_SA_DEPLOY_STAGING; grupo=staging
               # workflow_run: HEAD de la rama por defecto (main), nunca el head_sha
               # del evento. schedule/dispatch: github.sha (main, por la guardia).
               if [[ "$EVENTO" == "workflow_run" ]]; then ref="$RAMA_DEFECTO"; else ref="$GITHUB_SHA"; fi
               version="${GITHUB_REF_NAME}-${GITHUB_SHA}" ;;
-            production)
-              # El workflow corre desde main (Environment produccion-sitio, sin
-              # revisores, solo los secretos del sitio), pero COMPILA el tag
-              # vX.Y.Z que está en vivo: el último despliegue del Environment
-              # production con estado success (desplegar-produccion o
-              # post-despliegue). Así el sitio nunca lleva código que no pasó por
-              # el pase a producción. Los despliegues de produccion-sitio no cuentan.
-              entorno=produccion-sitio; sufijo=PROD; cuenta=GCP_SA_SITIO_PROD
+            production | produccion-comun)
+              # El workflow corre desde main (Environment produccion-sitio o
+              # produccion-comun-sitio, sin revisores, solo los secretos del
+              # sitio), pero COMPILA el tag vX.Y.Z que está en vivo: el último
+              # despliegue del Environment production (o produccion-comun) con
+              # estado success (desplegar-produccion[-comun] o
+              # post-despliegue[-comun]). Así el sitio nunca lleva código que no
+              # pasó por el pase a producción. Los despliegues de los
+              # Environments *-sitio no cuentan.
+              if [[ "$AMBIENTE" == "production" ]]; then
+                entorno=produccion-sitio; sufijo=PROD; cuenta=GCP_SA_SITIO_PROD; grupo=production
+                ambiente_vivo=production
+              else
+                # B3: sin proyecto común, la común no participa. En modo pendientes
+                # (cron propio o disparo de la plataforma) termina en verde sin
+                # leer secretos; un dispatch explícito falla.
+                if [[ -z "$PROYECTO_COMUN" ]]; then
+                  if [[ "$pendientes" == "true" ]]; then
+                    echo "::notice::produccion-comun no está configurada (GCP_PROJECT_ID_COMUN vacía): nada que reconstruir."
+                    { echo "seguir=false"; echo "nombre=production"; echo "entorno=produccion-comun-sitio"; echo "grupo=produccion-comun"; } >> "$GITHUB_OUTPUT"
+                    exit 0
+                  fi
+                  echo "::error::produccion-comun no está configurada (GCP_PROJECT_ID_COMUN vacía)."
+                  exit 1
+                fi
+                entorno=produccion-comun-sitio; sufijo=COMUN; cuenta=GCP_SA_SITIO_PROD; grupo=produccion-comun
+                ambiente_vivo=produccion-comun
+              fi
+              # La común compila como production (APP_ENV); su Environment y su sufijo la distinguen.
+              nombre=production
               [[ "$EVENTO" != "workflow_run" ]] \
                 || { echo "::error::workflow_run es siempre staging."; exit 1; }
               vivo=""
@@ -256,28 +305,28 @@ jobs:
                 if [[ -z "$intentado" && ( "$estado" == "failure" || "$estado" == "error" ) ]]; then
                   intentado="${ref_dep#refs/tags/}"
                 fi
-              done < <(gh api "repos/$REPO/deployments?environment=production&per_page=30" --jq '.[] | "\(.id) \(.ref)"')
+              done < <(gh api "repos/$REPO/deployments?environment=${ambiente_vivo}&per_page=30" --jq '.[] | "\(.id) \(.ref)"')
               # Primer tag: desplegar-produccion falla en el humo del sitio porque el
               # sitio aún no existe, y production no tiene ningún despliegue success.
               # Solo el arranque (que solo publica reescrituras y una portada neutra,
               # tras exigir 404 y cero versiones en Hosting) puede usar ese tag; nada
               # más compila código de un despliegue que no terminó bien.
               if [[ -z "$vivo" && "$CLAVE" == arranque:* && -n "$intentado" ]]; then
-                echo "::warning::production sin despliegue correcto: el arranque usa el tag del último despliegue terminado ($intentado). Después vuelva a correr desplegar-produccion."
+                echo "::warning::$AMBIENTE sin despliegue correcto: el arranque usa el tag del último despliegue terminado ($intentado). Después vuelva a correr el despliegue de $AMBIENTE en ci-node-firebase.yml."
                 vivo="$intentado"
               fi
               if [[ -z "$vivo" ]]; then
                 if [[ "$pendientes" == "true" ]]; then
                   # Antes del primer tag: el sondeo y el disparo terminan en verde.
-                  echo "::notice::production aún no tiene ningún despliegue correcto: nada que reconstruir."
-                  { echo "seguir=false"; echo "nombre=$AMBIENTE"; echo "entorno=$entorno"; } >> "$GITHUB_OUTPUT"
+                  echo "::notice::$AMBIENTE aún no tiene ningún despliegue correcto: nada que reconstruir."
+                  { echo "seguir=false"; echo "nombre=$nombre"; echo "entorno=$entorno"; echo "grupo=$grupo"; } >> "$GITHUB_OUTPUT"
                   exit 0
                 fi
-                echo "::error::production no tiene ningún despliegue correcto: primero el tag debe desplegarse (ci-node-firebase.yml, desplegar-produccion)."
+                echo "::error::$AMBIENTE no tiene ningún despliegue correcto: primero el tag debe desplegarse (ci-node-firebase.yml, desplegar-produccion o desplegar-produccion-comun)."
                 exit 1
               fi
               [[ "$vivo" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] \
-                || { echo "::error::el último despliegue correcto de production no es un tag vX.Y.Z estable; no se compila."; exit 1; }
+                || { echo "::error::el último despliegue correcto de $AMBIENTE no es un tag vX.Y.Z estable; no se compila."; exit 1; }
               # El SHA del commit del tag (anotado o ligero): todos los jobs compilan
               # exactamente ese commit aunque el tag se moviera durante el run.
               # `commits/refs/tags/<tag>` (no `commits/tags/<tag>`, que la API rechaza con 422).
@@ -285,12 +334,12 @@ jobs:
               [[ "$ref" =~ ^[0-9a-f]{40}$ ]] \
                 || { echo "::error::no se pudo resolver el commit del tag $vivo."; exit 1; }
               version="${vivo}-${ref}"
-              echo "production: se compila el tag en vivo $vivo (${ref:0:7})." ;;
+              echo "$AMBIENTE: se compila el tag en vivo $vivo (${ref:0:7})." ;;
             *)
-              echo "::error::ambiente debe ser staging o production."; exit 1 ;;
+              echo "::error::ambiente debe ser staging, production o produccion-comun."; exit 1 ;;
           esac
           {
-            echo "nombre=$AMBIENTE"; echo "entorno=$entorno"; echo "sufijo=$sufijo"; echo "cuenta=$cuenta"
+            echo "nombre=$nombre"; echo "entorno=$entorno"; echo "grupo=$grupo"; echo "sufijo=$sufijo"; echo "cuenta=$cuenta"
             echo "ref=$ref"; echo "version=$version"; echo "seguir=$seguir"
           } >> "$GITHUB_OUTPUT"
           echo "### Ambiente: $AMBIENTE (Environment $entorno; código ${version})" >> "$GITHUB_STEP_SUMMARY"
@@ -504,7 +553,8 @@ jobs:
       max-parallel: 4
       matrix: ${{ fromJSON(needs.sondear.outputs.matriz) }}
     concurrency:
-      group: reconstruir-${{ needs.elegir-ambiente.outputs.nombre }}-${{ matrix.clave }}
+      # staging | production | produccion-comun: la común no comparte cola con la dedicada.
+      group: reconstruir-${{ needs.elegir-ambiente.outputs.grupo }}-${{ matrix.clave }}
       cancel-in-progress: false
     # Sin `url`: la URL del sitio de un tenant no se publica en la interfaz.
     environment:
@@ -527,9 +577,9 @@ jobs:
       # 'true' solo en un dispatch con `clave` = `arranque:<clave>` (sondear ya
       # validó el formato, exacto y en minúsculas): primer despliegue del sitio.
       SOLO_ARRANQUE: ${{ github.event_name == 'workflow_dispatch' && startsWith(inputs.clave, 'arranque:') }}
-      # staging | production (validado por elegir-ambiente).
+      # staging | production (validado por elegir-ambiente; la común compila como production).
       APP_ENV: ${{ needs.elegir-ambiente.outputs.nombre }}
-      # Variables con sufijo elegidas POR NOMBRE (STAGING | PROD), nunca con
+      # Variables con sufijo elegidas POR NOMBRE (STAGING | PROD | COMUN), nunca con
       # `a && b || c`: vacía, el script falla; no cae en la del otro ambiente.
       PROYECTO: ${{ vars[format('GCP_PROJECT_ID_{0}', needs.elegir-ambiente.outputs.sufijo)] }}
       MEDIOS_BASE_URL: ${{ vars.MEDIOS_BASE_URL }}

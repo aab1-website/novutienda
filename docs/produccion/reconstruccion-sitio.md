@@ -245,3 +245,15 @@ Antes del primer tag de producción con las funciones del constructor exportadas
 ### Verificación en N5 y riesgo residual
 
 `fn-constructor-sitio` podría lanzar un build sin indicar cuenta; ese build correría como la cuenta por defecto (la de Compute reducida). Al aplicar N5 se envía un build sin `serviceAccount` con la identidad de `fn-constructor-sitio` y se espera PERMISSION_DENIED. Si no lo rechaza, el riesgo se acepta y se anota en `docs/arquitectura/decisiones.md`.
+
+## Producción común (`ambiente=produccion-comun`, B3)
+
+La producción común (multitenant, proyecto propio; `primer-tag.md`, «Producción común») tiene su propio camino de reconstrucción, igual al de `production` salvo lo que sigue. El modo `production` no cambia.
+
+- **Entrada.** `ambiente` admite `staging`, `production` y `produccion-comun`.
+- **Environment.** `produccion-comun-sitio`: solo `main`, sin revisores, con los secretos del sitio de la común (`primer-tag.md`, tabla de variables y secretos). El OIDC `sub` es el inmutable del repositorio más `:environment:produccion-comun-sitio`, y la cuenta del sitio de la común se ata a ese subject como en `production`.
+- **Variables.** Las del repositorio con sufijo `_COMUN`. Sin `GCP_PROJECT_ID_COMUN`, el modo pendientes termina en verde con un aviso y sin leer secretos; un `workflow_dispatch` explícito falla.
+- **Cron propio.** `11-59/15 * * * *`, desfasado de los de staging y de la dedicada. `elegir-ambiente` compara exactamente `github.event.schedule`.
+- **Qué código compila.** El tag del despliegue `success` más reciente del Environment `produccion-comun` (lo registra `post-despliegue-comun`), resuelto a su commit, como en `production`. `workflow_run` se rechaza: es siempre staging.
+- **Disparo de la plataforma.** La plataforma de la común envía `{"ref":"main","inputs":{"clave":"cola:pendientes","ambiente":"produccion-comun"}}`. Staging y la dedicada envían el cuerpo de siempre.
+- **Concurrencia.** El grupo de `reconstruir` incluye el ambiente, de modo que la dedicada y la común no se bloquean entre sí.

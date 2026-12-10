@@ -6,9 +6,11 @@
 # Flujo (ver 00-gobernanza/02-flujo-git-y-versionado.md):
 #   PR → main ............ preparar, calidad, seguridad-estatica, construir
 #   push main ............ + desplegar-staging → dast-y-humo
-#   push tag v* .......... + desplegar-produccion (Environment production:
+#   push tag v* .......... + estado-produccion-comun → desplegar-produccion-comun
+#                            (Environment produccion-comun) → post-despliegue-comun, y
+#                            DESPUÉS desplegar-produccion (dedicada, Environment production:
 #                            despliegue, humo y rollback del panel) → post-despliegue (registro)
-#   workflow_dispatch .... Modo B0: producción manual con confirmar=DESPLEGAR
+#   workflow_dispatch .... Modo B0: producción manual con confirmar=DESPLEGAR (mismo orden)
 #
 # Identidad: Workload Identity Federation (sin JSON de service account).
 # FirebaseExtended/action-hosting-deploy NO se usa porque solo acepta JSON de
@@ -70,6 +72,28 @@
 #     production siempre en modo github (preparar-despliegue-firebase.sh).
 #     Interruptor: variable CONSTRUCTOR_SITIO_ACTIVO del Environment staging
 #     (true = obligatorio y falla cerrado; vacía/false = se omite en verde).
+#   - Producción común (B3, 2026-12-09): segunda producción multitenant para los
+#     clientes nuevos; la dedicada (Environment production) no cambia salvo el
+#     orden y dos entradas fijas del job (PERFIL_PRODUCCION=dedicada,
+#     P_API_MAX_INSTANCES=10). Interruptor: variable del repositorio
+#     GCP_PROJECT_ID_COMUN. Vacía: estado-produccion-comun avisa (::warning::),
+#     la común se salta y la dedicada despliega como siempre. Con valor:
+#     `construir` compila además `produccion-comun` (solo panel; variables del
+#     repositorio VITE_FIREBASE_API_KEY_COMUN, VITE_RECAPTCHA_ENTERPRISE_SITE_KEY_COMUN,
+#     VITE_FIREBASE_STORAGE_BUCKET_COMUN, VITE_FIREBASE_APP_ID_COMUN y
+#     VITE_MEDIOS_BASE_URL_COMUN), estado-produccion-comun exige que el
+#     Environment `produccion-comun` exista con revisores obligatorios (GitHub lo
+#     crearía sin protección al primer uso) y la común se despliega PRIMERO, con
+#     su propia aprobación; la dedicada corre solo si la común terminó en success
+#     (o se saltó por no estar configurada; un salto por otro motivo la bloquea).
+#     Environment `produccion-comun`: mismos nombres de variables y secretos que
+#     production (GCP_WIF_PROVIDER, GCP_SA_DEPLOY_PROD, SITIOS_TENANT, PROD_URL,
+#     PANEL_URL, FIREBASE_SITE_*, MEDIOS_*), con los valores de la común. La común
+#     fija PERFIL_PRODUCCION=comun y P_API_MAX_INSTANCES=30; el script deriva de
+#     ahí FIRMA_SOLO_DERIVADA=true y AMBIENTE_DISPARO_SITIO=produccion-comun. Su
+#     sitio lo despliega reconstruir-sitio.yml (ambiente produccion-comun,
+#     Environment produccion-comun-sitio) sobre el tag que registra
+#     post-despliegue-comun.
 # =============================================================================
 name: CI/CD Node → Firebase
 
@@ -496,7 +520,8 @@ jobs:
         # staging siempre; production solo en tag o dispatch (lo único que lo
         # despliega). En production solo se compila el panel: el sitio público
         # lo compila y despliega reconstruir-sitio.yml con el contenido real.
-        ambiente: ${{ fromJSON((startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch') && '["staging","production"]' || '["staging"]') }}
+        # produccion-comun (B3): solo si GCP_PROJECT_ID_COMUN tiene valor.
+        ambiente: ${{ fromJSON((startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch') && (vars.GCP_PROJECT_ID_COMUN != '' && '["staging","production","produccion-comun"]' || '["staging","production"]') || '["staging"]') }}
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -527,7 +552,8 @@ jobs:
         # no puede iniciar sin la clave de sitio de reCAPTCHA ni sin `appId` (el
         # SDK arma `…/apps/{appId}:exchange…`), y subir archivos necesita el bucket.
         env:
-          APP_ENV: ${{ matrix.ambiente }}
+          # staging | production | produccion-comun; APP_ENV (staging | production) se fija abajo.
+          AMBIENTE_MATRIZ: ${{ matrix.ambiente }}
           VITE_APP_VERSION: ${{ github.ref_name }}-${{ github.sha }}
           PROYECTO_STAGING: ${{ vars.GCP_PROJECT_ID_STAGING }}
           PROYECTO_PROD: ${{ vars.GCP_PROJECT_ID_PROD }}
@@ -539,20 +565,35 @@ jobs:
           BUCKET_PROD: ${{ vars.VITE_FIREBASE_STORAGE_BUCKET_PROD }}
           APP_ID_STAGING: ${{ vars.VITE_FIREBASE_APP_ID_STAGING }}
           APP_ID_PROD: ${{ vars.VITE_FIREBASE_APP_ID_PROD }}
+          # Producción común (B3): mismas variables con sufijo _COMUN.
+          PROYECTO_COMUN: ${{ vars.GCP_PROJECT_ID_COMUN }}
+          CLAVE_COMUN: ${{ vars.VITE_FIREBASE_API_KEY_COMUN }}
+          RECAPTCHA_COMUN: ${{ vars.VITE_RECAPTCHA_ENTERPRISE_SITE_KEY_COMUN }}
+          BUCKET_COMUN: ${{ vars.VITE_FIREBASE_STORAGE_BUCKET_COMUN }}
+          APP_ID_COMUN: ${{ vars.VITE_FIREBASE_APP_ID_COMUN }}
           # Base pública de medios (clase P): el panel la agrega a img-src de su CSP.
           MEDIOS_STAGING: ${{ vars.VITE_MEDIOS_BASE_URL_STAGING }}
           MEDIOS_PROD: ${{ vars.VITE_MEDIOS_BASE_URL_PROD }}
+          MEDIOS_COMUN: ${{ vars.VITE_MEDIOS_BASE_URL_COMUN }}
         run: |
           set -euo pipefail
-          if [[ "$APP_ENV" == "production" ]]; then
-            proyecto="$PROYECTO_PROD"; clave="$CLAVE_PROD"; recaptcha="$RECAPTCHA_PROD"; bucket="$BUCKET_PROD"; app_id="$APP_ID_PROD"
-            medios="$MEDIOS_PROD"
-            sufijo=PROD
-          else
-            proyecto="$PROYECTO_STAGING"; clave="$CLAVE_STAGING"; recaptcha="$RECAPTCHA_STAGING"; bucket="$BUCKET_STAGING"; app_id="$APP_ID_STAGING"
-            medios="$MEDIOS_STAGING"
-            sufijo=STAGING
-          fi
+          case "$AMBIENTE_MATRIZ" in
+            production)
+              proyecto="$PROYECTO_PROD"; clave="$CLAVE_PROD"; recaptcha="$RECAPTCHA_PROD"; bucket="$BUCKET_PROD"; app_id="$APP_ID_PROD"
+              medios="$MEDIOS_PROD"
+              sufijo=PROD; APP_ENV=production ;;
+            produccion-comun)
+              proyecto="$PROYECTO_COMUN"; clave="$CLAVE_COMUN"; recaptcha="$RECAPTCHA_COMUN"; bucket="$BUCKET_COMUN"; app_id="$APP_ID_COMUN"
+              medios="$MEDIOS_COMUN"
+              sufijo=COMUN; APP_ENV=production ;;
+            *)
+              proyecto="$PROYECTO_STAGING"; clave="$CLAVE_STAGING"; recaptcha="$RECAPTCHA_STAGING"; bucket="$BUCKET_STAGING"; app_id="$APP_ID_STAGING"
+              medios="$MEDIOS_STAGING"
+              sufijo=STAGING; APP_ENV=staging ;;
+          esac
+          # Ambas producciones (dedicada y común) compilan como production: medios
+          # obligatoria y solo el panel.
+          export APP_ENV
           if [[ -n "$proyecto" ]]; then
             faltan=()
             [[ -n "$clave" ]] || faltan+=("VITE_FIREBASE_API_KEY_$sufijo")
@@ -560,7 +601,7 @@ jobs:
             [[ -n "$bucket" ]] || faltan+=("VITE_FIREBASE_STORAGE_BUCKET_$sufijo")
             [[ -n "$app_id" ]] || faltan+=("VITE_FIREBASE_APP_ID_$sufijo")
             if (( ${#faltan[@]} > 0 )); then
-              echo "::error::Con proyecto de $APP_ENV configurado faltan variables del repositorio: ${faltan[*]}. Sin ellas el panel compilado no inicia sesión, no inicia App Check o no sube archivos. Ver docs/produccion/pase-a-staging.md."
+              echo "::error::Con proyecto de $AMBIENTE_MATRIZ configurado faltan variables del repositorio: ${faltan[*]}. Sin ellas el panel compilado no inicia sesión, no inicia App Check o no sube archivos. Ver docs/produccion/pase-a-staging.md."
               exit 1
             fi
             # Base de medios del panel: obligatoria en production (sin ella el panel
@@ -1120,6 +1161,368 @@ jobs:
           echo "DAST: sin objeciones para este evento."
 
   # ---------------------------------------------------------------------------
+  # estado-produccion-comun (B3): decide si la producción común participa de
+  # este pase. Sin Environment y sin secretos (no autentica en la nube).
+  #   GCP_PROJECT_ID_COMUN vacía → ::warning::, configurada=false: la común se
+  #     salta y la dedicada despliega como siempre (run en verde).
+  #   Con valor → el Environment produccion-comun debe existir y tener revisores
+  #     obligatorios; si no, falla (y bloquea también a la dedicada): GitHub
+  #     crea el Environment SIN protección al primer uso y la común nunca se
+  #     despliega sin aprobación humana.
+  # ---------------------------------------------------------------------------
+  estado-produccion-comun:
+    name: estado-produccion-comun
+    if: >-
+      (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+        && !contains(github.ref_name, '-') && vars.MODO != 'B0')
+      || (github.event_name == 'workflow_dispatch' && inputs.confirmar == 'DESPLEGAR')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      configurada: ${{ steps.estado.outputs.configurada }}
+    steps:
+      - name: Verificar configuración y protección de produccion-comun
+        id: estado
+        env:
+          PROYECTO_COMUN: ${{ vars.GCP_PROJECT_ID_COMUN }}
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          if [[ -z "$PROYECTO_COMUN" ]]; then
+            echo "::warning::Producción común no configurada (GCP_PROJECT_ID_COMUN vacía): se salta; la dedicada despliega como siempre."
+            echo "### Producción común no configurada: se salta" >> "$GITHUB_STEP_SUMMARY"
+            echo "configurada=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          # Falla cerrado: un error de la API (404 = Environment inexistente) también detiene el pase.
+          if ! revisores="$(gh api "repos/$REPO/environments/produccion-comun" \
+            --jq '[.protection_rules[]? | select(.type == "required_reviewers" and .prevent_self_review == true)] | length')"; then
+            echo "::error::GCP_PROJECT_ID_COMUN tiene valor pero el Environment produccion-comun no existe o no se pudo leer. Créelo con revisores obligatorios antes del tag (docs/produccion/primer-tag.md)."
+            exit 1
+          fi
+          if [[ ! "$revisores" =~ ^[0-9]+$ ]] || (( revisores < 1 )); then
+            echo "::error::El Environment produccion-comun no exige revisores con «Prevent self-review»: la producción común nunca se despliega sin aprobación de otra persona. Configúrelo igual que production (docs/produccion/primer-tag.md)."
+            exit 1
+          fi
+          # Igual que production: solo despliegan los tags vX.Y.Z (regla de despliegue propia).
+          politica="$(gh api "repos/$REPO/environments/produccion-comun" \
+            --jq '.deployment_branch_policy.custom_branch_policies // false')"
+          if [[ "$politica" != "true" ]]; then
+            echo "::error::El Environment produccion-comun no restringe qué refs despliegan: agregue la regla de tags v[0-9]*.[0-9]*.[0-9]* igual que production (docs/produccion/primer-tag.md)."
+            exit 1
+          fi
+          echo "### Producción común configurada: Environment produccion-comun con revisores obligatorios" >> "$GITHUB_STEP_SUMMARY"
+          echo "configurada=true" >> "$GITHUB_OUTPUT"
+
+  # ---------------------------------------------------------------------------
+  # Fase 6a — desplegar-produccion-comun (B3): copia de desplegar-produccion
+  # para la producción común (Environment produccion-comun, con su propia
+  # aprobación). Corre ANTES de la dedicada y solo si estado-produccion-comun
+  # confirmó que está configurada y protegida. Mismos pasos y en el mismo orden
+  # (lo verifica pruebas/funciones/workflow-producciones.test.ts); cambian el
+  # Environment, la concurrencia, el artifact, el proyecto (GCP_PROJECT_ID_COMUN),
+  # la base de medios del build (_COMUN) y las entradas fijas del perfil.
+  # ---------------------------------------------------------------------------
+  desplegar-produccion-comun:
+    name: desplegar-produccion-comun
+    needs: [calidad, seguridad-estatica, construir, exigir-dast-staging, estado-produccion-comun]
+    outputs:
+      # true | false (vacío si el job falló antes del humo): lo registra post-despliegue.
+      salud: ${{ steps.salud.outputs.ok }}
+    if: >-
+      needs.estado-produccion-comun.outputs.configurada == 'true'
+      && ((github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+        && !contains(github.ref_name, '-') && vars.MODO != 'B0')
+      || (github.event_name == 'workflow_dispatch' && inputs.confirmar == 'DESPLEGAR'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment:
+      name: produccion-comun
+      url: ${{ vars.PROD_URL }}
+    concurrency:
+      group: deploy-produccion-comun
+      cancel-in-progress: false # nunca interrumpir un despliegue a producción
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # En workflow_dispatch se analiza/despliega el tag aprobado (D3)
+          ref: ${{ inputs.tag || github.ref }}
+          fetch-depth: 0 # historial y tags completos para verificar la aprobación
+
+      # D3 — Verificación de aprobación previa a producción (todos los modos).
+      - name: Verificar aprobación
+        env:
+          EVENTO: ${{ github.event_name }}
+          TAG: ${{ inputs.tag || github.ref_name }}
+          ACTOR: ${{ github.actor }}
+          APROBADORES: ${{ vars.APROBADORES_PROD }}
+          FIRMA_REQUERIDA: ${{ vars.TAG_FIRMADO_REQUERIDO }}
+        run: |
+          set -euo pipefail
+          git fetch --quiet origin main
+          if [[ "$EVENTO" == "workflow_dispatch" ]]; then
+            # 1) El tag existe
+            git rev-parse -q --verify "refs/tags/$TAG" >/dev/null \
+              || { echo "::error::El tag '$TAG' no existe en el repositorio"; exit 1; }
+            # 2) No es prerelease (v1.2.0-rc.1 nunca despliega producción)
+            [[ "$TAG" != *-* ]] \
+              || { echo "::error::'$TAG' es un prerelease y no despliega producción"; exit 1; }
+            # 3) El tag es ancestro de origin/main (código ya integrado)
+            git merge-base --is-ancestor "$TAG" origin/main \
+              || { echo "::error::'$TAG' no es ancestro de origin/main"; exit 1; }
+            # 4) Quien ejecuta está en vars.APROBADORES_PROD (lista separada por comas)
+            lista=",$(echo "$APROBADORES" | tr -d ' '),"
+            [[ "$lista" == *",$ACTOR,"* ]] \
+              || { echo "::error::'$ACTOR' no está en vars.APROBADORES_PROD"; exit 1; }
+            # 5) Firma del tag (obligatoria si vars.TAG_FIRMADO_REQUERIDO == 'true')
+            if [[ "$FIRMA_REQUERIDA" == "true" ]]; then
+              git tag -v "$TAG" \
+                || { echo "::error::El tag '$TAG' no tiene firma verificable (TAG_FIRMADO_REQUERIDO=true)"; exit 1; }
+            fi
+          else
+            # push de tag: ancestro de main y no prerelease
+            git merge-base --is-ancestor "$TAG" origin/main \
+              || { echo "::error::El tag '$TAG' no es ancestro de origin/main"; exit 1; }
+            [[ "$TAG" != *-* ]] \
+              || { echo "::error::'$TAG' es un prerelease y no despliega producción"; exit 1; }
+          fi
+          echo "Aprobación verificada: $TAG por $ACTOR ($EVENTO)"
+
+      - name: Descargar dist/
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: dist-produccion-comun
+          path: dist
+
+      - name: Autenticar en GCP (WIF + impersonación, SA de producción)
+        uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3
+        with:
+          workload_identity_provider: ${{ secrets.GCP_WIF_PROVIDER }}
+          service_account: ${{ secrets.GCP_SA_DEPLOY_PROD }}
+
+      - name: Habilitar corepack (pnpm, declarado en packageManager)
+        run: corepack enable
+
+      - name: Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: pnpm
+
+      - name: Dependencias para el hook `predeploy` y firebase-tools
+        # Ver desplegar-staging: sin esto el `predeploy` de Functions falla
+        # DESPUÉS de aprobado el Environment.
+        run: |
+          set -euo pipefail
+          pnpm install --frozen-lockfile
+          npm i -g "firebase-tools@${FIREBASE_TOOLS_VERSION}"
+
+      - name: Configurar Hosting (targets) y parámetros de Functions
+        id: sitios
+        env:
+          AMBIENTE: production
+          PROYECTO: ${{ vars.GCP_PROJECT_ID_COMUN }}
+          # Mismo valor que el paso de despliegue. Producción por cliente (fase 1):
+          # como staging, el CI no despliega el sitio público.
+          SOLO: ${{ vars.FIREBASE_DEPLOY_ONLY || 'hosting:panel,functions,firestore,storage' }}
+          SITIOS_TENANT: ${{ secrets.SITIOS_TENANT }}
+          SITIO_ID: ${{ vars.FIREBASE_SITE_SITIO }}
+          PANEL_ID: ${{ vars.FIREBASE_SITE_PANEL }}
+          PANEL_URL: ${{ vars.PANEL_URL }}
+          # En producción App Check se exige por defecto (docs/produccion/funciones.md §9).
+          P_APP_CHECK_EXIGIDO: ${{ vars.APP_CHECK_EXIGIDO || 'true' }}
+          P_RECAPTCHA_CLAVE_SITIO: ${{ vars.RECAPTCHA_CLAVE_SITIO }}
+          P_SITIO_URL: ${{ vars.PROD_URL }}
+          P_MEDIOS_BASE_URL: ${{ vars.MEDIOS_BASE_URL }}
+          # Solo para la guardia de la CSP del panel (en production es obligatoria).
+          VITE_MEDIOS_BASE_URL: ${{ vars.VITE_MEDIOS_BASE_URL_COMUN }}
+          P_MEDIOS_BUCKET_PUBLICO: ${{ vars.MEDIOS_BUCKET_PUBLICO }}
+          P_FUNCIONES_SERVICE_ACCOUNT: ${{ vars.FUNCIONES_SERVICE_ACCOUNT }}
+          P_PROXY_SALTOS: ${{ vars.PROXY_SALTOS }}
+          # Disparo de reconstruir-sitio.yml desde la plataforma de producción (vacío = solo el
+          # sondeo programado). En la común la función envía `ambiente: produccion-comun`
+          # (AMBIENTE_DISPARO_SITIO, que el script deriva de PERFIL_PRODUCCION); el token
+          # GITHUB_DISPARO_SITIO vive en Secret Manager de la común.
+          P_GITHUB_REPO_SITIO: ${{ vars.SITIO_REPO_GITHUB }}
+          # B3: perfil común. El script deriva FIRMA_SOLO_DERIVADA=true y
+          # AMBIENTE_DISPARO_SITIO=produccion-comun; la api admite hasta 30 instancias.
+          PERFIL_PRODUCCION: comun
+          P_API_MAX_INSTANCES: '30'
+        run: |
+          set -euo pipefail
+          # Producción por cliente (fase 1): el sitio público lo despliega SOLO
+          # reconstruir-sitio.yml. La lista de production debe cumplir la misma
+          # lista permitida que staging (functions, firestore, storage,
+          # hosting:panel): `hosting` o `hosting:sitio` desplegarían un sitio sin
+          # dist/website (vacío) sobre el del tenant. Falla cerrado antes de tocar
+          # la nube; después corre además la guardia de production del script.
+          if ! node scripts/sitios-tenant.mjs validar-solo --ambiente staging --solo "$SOLO"; then
+            echo "::error::FIREBASE_DEPLOY_ONLY de production debe limitarse a hosting:panel,functions,firestore,storage (el sitio lo despliega reconstruir-sitio.yml). La variable del repositorio vale 'hosting,…': cargue la del Environment produccion-comun."
+            exit 1
+          fi
+          bash .github/scripts/preparar-despliegue-firebase.sh
+
+      - name: Conservar copia de la versión actual del panel (canal "previa" para rollback)
+        # D7: clona el panel en vivo a un canal de larga duración; si el humo
+        # posterior falla, el paso de rollback de este job lo vuelve a clonar sobre live.
+        # Solo el panel: el sitio del tenant no se despliega aquí y su copia
+        # previa la guarda reconstruir-sitio.yml (clonarlo aquí la pisaría).
+        # Ver 01-seguridad/06-rollback-e-incidentes.md.
+        continue-on-error: true
+        env:
+          PROYECTO: ${{ vars.GCP_PROJECT_ID_COMUN }}
+          PANEL_ID: ${{ vars.FIREBASE_SITE_PANEL }}
+        run: |
+          firebase hosting:channel:create previa --site "$PANEL_ID" --project "$PROYECTO" --expires 30d \
+            --non-interactive >/dev/null 2>&1 || true
+          firebase hosting:clone "$PANEL_ID:live" "$PANEL_ID:previa" --project "$PROYECTO" \
+            || echo "::warning::No se pudo guardar la copia para rollback (clone $PANEL_ID:live → previa). ¿Primer despliegue?"
+
+      - name: Desplegar hosting:panel, functions, firestore y storage (producción)
+        # El sitio público de cada tenant NO se despliega aquí (reconstruir-sitio.yml).
+        env:
+          PROYECTO: ${{ vars.GCP_PROJECT_ID_COMUN }}
+          SOLO: ${{ vars.FIREBASE_DEPLOY_ONLY || 'hosting:panel,functions,firestore,storage' }}
+          URL_PROD: ${{ vars.PROD_URL }}
+          FORZAR_DEPLOY: ${{ vars.FIREBASE_DEPLOY_FORCE }}
+        run: |
+          set -euo pipefail
+          # `firebase deploy` PUEDE SALIR CON CÓDIGO 0 HABIENDO FALLADO (ver
+          # desplegar-staging). El acta de producción se firma con lo que dice
+          # el pipeline: se revisa el registro además del código de salida.
+          # --force: ver desplegar-staging (política de reintento de `eventos`).
+          FORZAR=""
+          if [[ -n "${FORZAR_DEPLOY:-}" ]]; then
+            FORZAR="--force"
+            echo "::warning::FIREBASE_DEPLOY_FORCE activa: --force despliega la política de reintento de eventos y borra Functions que ya no estén en el código."
+          fi
+          rc=0
+          firebase deploy --only "$SOLO" --project "$PROYECTO" --non-interactive $FORZAR \
+            --message "producción común ${GITHUB_REF_NAME} (run ${GITHUB_RUN_ID})" 2>&1 \
+            | tee /tmp/despliegue.log || rc=$?
+          if grep -qiE 'site not found|404.*site|no site (named|with id)' /tmp/despliegue.log; then
+            echo "::error::Falta crear en $PROYECTO alguno de los sitios de Hosting (FIREBASE_SITE_SITIO / FIREBASE_SITE_PANEL)."
+            exit 1
+          fi
+          [ "$rc" -eq 0 ] || exit "$rc"
+          if grep -qiE 'failed to create function|failed to update function|Build failed with status|Deploy failed|had HTTP Error' /tmp/despliegue.log; then
+            echo "::error::firebase deploy terminó con código 0 pero su registro contiene fallos: el despliegue NO está completo."
+            exit 1
+          fi
+
+          echo "### Producción común desplegada: $URL_PROD (${GITHUB_REF_NAME})" >> "$GITHUB_STEP_SUMMARY"
+
+      # Humo y rollback DENTRO de desplegar-produccion (y no en post-despliegue):
+      # solo un job con `environment: produccion-comun` presenta el subject OIDC
+      # `…:environment:produccion-comun` al que está atada GCP_SA_DEPLOY_PROD (de ese Environment) y ve las
+      # variables y secretos del Environment (PROD_URL, PANEL_URL, GCP_WIF_PROVIDER).
+      # Un job sin Environment no autenticaría y el rollback fallaría en silencio.
+      - name: Humo de producción (sitio /api/salud por la función api, y panel)
+        # Sin la tolerancia de la plantilla (404 en /healthz aceptado si / da
+        # 200): aquí la salud la atiende la función api, y un 404 significa que
+        # Functions o el rewrite no quedaron desplegados.
+        id: salud
+        env:
+          URL: ${{ vars.PROD_URL }}
+          URL_PANEL: ${{ vars.PANEL_URL }}
+          RUTA_SALUD: ${{ vars.HEALTH_PATH || '/api/salud' }}
+        run: |
+          set -uo pipefail
+          if bash .github/scripts/humo-hosting.sh "$URL" "$URL_PANEL" "$RUTA_SALUD"; then
+            echo "ok=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "ok=false" >> "$GITHUB_OUTPUT"
+            echo "::error::Producción común no superó el humo tras 10 intentos"
+          fi
+
+      - name: Rollback de hosting del panel (clonar canal "previa" sobre live)
+        # Solo el panel: es el único sitio que despliega este CI. El sitio del
+        # tenant tiene su propia copia previa (reconstruir-sitio.yml) y su
+        # rollback es por sitio (docs/produccion/reconstruccion-sitio.md).
+        # Usa la autenticación WIF de este mismo job (Environment produccion-comun).
+        if: steps.salud.outputs.ok == 'false'
+        env:
+          PROYECTO: ${{ vars.GCP_PROJECT_ID_COMUN }}
+          PANEL_ID: ${{ vars.FIREBASE_SITE_PANEL }}
+        run: |
+          set -euo pipefail
+          # Único procedimiento de rollback del estándar (D7): clonar el canal
+          # "previa" guardado antes del deploy sobre live. Si el canal no
+          # existe, el rollback es MANUAL: consola Firebase → Hosting →
+          # Historial de versiones → "Revertir" (ver 06-rollback-e-incidentes.md).
+          # Las reglas de Firestore se revierten con `git revert` + nuevo tag.
+          # Las Functions NO se revierten con el canal: su rollback es `git revert`
+          # + nuevo tag (o redesplegar el tag anterior), como las reglas.
+          if firebase hosting:clone "$PANEL_ID:previa" "$PANEL_ID:live" --project "$PROYECTO"; then
+            echo "::warning::ROLLBACK ejecutado en $PANEL_ID: live restaurado desde el canal 'previa'."
+          else
+            echo "::error::Rollback automático no disponible en $PANEL_ID. Ejecute el rollback manual: consola Firebase → Hosting → Historial → Revertir. Ver 01-seguridad/06-rollback-e-incidentes.md"
+          fi
+
+      - name: Fallar si el humo de producción falló
+        # El job (y su Deployment del Environment) queda en rojo: el rollback del
+        # panel ya se intentó arriba.
+        if: steps.salud.outputs.ok != 'true'
+        run: |
+          echo "::error::Producción común no superó el humo; rollback del panel intentado."
+          exit 1
+
+  # ---------------------------------------------------------------------------
+  # Fase 7a — post-despliegue-comun (B3): copia de post-despliegue para la
+  # producción común; registra el Deployment en `produccion-comun`, de donde
+  # reconstruir-sitio.yml (ambiente produccion-comun) lee el tag en vivo.
+  # ---------------------------------------------------------------------------
+  post-despliegue-comun:
+    name: post-despliegue-comun
+    needs: desplegar-produccion-comun
+    # También si desplegar-produccion-comun falló (humo o despliegue): se registra el fallo.
+    if: >-
+      always() && needs.desplegar-produccion-comun.result != 'skipped'
+      && needs.desplegar-produccion-comun.result != 'cancelled'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      deployments: write
+    steps:
+      - name: Registrar resultado del despliegue
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        env:
+          # Vacía si desplegar-produccion falló antes del humo: se registra fallo.
+          SALUD_OK: ${{ needs.desplegar-produccion-comun.outputs.salud }}
+          # El tag desplegado (en workflow_dispatch, el input; context.ref sería la
+          # rama). reconstruir-sitio.yml (produccion-comun) lee de aquí qué tag está en vivo.
+          TAG_DESPLEGADO: ${{ inputs.tag || github.ref_name }}
+        with:
+          script: |
+            const ok = process.env.SALUD_OK === 'true';
+            const tag = process.env.TAG_DESPLEGADO;
+            const { data: d } = await github.rest.repos.createDeployment({
+              owner: context.repo.owner, repo: context.repo.repo,
+              ref: tag, environment: 'produccion-comun', auto_merge: false,
+              required_contexts: [], transient_environment: false,
+              description: `Verificación post-despliegue ${tag}`
+            });
+            await github.rest.repos.createDeploymentStatus({
+              owner: context.repo.owner, repo: context.repo.repo,
+              deployment_id: d.id, state: ok ? 'success' : 'failure',
+              log_url: `${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}`,
+              description: ok ? 'Health check correcto' : 'Despliegue o health check fallido; rollback del panel intentado si llegó al humo'
+            });
+            core.summary.addHeading('Post-despliegue (común)')
+              .addRaw(ok ? 'Producción común verificada correctamente.' : 'FALLO de verificación de la común: revise el rollback.')
+              .write();
+            if (!ok) core.setFailed('Health check de producción común fallido');
+
+  # ---------------------------------------------------------------------------
   # Fase 6 — desplegar-produccion (D3): push de tag v* estable (nunca
   # prerelease) en Modo A/B, o workflow_dispatch con confirmar=DESPLEGAR
   # (obligatorio en Modo B0, donde no hay Environments con revisores). El step
@@ -1127,14 +1530,25 @@ jobs:
   # ---------------------------------------------------------------------------
   desplegar-produccion:
     name: desplegar-produccion
-    needs: [calidad, seguridad-estatica, construir, exigir-dast-staging]
+    needs: [calidad, seguridad-estatica, construir, exigir-dast-staging, estado-produccion-comun, desplegar-produccion-comun]
     outputs:
       # true | false (vacío si el job falló antes del humo): lo registra post-despliegue.
       salud: ${{ steps.salud.outputs.ok }}
+    # B3: corre DESPUÉS de la común. always() para no saltarse cuando la común
+    # se salta, pero exige success en cada need: solo pasa si la común terminó en
+    # success o si se saltó porque no está configurada (configurada == 'false');
+    # un salto por cualquier otro motivo la bloquea (falla cerrado).
     if: >-
-      (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+      always() && !cancelled()
+      && needs.calidad.result == 'success' && needs.seguridad-estatica.result == 'success'
+      && needs.construir.result == 'success' && needs.exigir-dast-staging.result == 'success'
+      && needs.estado-produccion-comun.result == 'success'
+      && (needs.desplegar-produccion-comun.result == 'success'
+        || (needs.desplegar-produccion-comun.result == 'skipped'
+          && needs.estado-produccion-comun.outputs.configurada == 'false'))
+      && ((github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
         && !contains(github.ref_name, '-') && vars.MODO != 'B0')
-      || (github.event_name == 'workflow_dispatch' && inputs.confirmar == 'DESPLEGAR')
+      || (github.event_name == 'workflow_dispatch' && inputs.confirmar == 'DESPLEGAR'))
     runs-on: ubuntu-latest
     timeout-minutes: 30
     environment:
@@ -1248,6 +1662,9 @@ jobs:
           # sondeo programado). La función envía `ambiente: production` (CONSTRUCTOR_SITIO_APP_ENV,
           # que el script fija con AMBIENTE); el token GITHUB_DISPARO_SITIO vive en Secret Manager.
           P_GITHUB_REPO_SITIO: ${{ vars.SITIO_REPO_GITHUB }}
+          # D7: la dedicada fija 10.
+          PERFIL_PRODUCCION: dedicada
+          P_API_MAX_INSTANCES: '10'
         run: |
           set -euo pipefail
           # Producción por cliente (fase 1): el sitio público lo despliega SOLO

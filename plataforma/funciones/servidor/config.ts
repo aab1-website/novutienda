@@ -1,7 +1,7 @@
 // Configuración de las funciones. Nada de identificadores del proyecto ni de secretos en el repositorio:
 // los valores salen de parámetros de despliegue (`.env.<alias>` o variables) y de Secret Manager.
 // `.value()` solo se llama dentro de un manejador, nunca al cargar el módulo.
-import { defineBoolean, defineSecret, defineString } from 'firebase-functions/params';
+import { defineBoolean, defineInt, defineSecret, defineString } from 'firebase-functions/params';
 
 export const REGION = 'us-east1';
 
@@ -82,6 +82,22 @@ export const PARAMETROS = {
   cuentaFnConstructor: defineString('CUENTA_FN_CONSTRUCTOR_SITIO', { default: '' }),
   /** `APP_ENV` del script del constructor (`staging` o `production`). */
   constructorSitioAppEnv: defineString('CONSTRUCTOR_SITIO_APP_ENV', { default: 'staging' }),
+  /**
+   * Ambiente que lleva el dispatch de reconstrucción del sitio (`staging`, `production` o `produccion-comun`). Vacío = el valor de
+   * `CONSTRUCTOR_SITIO_APP_ENV`. La producción común lo fija en `produccion-comun` (B3).
+   */
+  ambienteDisparoSitio: defineString('AMBIENTE_DISPARO_SITIO', { default: '' }),
+  /**
+   * Tope de instancias de la función `api` (HTTP público). Todas las tiendas de una producción común la comparten: 30 por omisión
+   * (D7); la dedicada lo fija en 10 desde el workflow. Es un parámetro y no `process.env`: el descubrimiento de firebase-tools
+   * no ve el entorno del job, solo el dotenv.
+   */
+  apiMaxInstancias: defineInt('API_MAX_INSTANCES', { default: 30 }),
+  /**
+   * `true` solo en la producción común: el pedido firmado de NovuChat solo se acepta de tenants con `firmaPedidos: 'derivada'`
+   * (un tenant sin el campo o `heredada` recibe 503 `no_configurado`). Lo deriva el workflow del perfil, no una variable libre.
+   */
+  firmaSoloDerivada: defineBoolean('FIRMA_SOLO_DERIVADA', { default: false }),
   /** Máquina de Cloud Build (`options.machineType`); vacío = la del grupo regional por defecto. */
   constructorSitioMaquina: defineString('CONSTRUCTOR_SITIO_MAQUINA', { default: '' }),
   /** Configuración web pública del sitio que compila el build (valores públicos, como en el workflow). Obligatorias solo en modo `google`. */
@@ -114,15 +130,6 @@ export function enteroDe(valor: string, defecto: number): number {
   const n = Number(valor);
   return Number.isInteger(n) && n > 0 ? n : defecto;
 }
-
-/**
- * Tope de instancias de la función `api` (HTTP público: sitio, catálogo de NovuChat, contacto, vista). Todas las tiendas de una
- * producción común la comparten, así que el valor por omisión es 30 (D7, plan de producción híbrida, 09/12/2026); el resto de las
- * funciones conserva el tope global de `OPCIONES_GLOBALES`. Se ajusta con la variable `API_MAX_INSTANCES` del entorno del proceso
- * que despliega (firebase-tools evalúa el código al desplegar). No es un `defineInt`: firebase-tools exigiría una línea en el
- * dotenv para todo parámetro (`preparar-despliegue-firebase.sh`, `preparar-despliegue-cobertura-parametros.test.ts`).
- */
-export const API_MAX_INSTANCES = enteroDe(process.env['API_MAX_INSTANCES'] ?? '', 30);
 
 export class ConfiguracionIncompleta extends Error {
   constructor(faltan: readonly string[]) {

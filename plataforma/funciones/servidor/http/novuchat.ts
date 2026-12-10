@@ -28,6 +28,8 @@ export interface ConfigNovuchat {
   readonly limite: LimiteTasa;
   /** Secreto MAESTRO del pedido firmado; la clave de cada tenant sale de `tenants/{t}.firmaPedidos` (`clavePedidosDeTenant`). */
   readonly secretoPedidos: string;
+  /** Producción común: solo tenants con `firmaPedidos: 'derivada'`; los demás reciben 503 `no_configurado`. */
+  readonly soloDerivada?: boolean;
 }
 
 type Datos = Readonly<Record<string, unknown>>;
@@ -363,7 +365,12 @@ export async function manejarInventario(e: Entorno, req: PeticionHttp, cfg: Conf
 async function secretoDePedidosDe(e: Entorno, cfg: ConfigNovuchat, tenantId: string): Promise<string | undefined> {
   if (cfg.secretoPedidos === '') return undefined;
   const doc = await e.firestore.doc(`tenants/${tenantId}`).get();
-  return clavePedidosDeTenant(cfg.secretoPedidos, tenantId, doc.data()?.['firmaPedidos']);
+  const modo = doc.data()?.['firmaPedidos'];
+  if (cfg.soloDerivada === true && modo !== 'derivada') {
+    logger.warn('pedido NovuChat rechazado: FIRMA_SOLO_DERIVADA exige firmaPedidos derivada', { tenantId });
+    return undefined;
+  }
+  return clavePedidosDeTenant(cfg.secretoPedidos, tenantId, modo);
 }
 
 /** `POST /api/novuchat/v1/pedidos/confirmar`: HMAC-SHA256 de `{marca}.{cuerpo exacto}`, ventana de 5 minutos. */
