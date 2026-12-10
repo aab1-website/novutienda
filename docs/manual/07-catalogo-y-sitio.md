@@ -17,6 +17,22 @@ Qué ve cada cargo:
 
 Arriba, un texto gris dice los límites del plan: cuántos productos y cuántas fotos por producto (más un video).
 
+## Qué necesita un producto para verse en la web y venderse
+
+Un producto puede existir en «Inventario» y aun así no verse en la página web. Revise esta lista, en orden:
+
+1. **Activo.** En «Inventario» › «Datos del producto», la casilla «Activo» debe estar marcada. Un producto inactivo no sale en la página web, ni en el catálogo de WhatsApp, ni se vende en caja. Los productos nuevos o los que alguien desactivó (por ejemplo, mientras revisaba precios) quedan fuera hasta que se vuelvan a activar.
+2. **Marca.** Sin marca, el producto no se publica y al publicar aparece el aviso «El producto «…» no se publicó porque no tiene marca».
+3. **Precio.** Si bajo el producto dice «Sin precio», no se vende ni se publica en esa lista de precios hasta que el administrador le ponga uno.
+4. **Página visible.** En «Fichas, fotos y video», la página del producto debe estar en «Visible en el sitio», con su descripción. «Borrador» y «Oculto» no se ven.
+5. **Fotos.** Agregue al menos una foto: es lo primero que mira el cliente.
+6. **Categoría visible.** Si la categoría del producto está oculta en «Categorías», el producto no se publica.
+7. **Publicar el sitio.** Los cambios llegan a la página web solo cuando el administrador pulsa «Publicar el sitio».
+
+**Para que figure como disponible** en la página web y en WhatsApp, además debe tener existencias en «Tienda». La mercadería en «Depósito 1» o «Depósito 2» no cuenta como disponible: pásela a la tienda con «Inventario» › «Traspasos».
+
+**Para venderlo en caja** debe estar activo, tener precio y tener existencias en el almacén de la venta.
+
 ## Paso a paso
 
 ### Pestaña «Tablero»
