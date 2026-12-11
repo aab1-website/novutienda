@@ -56,6 +56,19 @@ describe('hostsDelTenant', () => {
     expect(await hostsDelTenant(db, T)).toEqual(['tienda.ejemplo.com', 'casa-x-stg.web.app']);
     expect(await hostsDelTenant(db, 'sin-dominio')).toEqual([]);
   });
+  it('el sitio por defecto del proyecto va al final aunque ordene antes (no es la tienda)', async () => {
+    const db = firestoreFalso({
+      dominios: [
+        { id: 'casa-prod.firebaseapp.com', datos: { tenantId: T } },
+        { id: 'casa-prod.web.app', datos: { tenantId: T } },
+        { id: 'tienda-x.web.app', datos: { tenantId: T } },
+        { id: 'tienda-x.firebaseapp.com', datos: { tenantId: T } },
+      ],
+    });
+    expect(await hostsDelTenant(db, T, 'casa-prod')).toEqual(['tienda-x.web.app', 'tienda-x.firebaseapp.com', 'casa-prod.firebaseapp.com', 'casa-prod.web.app']);
+    // Sin proyecto conocido no hay sitio por defecto que apartar: los `.web.app` primero.
+    expect(await hostsDelTenant(db, T)).toEqual(['casa-prod.web.app', 'tienda-x.web.app', 'casa-prod.firebaseapp.com', 'tienda-x.firebaseapp.com']);
+  });
 });
 
 describe('contarPendientes (D2)', () => {

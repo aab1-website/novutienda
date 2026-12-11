@@ -142,7 +142,7 @@ export const accionesSistema: TablaImplementaciones = {
 
       const [k, hosts, a, pendientes] = await Promise.all([
         cotizaciones(),
-        hostsDelTenant(db, c.tenantId),
+        hostsDelTenant(db, c.tenantId, process.env['GCLOUD_PROJECT'] ?? process.env['GOOGLE_CLOUD_PROJECT'] ?? ''),
         alertas(),
         contarPendientes(db, c.tenantId, [...modulos], rango.valor, (m, datos) => logger.warn(m, datos)),
       ]);

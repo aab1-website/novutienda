@@ -29,15 +29,20 @@ export const MAX_HOSTS = 5;
 const ES_HOST_TECNICO = /\.(web\.app|firebaseapp\.com)$/;
 
 /**
- * Hosts públicos del tenant, el principal primero: primero los dominios propios (no los técnicos de Firebase), luego en
- * orden alfabético. Lista vacía si el operador todavía no mapeó ninguno.
+ * Hosts públicos del tenant, el principal primero: primero los dominios propios (no los técnicos de Firebase), luego los
+ * técnicos (`.web.app` antes que `.firebaseapp.com`) y al final el sitio por defecto del proyecto (`<proyecto>.web.app` y `<proyecto>.firebaseapp.com`), que en una
+ * producción dedicada no es la tienda (muestra «Sitio en preparación») aunque esté mapeado porque una integración llama a la
+ * API por él. Dentro de cada grupo, orden alfabético. Lista vacía si el operador todavía no mapeó ninguno.
  */
-export async function hostsDelTenant(db: FirestoreInicio, tenantId: string): Promise<readonly string[]> {
+export async function hostsDelTenant(db: FirestoreInicio, tenantId: string, proyecto = ''): Promise<readonly string[]> {
   const snap = await (db.collection('dominios') as ConsultaDocs).where('tenantId', '==', tenantId).limit(MAX_HOSTS * 4).get();
+  const porDefecto = proyecto === '' ? new Set<string>() : new Set([`${proyecto}.web.app`, `${proyecto}.firebaseapp.com`]);
+  // Dominio propio, técnico `.web.app`, técnico `.firebaseapp.com` (mismo sitio, dirección menos clara), sitio por defecto.
+  const grupo = (h: string): number => (porDefecto.has(h) ? 3 : h.endsWith('.firebaseapp.com') ? 2 : ES_HOST_TECNICO.test(h) ? 1 : 0);
   return snap.docs
     .map((d) => d.id)
     .filter((h) => esHostValido(h))
-    .sort((a, b) => Number(ES_HOST_TECNICO.test(a)) - Number(ES_HOST_TECNICO.test(b)) || a.localeCompare(b))
+    .sort((a, b) => grupo(a) - grupo(b) || a.localeCompare(b))
     .slice(0, MAX_HOSTS);
 }
 
