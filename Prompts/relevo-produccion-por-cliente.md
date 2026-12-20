@@ -1,7 +1,7 @@
 # Producción por cliente y sitio público: relevo
 
-> **Tenant de referencia:** `casa-bermejo`. Andres lo indica al lanzar la sesión.
-> Su configuración declarativa vive en `tenants/casa-bermejo/` y sus datos en
+> **Tenant de referencia:** el que indica Andres al lanzar la sesión (variable `TENANT_ID` del repositorio).
+> Su configuración declarativa vive en `tenants/<tenant>/` y sus datos en
 > Firestore, bajo `tenants/{t}/…`. Es una instancia, no parte del diseño.
 > Repositorio público: aquí no se escriben identificadores de proyectos, cuentas,
 > teléfonos ni dominios. Se nombran por la variable o el lugar donde viven.
@@ -39,7 +39,7 @@ cliente** o **producción común**. Y di si hablas de la **consola** o del **sit
 - **«Cargas que no se actualizan en el sitio» (FinOps, 18 y 19/12): no era una falla de publicación.**
   - La publicación funcionaba; desde el 16/12 no hubo logs de ERROR.
   - Causa: los 3 JBL Boombox 4 se crearon con la ficha en «Borrador». Solo se publica una ficha marcada «Visible en el sitio».
-  - Andres decidió que lo corrigiera Emil.
+  - Andres decidió que lo corrigiera el encargado del cliente.
   - **Verificado el 20/12:** los 3 se ven en el catálogo de producción, cada uno con foto, precio y «Disponible». Sus páginas `/producto/jbl-boombox-4-{azul,camuflado,negro}` responden 200.
 - **El refrigerador TCL 425 L aparece agotado, y es lo correcto.**
   - Su única unidad está en un depósito.
@@ -62,7 +62,7 @@ cliente** o **producción común**. Y di si hablas de la **consola** o del **sit
 
 ### No verificado
 
-- El texto de la ficha de los Boombox **AZUL** y **NEGRO** empieza con «JBL BOOMBOX 4 CAMUFLADO». Parece un texto copiado; lo corrige Emil desde la consola (ver pendientes).
+- El texto de la ficha de los Boombox **AZUL** y **NEGRO** empieza con «JBL BOOMBOX 4 CAMUFLADO». Parece un texto copiado; lo corrige el encargado del cliente desde la consola (ver pendientes).
 - Lo que se gastó en Cloud Scheduler y Functions no se pudo leer: la API de facturación devolvió 429. Lo estimado está en la sección 6.
 
 ### Fusionado frente a publicado
@@ -74,8 +74,8 @@ cliente** o **producción común**. Y di si hablas de la **consola** o del **sit
 
 | Pendiente | Dueño | Fecha |
 |---|---|---|
-| Corregir la descripción de los Boombox AZUL y NEGRO, que hoy dice «CAMUFLADO», y volver a publicar | Emil, aviso por Andres | Sin fecha |
-| Si se quiere vender el refrigerador TCL 425 L por la web, pasar su unidad a «tienda» | Emil | Sin fecha |
+| Corregir la descripción de los Boombox AZUL y NEGRO, que hoy dice «CAMUFLADO», y volver a publicar | Encargado del cliente, aviso por Andres | Sin fecha |
+| Si se quiere vender el refrigerador TCL 425 L por la web, pasar su unidad a «tienda» | Encargado del cliente | Sin fecha |
 | Dependabot: PR 334, 340 y 341 abiertos; se revisan, y se fusionan con el botón de Andres | Sesión entrante | Antes del próximo tag |
 | Refactor: `sistema.ts` duplica `proyectoDeLaInstancia` | Sesión entrante | 31/01/2027 |
 | Producción común multitenant: no existe la variable `GCP_PROJECT_ID_COMUN` ni su proyecto | Andres decide cuándo | Sin fecha |
@@ -91,9 +91,9 @@ Detalle de las ramas locales viejas:
 ## 3. Decisiones que ya tomó Andres (sus palabras)
 
 - Producción híbrida (09/12): los clientes nuevos van a la producción común; el tenant de referencia, a la suya; una producción dedicada solo a pedido.
-- «Tengo la confirmación de Emil, pasa el sitio oficial al dominio [propio del cliente], más el www». Está hecho.
+- «Tengo la confirmación de [el encargado del cliente], pasa el sitio oficial al dominio [propio del cliente], más el www». Está hecho.
 - «Valida con WhatsApp Web cuando se libere» y «Ya está libre». Está hecho: la prueba del 14/12.
-- «Lo hace Emil»: Emil corrige la visibilidad de los Boombox. Está hecho y verificado el 20/12.
+- «Lo hace [el encargado del cliente]»: él corrige la visibilidad de los Boombox. Está hecho y verificado el 20/12.
 - «Sí, las 27 (Recomendado)»: stock de prueba en staging. Está hecho.
 - Un ítem mal cargado: «bórralo de la BD». Está hecho.
 - Desde el 10/12 exige: «TIENES QUE VERIFICAR TODAS LAS FUNCIONALIDADES».
@@ -110,7 +110,7 @@ Detalle de las ramas locales viejas:
 ## 5. Mensajes de otras sesiones sin responder
 
 - No hay mensajes recibidos sin responder.
-- La respuesta sobre el horario a la sesión «Mejoras del chat de Casa Bermejo» quedó en cola el 19/12. No hay confirmación de que la haya leído.
+- La respuesta sobre el horario a la sesión de NovuChat que mejora el chat del cliente quedó en cola el 19/12. No hay confirmación de que la haya leído.
 
 ## 6. Tareas programadas que pueden costar
 
@@ -148,7 +148,7 @@ El índice está en `~/.claude/reclamos-abiertos.md`, sección NovuTienda, con 2
   - Hay evidencia para cerrarlos: publicar tarda unos 2 minutos (medido el 18/12) y los Boombox se publicaron el 20/12.
   - Los cierra Andres. Si él lo pide, se anotan con esa evidencia en la bitácora.
 
-Los reclamos de NovuChat y Casa Bermejo del 18 al 20/12 son del frente NovuChat, no de este.
+Los reclamos de NovuChat sobre el chat del cliente, del 18 al 20/12 son del frente NovuChat, no de este.
 
 ## Cómo trabajar
 
