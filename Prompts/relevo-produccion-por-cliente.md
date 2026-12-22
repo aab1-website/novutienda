@@ -28,7 +28,7 @@ Lee primero, en este orden:
 - Registro único de vencimientos (lo consolida SeguridadGeneral): las filas de NovuTienda están en `~/CLAUDE_DESCARGAS/NOVUTIENDA_filas-registro-de-vencimientos_2026-12-22.yml`, fuera del repositorio.
   - Cifras oficiales leídas el 22/12: Scheduler da 3 tareas gratis por cuenta de facturación, no por proyecto. NovuTienda tiene 6, así que ya cuesta unos USD 0,30–0,60 al mes. Functions da 2 millones de solicitudes al mes por cuenta. reCAPTCHA da 10.000 evaluaciones al mes por organización; la consola usó 554 en 30 días.
   - Los presupuestos de facturación por proyecto vigilan el gasto.
-- Certificados TLS del sitio y de la consola: Andres aprobó el 22/12 que los vigile el revisor común de SeguridadGeneral. El pedido quedó en cola en esa sesión, sin confirmar. Comprueba con `list_events` que se hizo y que las filas pasaron a «lectura».
+- Certificados TLS del sitio y de la consola: desde el 22/12 los vigila el revisor común de SeguridadGeneral, con su PR 128. Lee la fecha del certificado y avisa por correo 14 días antes; SeguridadGeneral lo verificó con un correo real. Los dominios viven en un secreto de SeguridadGeneral, no en un repositorio.
 - Se dio opinión a la sesión «Análisis del informe de 203 reclamos» sobre los ajustes A/B. El mensaje quedó en cola.
 
 ## 1. Estado real (20/12/2026)
@@ -93,7 +93,6 @@ cliente** o **producción común**. Y di si hablas de la **consola** o del **sit
 | Guía B4, D3 y la actualización del Tablero de proyectos (necesita el «sí» de Andres) | Sesión entrante | Sin fecha |
 | Renovar el token de reconstrucción del sitio y retirar la versión vieja de su secreto, con botón | Sesión entrante | Antes del 15/02/2027 |
 | Ramas locales viejas sin fusionar: decidir si se borran (con botón) | Sesión entrante | Sin fecha |
-| Confirmar que SeguridadGeneral agregó la lectura TLS y actualizó las filas de certificados | Sesión entrante | 29/12/2026 |
 
 Detalle de las ramas locales viejas:
 - `chore/verificar-comercial`: 1 commit propio, 223 atrás de `main`.
@@ -121,9 +120,8 @@ Detalle de las ramas locales viejas:
 
 ## 5. Mensajes de otras sesiones sin responder
 
-- No hay mensajes recibidos sin responder al 22/12.
+- No hay mensajes recibidos sin responder al 22/12. SeguridadGeneral respondió «hecho»: filas fusionadas en su PR 127 y lectura TLS en su PR 128.
 - Quedaron en cola, sin confirmación de lectura:
-  - a SeguridadGeneral: las filas de vencimientos (21 y 22/12) y la aprobación de la lectura TLS;
   - a FinOps: la respuesta sobre la renovación de sesión (20/12);
   - a «Análisis del informe de 203 reclamos»: la opinión sobre los ajustes (22/12).
 - La respuesta sobre el horario a la sesión de NovuChat que mejora el chat del cliente quedó en cola el 19/12. No hay confirmación de que la haya leído.
