@@ -10,7 +10,7 @@ Eres la sesión que recibe el frente **producción por cliente y sitio público*
 NovuTienda. El objetivo es que el tenant de referencia funcione entero en su
 producción dedicada: consola, sitio y catálogo para NovuChat.
 
-Escribió este relevo la sesión saliente, el 20/12/2026, a pedido de Andres a
+Escribió este relevo la sesión saliente, el 20/12/2026 (actualizado el 22/12/2026), a pedido de Andres a
 través de FinOps. Lo ya decidido no se rediscute.
 
 Lee primero, en este orden:
@@ -19,6 +19,17 @@ Lee primero, en este orden:
 3. `docs/manual/07-catalogo-y-sitio.md`: qué necesita un producto para verse en la web.
 4. `.github/workflows/reconstruir-sitio.yml`: así se publica el sitio.
 5. `~/.claude/reclamos-abiertos.md`, sección NovuTienda.
+
+## 0. Novedades del 21 y 22/12/2026 (léelas antes que el resto)
+
+- **Orden de Andres del 22/12: «NO TENGAS NUEVOS FRENTES».** Solo se cierra lo que ya está abierto. Antes de aceptar un pedido de otra sesión que no sea de este frente, pide botón a Andres; sin botón, responde «rechazado: sin nuevos frentes».
+- PR 343 (vite 8.3.7, crítica) y PR 342 (este relevo): fusionados el 20/12.
+- PR 345: quitó de `.devsecops.yml` las 4 excepciones vencidas de picomatch. GitHub retiró ese aviso el 18/11 y ningún escáner lo reporta. Fusionado el 22/12.
+- Registro único de vencimientos (lo consolida SeguridadGeneral): las filas de NovuTienda están en `~/CLAUDE_DESCARGAS/NOVUTIENDA_filas-registro-de-vencimientos_2026-12-22.yml`, fuera del repositorio.
+  - Cifras oficiales leídas el 22/12: Scheduler da 3 tareas gratis por cuenta de facturación, no por proyecto. NovuTienda tiene 6, así que ya cuesta unos USD 0,30–0,60 al mes. Functions da 2 millones de solicitudes al mes por cuenta. reCAPTCHA da 10.000 evaluaciones al mes por organización; la consola usó 554 en 30 días.
+  - Los presupuestos de facturación por proyecto vigilan el gasto.
+- Certificados TLS del sitio y de la consola: Andres aprobó el 22/12 que los vigile el revisor común de SeguridadGeneral. El pedido quedó en cola en esa sesión, sin confirmar. Comprueba con `list_events` que se hizo y que las filas pasaron a «lectura».
+- Se dio opinión a la sesión «Análisis del informe de 203 reclamos» sobre los ajustes A/B. El mensaje quedó en cola.
 
 ## 1. Estado real (20/12/2026)
 
@@ -82,6 +93,7 @@ cliente** o **producción común**. Y di si hablas de la **consola** o del **sit
 | Guía B4, D3 y la actualización del Tablero de proyectos (necesita el «sí» de Andres) | Sesión entrante | Sin fecha |
 | Renovar el token de reconstrucción del sitio y retirar la versión vieja de su secreto, con botón | Sesión entrante | Antes del 15/02/2027 |
 | Ramas locales viejas sin fusionar: decidir si se borran (con botón) | Sesión entrante | Sin fecha |
+| Confirmar que SeguridadGeneral agregó la lectura TLS y actualizó las filas de certificados | Sesión entrante | 29/12/2026 |
 
 Detalle de las ramas locales viejas:
 - `chore/verificar-comercial`: 1 commit propio, 223 atrás de `main`.
@@ -101,7 +113,7 @@ Detalle de las ramas locales viejas:
 
 ## 4. PR abiertos y trabajo sin versionar
 
-- Este relevo va en la rama `docs/relevo-produccion-por-cliente`, en su propio PR.
+- Este relevo se actualizó el 22/12 en la rama `docs/relevo-22-12`, en su propio PR.
 - PR abiertos en el repositorio: solo los de Dependabot, el 334, el 340 y el 341.
 - `git status` está limpio en el worktree de la sesión saliente.
 - Los scripts temporales que se usaron para consultas y cargas se borraron después de usarlos.
@@ -109,7 +121,11 @@ Detalle de las ramas locales viejas:
 
 ## 5. Mensajes de otras sesiones sin responder
 
-- No hay mensajes recibidos sin responder.
+- No hay mensajes recibidos sin responder al 22/12.
+- Quedaron en cola, sin confirmación de lectura:
+  - a SeguridadGeneral: las filas de vencimientos (21 y 22/12) y la aprobación de la lectura TLS;
+  - a FinOps: la respuesta sobre la renovación de sesión (20/12);
+  - a «Análisis del informe de 203 reclamos»: la opinión sobre los ajustes (22/12).
 - La respuesta sobre el horario a la sesión de NovuChat que mejora el chat del cliente quedó en cola el 19/12. No hay confirmación de que la haya leído.
 
 ## 6. Tareas programadas que pueden costar
