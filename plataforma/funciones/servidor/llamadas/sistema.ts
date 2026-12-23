@@ -11,7 +11,7 @@ import { z } from 'zod';
 import { leerCotizacionDe, registrarAuditoria, SinCotizacionUtilizable, validarRangoPeriodo, zonaPrincipal } from '@novutienda/nucleo';
 import { accion, moduloApagado, type TablaImplementaciones } from './marco.js';
 import { LIMITE, MS, UID, VACIO, objeto, validarRango } from './comunes.js';
-import { contarPendientes, hostsDelTenant, type FirestoreInicio } from '../../../coordinador/inicio.js';
+import { contarPendientes, hostsDelTenant, proyectoDeLaInstancia, type FirestoreInicio } from '../../../coordinador/inicio.js';
 import { conciliar, type DatosConciliacion, type DocConciliacion } from '../../../coordinador/conciliacion.js';
 
 const ruta = (t: string, col: string): string => `tenants/${t}/${col}`;
@@ -142,7 +142,7 @@ export const accionesSistema: TablaImplementaciones = {
 
       const [k, hosts, a, pendientes] = await Promise.all([
         cotizaciones(),
-        hostsDelTenant(db, c.tenantId, process.env['GCLOUD_PROJECT'] ?? process.env['GOOGLE_CLOUD_PROJECT'] ?? ''),
+        hostsDelTenant(db, c.tenantId, proyectoDeLaInstancia()),
         alertas(),
         contarPendientes(db, c.tenantId, [...modulos], rango.valor, (m, datos) => logger.warn(m, datos)),
       ]);
