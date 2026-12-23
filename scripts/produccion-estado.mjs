@@ -359,7 +359,9 @@ export async function leerEstado({ proyecto, sitios = {}, sujeto, token, ampliad
     intentar('wif', async () => {
       const pools = await paginar('wif', `https://iam.googleapis.com/v1/projects/${proyecto}/locations/global/workloadIdentityPools?pageSize=50`, 'workloadIdentityPools');
       e.wif = new Map();
-      await Promise.all(pools.filter((x) => x.state === 'ACTIVE').map(async (pool) => {
+      // Los pools que crea Google (`mode: SYSTEM_TRUST_DOMAIN`, p. ej. `*.system.id.goog`) no admiten listar proveedores (HTTP 400) y
+      // no son del repositorio: se ignoran.
+      await Promise.all(pools.filter((x) => x.state === 'ACTIVE' && x.mode !== 'SYSTEM_TRUST_DOMAIN').map(async (pool) => {
         const pid = pool.name.split('/').pop();
         const provs = await paginar('wif', `https://iam.googleapis.com/v1/${pool.name}/providers?pageSize=50`, 'workloadIdentityPoolProviders');
         for (const pr of provs.filter((x) => x.state === 'ACTIVE')) {
