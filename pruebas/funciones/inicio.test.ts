@@ -1,8 +1,8 @@
 // Tablero de inicio (Central, 29/11/2026): el puerto del coordinador (hosts del sitio y pendientes internos, D2) y la acción
 // `consola.resumenInicio` (período validado, zona contrastada con la del tenant, alertas sin detalle técnico). Sin emulador.
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 import { resolverPeriodo, rangoDe } from '@novutienda/nucleo';
-import { contarPendientes, hostsDelTenant, type FirestoreInicio } from '../../plataforma/coordinador/inicio.js';
+import { contarPendientes, hostsDelTenant, proyectoDeLaInstancia, type FirestoreInicio } from '../../plataforma/coordinador/inicio.js';
 import { accionesSistema, motivoExportable, vistaAlerta } from '../../plataforma/funciones/servidor/llamadas/sistema.js';
 import type { Contexto } from '../../plataforma/funciones/servidor/llamadas/marco.js';
 import { COMERCIAL_TRES } from '../inventarios/entorno.js';
@@ -276,5 +276,24 @@ describe('consola.conciliar (diagnóstico en vivo, PR-13)', () => {
   });
   it('respeta el tope por hora', async () => {
     await expect(llamar(ctx(fs({}), false))).rejects.toMatchObject({ code: 'resource-exhausted' });
+  });
+});
+
+describe('proyectoDeLaInstancia', () => {
+  const previo = { g: process.env['GCLOUD_PROJECT'], c: process.env['GOOGLE_CLOUD_PROJECT'] };
+  const poner = (k: string, v: string | undefined): void => { if (v === undefined) delete process.env[k]; else process.env[k] = v; };
+  afterEach(() => { poner('GCLOUD_PROJECT', previo.g); poner('GOOGLE_CLOUD_PROJECT', previo.c); });
+
+  it('usa GCLOUD_PROJECT si está definido', () => {
+    poner('GCLOUD_PROJECT', 'uno'); poner('GOOGLE_CLOUD_PROJECT', 'dos');
+    expect(proyectoDeLaInstancia()).toBe('uno');
+  });
+  it('cae en GOOGLE_CLOUD_PROJECT', () => {
+    poner('GCLOUD_PROJECT', undefined); poner('GOOGLE_CLOUD_PROJECT', 'dos');
+    expect(proyectoDeLaInstancia()).toBe('dos');
+  });
+  it("devuelve '' si ninguno está definido", () => {
+    poner('GCLOUD_PROJECT', undefined); poner('GOOGLE_CLOUD_PROJECT', undefined);
+    expect(proyectoDeLaInstancia()).toBe('');
   });
 });

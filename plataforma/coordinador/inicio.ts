@@ -24,6 +24,9 @@ export interface FirestoreInicio {
 }
 
 /** Tope de hosts que se devuelven (un tenant tiene uno o dos: su dominio y, a lo sumo, el de prueba). */
+/** Proyecto de la instancia en ejecución (Functions): GCLOUD_PROJECT, si no GOOGLE_CLOUD_PROJECT, si no ''. */
+export const proyectoDeLaInstancia = (): string => process.env['GCLOUD_PROJECT'] ?? process.env['GOOGLE_CLOUD_PROJECT'] ?? '';
+
 export const MAX_HOSTS = 5;
 
 const ES_HOST_TECNICO = /\.(web\.app|firebaseapp\.com)$/;
