@@ -62,7 +62,7 @@ const firebase = (...a) => ({ programa: 'firebase', args: a });
 const ghCmd = (...a) => ({ programa: 'gh', args: a });
 
 /** Roles de proyecto que este script nunca da solo, aunque staging los tenga: los decide Andres (paso manual). */
-const ROLES_SOLO_MANUAL = /^roles\/(editor|owner|iam\.serviceAccountUser|iam\.serviceAccountTokenCreator|iam\.securityAdmin|resourcemanager\..*)$/;
+const ROLES_SOLO_MANUAL = /^roles\/(editor|owner|iam\.serviceAccountUser|iam\.serviceAccountTokenCreator|iam\.securityAdmin|secretmanager\.secretAccessor|resourcemanager\..*)$/;
 /** `*.admin` de proyecto permitidos (los que documenta pase-a-staging.md 5-6 y primer-tag.md); cualquier otro, manual. */
 const ADMIN_PERMITIDOS = new Set(['sa:despliegue|roles/firebasehosting.admin', 'sa:despliegue-sitio|roles/firebasehosting.admin', 'sa:despliegue|roles/cloudscheduler.admin', 'sa:despliegue|roles/firebaserules.admin', 'sa:novutienda-funciones|roles/firebaseauth.admin']);
 

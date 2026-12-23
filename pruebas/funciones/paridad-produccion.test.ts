@@ -336,6 +336,7 @@ describe('armar-produccion', () => {
     expect(motivoManual('iam-proyecto', 'sa:computo', 'roles/editor')).toBeDefined();
     expect(motivoManual('iam-proyecto', 'sa:despliegue', 'roles/iam.serviceAccountUser')).toBeDefined();
     expect(motivoManual('iam-proyecto', 'sa:despliegue', 'roles/run.admin')).toBeDefined();
+    expect(motivoManual('iam-proyecto', 'sa:despliegue', 'roles/secretmanager.secretAccessor')).toBeDefined();
     expect(motivoManual('iam-proyecto', 'sa:despliegue', 'roles/firebasehosting.admin')).toBeUndefined();
     expect(motivoManual('iam-bucket', 'allUsers', 'roles/storage.objectViewer', 'medios')).toBeDefined();
     expect(motivoManual('iam-bucket', 'allUsers', 'roles/storage.legacyObjectReader', 'medios')).toBeUndefined();
