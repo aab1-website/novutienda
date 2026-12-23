@@ -359,7 +359,9 @@ export async function leerEstado({ proyecto, sitios = {}, sujeto, token, ampliad
     intentar('wif', async () => {
       const pools = await paginar('wif', `https://iam.googleapis.com/v1/projects/${proyecto}/locations/global/workloadIdentityPools?pageSize=50`, 'workloadIdentityPools');
       e.wif = new Map();
-      await Promise.all(pools.filter((x) => x.state === 'ACTIVE').map(async (pool) => {
+      // Los pools que crea Google (`mode: SYSTEM_TRUST_DOMAIN`, p. ej. `*.system.id.goog`) no admiten listar proveedores (HTTP 400) y
+      // no son del repositorio: se ignoran.
+      await Promise.all(pools.filter((x) => x.state === 'ACTIVE' && x.mode !== 'SYSTEM_TRUST_DOMAIN').map(async (pool) => {
         const pid = pool.name.split('/').pop();
         const provs = await paginar('wif', `https://iam.googleapis.com/v1/${pool.name}/providers?pageSize=50`, 'workloadIdentityPoolProviders');
         for (const pr of provs.filter((x) => x.state === 'ACTIVE')) {
@@ -520,6 +522,7 @@ export function cargarListaDocumento(ruta = new URL('../docs/produccion/primer-t
 const BATERIA = 'Solo de staging: contraseñas de las cuentas de prueba de la batería (decisión del 04/12/2026); producción no tiene cuentas de prueba y no debe tenerlo.';
 const MODO_GOOGLE = 'Solo del modo google del constructor del sitio (Cloud Build). En producción el constructor corre en GitHub: `CONSTRUCTOR_SITIO_MODO=google` está prohibido en el Environment `production` y el despliegue falla cerrado con él.';
 export const EXPLICADAS = [
+  { categoria: 'iam-proyecto', clave: /^sa:despliegue\|roles\/secretmanager\.secretAccessor$/, porque: 'Producción no da secretAccessor de proyecto a la cuenta de despliegue: pase-a-staging.md §6 da la lectura de cada secreto solo a la cuenta de ejecución de las Functions; al desplegar basta secretmanager.viewer (revisión de seguridad del 23/12/2026).' },
   { categoria: 'iam-proyecto', clave: /^sa:appengine\|roles\/editor$/, porque: 'Producción no da Editor a la cuenta de App Engine (más estricto que staging); ninguna función corre con ella.' },
   {
     categoria: 'iam-proyecto', clave: /^sa:despliegue\|roles\/run\.admin$/,
