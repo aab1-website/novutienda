@@ -523,6 +523,11 @@ const BATERIA = 'Solo de staging: contraseñas de las cuentas de prueba de la ba
 const MODO_GOOGLE = 'Solo del modo google del constructor del sitio (Cloud Build). En producción el constructor corre en GitHub: `CONSTRUCTOR_SITIO_MODO=google` está prohibido en el Environment `production` y el despliegue falla cerrado con él.';
 export const EXPLICADAS = [
   { categoria: 'iam-proyecto', clave: /^sa:despliegue\|roles\/secretmanager\.secretAccessor$/, porque: 'Producción no da secretAccessor de proyecto a la cuenta de despliegue: pase-a-staging.md §6 da la lectura de cada secreto solo a la cuenta de ejecución de las Functions; al desplegar basta secretmanager.viewer (revisión de seguridad del 23/12/2026).' },
+  {
+    categoria: 'iam-proyecto', clave: /^sa:despliegue\|roles\/iam\.serviceAccountUser$/,
+    porque: 'Producción no da serviceAccountUser de proyecto a la cuenta de despliegue: lo da solo sobre las cuentas que despliega (novutienda-funciones, fn-constructor-sitio y la de cómputo), para que no pueda actuar como cualquier cuenta del proyecto (revisión de seguridad del 23/12/2026).',
+    cuando: (prod) => ['sa:novutienda-funciones', 'sa:fn-constructor-sitio', 'sa:computo'].every((c) => prod.iamCuentas?.get(c)?.has('sa:despliegue|roles/iam.serviceAccountUser')),
+  },
   { categoria: 'iam-proyecto', clave: /^sa:appengine\|roles\/editor$/, porque: 'Producción no da Editor a la cuenta de App Engine (más estricto que staging); ninguna función corre con ella.' },
   {
     categoria: 'iam-proyecto', clave: /^sa:despliegue\|roles\/run\.admin$/,
@@ -547,6 +552,7 @@ export const EXPLICADAS = [
   { categoria: 'bucket', clave: /^gcf-fuentes-us-central1$/, porque: 'Resto de un despliegue antiguo de staging en us-central1; producción usa solo us-east1.' },
   { categoria: 'hosting', clave: /^predeterminado$/, porque: 'En producción el sitio del tenant puede ser el sitio predeterminado del proyecto; se compara por papel (panel, sitio).', cuando: (prod) => prod.hosting?.has('sitio') },
   { categoria: 'auth-dominio', clave: /^predeterminado\.(web\.app|firebaseapp\.com)$/, porque: 'El sitio predeterminado de producción es el del tenant: su dominio figura como sitio.*.', cuando: (prod) => !prod.hosting?.has('predeterminado') },
+  { categoria: 'auth-dominio', clave: /^localhost$/, porque: 'Producción no autoriza localhost en Auth: solo staging sirve para desarrollo local.' },
   { categoria: 'auth-dominio', clave: /^dominio-propio$/, porque: 'Dominio propio de un tenant de staging; el de producción se agrega al conectar su dominio (dominios-de-tenant.md).' },
 ];
 

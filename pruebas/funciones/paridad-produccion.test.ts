@@ -359,3 +359,22 @@ describe('armar-produccion', () => {
     expect(() => argsParidad(['--proyecto', 'tienda-prod', '--sitio', 'x'], env)).toThrow(/juntos/);
   });
 });
+
+describe('serviceAccountUser por cuenta (revisión del 23/12/2026)', () => {
+  const conActAs = (prod: Estado, cuentas: string[]) => {
+    for (const c of cuentas) {
+      const v = prod.iamCuentas!.get(c) ?? new Set<string>();
+      v.add('sa:despliegue|roles/iam.serviceAccountUser');
+      prod.iamCuentas!.set(c, v);
+    }
+    return prod;
+  };
+  it('lo acepta fuera del proyecto solo si está sobre las tres cuentas que despliega', () => {
+    const s = staging();
+    s.iamProyecto!.add('sa:despliegue|roles/iam.serviceAccountUser');
+    const clave = 'iam-proyecto:sa:despliegue|roles/iam.serviceAccountUser';
+    expect(bloquean(s, produccion())).toContain(clave);
+    expect(bloquean(s, conActAs(produccion(), ['sa:novutienda-funciones', 'sa:fn-constructor-sitio']))).toContain(clave);
+    expect(bloquean(s, conActAs(produccion(), ['sa:novutienda-funciones', 'sa:fn-constructor-sitio', 'sa:computo']))).not.toContain(clave);
+  });
+});
