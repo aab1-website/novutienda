@@ -14,7 +14,7 @@ Procedimiento para Claude Code. Trabaje en una rama `chore/estandar-devsecops`; 
 3. Determine el **stack real** inspeccionando el repositorio, no preguntando:
    - `package.json` + `firebase.json` → `node-firebase`
    - `requirements.txt`/`pyproject.toml` + `Dockerfile` (+ referencias a Cloud Run) → `python-cloudrun`
-   - `package.json` + `Dockerfile` (+ referencias a Cloud Run) → `node-cloudrun` (usa `ci-multicloud.yml`; el manifiesto sale con `acceso: iam`, cámbielo a `publico` si la API es pública con autenticación de aplicación)
+   - `package.json` + `Dockerfile` (+ referencias a Cloud Run) → `node-cloudrun` (usa `ci-multicloud.yml`; el manifiesto sale con `acceso: iam`, si la API es pública con autenticación de aplicación, proponga `publico` con su justificación en el PR y aplíquelo solo con el botón de Andres)
    - `Dockerfile` + task definition / referencias a ECS/ECR → `aws-ecs`
    - `*.tf` con provider `oci` o referencias a Resource Manager → `oci-terraform`
    - Varios de los anteriores en subdirectorios → `multicloud`
