@@ -187,7 +187,7 @@ En pantalla, «Cotizaciones» a clientes (`cotizacion` es la programada del tipo
 | `pdf` | SUP, ADM | `{ proformaId }` | `{ pdfBase64, nombre }`; no se guarda ni se publica |
 | `leerCuentas` / `guardarCuentas` | ADM | `{}` / `{ cuentas[] }` | `{ cuentas[] }` |
 
-Errores propios (`details.codigo`): `moneda-no-ofrecida`, `descuento-excede-tope`, `cuenta-inexistente`, `producto-inactivo`, `sin-precio`, `proforma-inexistente`, `request-en-uso`.
+Errores propios (`details.codigo`): `moneda-no-ofrecida`, `descuento-excede-tope`, `cuenta-inexistente`, `producto-inactivo`, `sin-precio`, `sin-existencias`, `importes-cambiaron`, `cuentas-cambiaron`, `proforma-inexistente`, `request-en-uso`.
 
 ## 4. API HTTP (`/api/**`, función `api`)
 

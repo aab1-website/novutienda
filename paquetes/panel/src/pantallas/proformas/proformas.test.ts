@@ -116,6 +116,17 @@ describe('nueva cotización', () => {
     await listoParaEmitir();
   });
 
+  it('un producto que no controla existencias se cotiza sin límite', async () => {
+    const { e, u } = montar();
+    const p = e.api.estado.productos.get('cable-hdmi');
+    if (p) {
+      p.existencias = { tienda: 0, 'deposito-1': 0, 'deposito-2': 0 };
+      delete (p as { stockTotal?: number }).stockTotal;
+    }
+    await agregar(u);
+    expect(await screen.findByText('Total: Bs 55,68')).toBeTruthy();
+  });
+
   it('se agregan y se quitan productos', async () => {
     const { u } = montar();
     await agregar(u);

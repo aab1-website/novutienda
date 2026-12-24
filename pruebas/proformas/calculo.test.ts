@@ -53,8 +53,8 @@ describe('cálculo de la cotización', () => {
     await expect(con(16)).rejects.toMatchObject({ codigo: 'sin-existencias' });
   });
   it('un producto que no controla existencias se cotiza sin límite', async () => {
-    const deps = { ...x.deps, catalogo: { leerProducto: () => Promise.resolve({ nombre: 'Servicio', activo: true, preciosBase: { BO: 10 } }) } };
-    expect((await calcular(deps, T, sup, { moneda: 'BOB', lineas: [{ productoId: 'servicio', cantidad: 500 }] })).lineas[0]?.cantidad).toBe(500);
+    await altaProducto(x.e, T, producto('servicio', { controlaStock: false }));
+    expect((await calcular(x.deps, T, sup, { moneda: 'BOB', lineas: [{ productoId: 'servicio', cantidad: 500 }] })).lineas[0]?.cantidad).toBe(500);
   });
   it('rechaza cantidades, listas, monedas y envíos inválidos', async () => {
     const con = (p: object) => calcular(x.deps, T, sup, { moneda: 'BOB', lineas, ...p });
