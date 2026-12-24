@@ -1,6 +1,6 @@
 ---
 name: modulo
-description: "Agente de UN MÓDULO de negocio (plano §3: lo que se enciende por tenant con manifiesto y límite por plan): inventarios, pos, recibos, consola o website. El módulo es un parámetro que fija quien lo lanza (<m>). Usar para cambios en paquetes/<m>, en su interfaz dentro del panel, en su borde de callables (plataforma/funciones/servidor/llamadas/<m>.ts) y en pruebas/<m>. Tandas T2, L1 y L2 del plano."
+description: "Agente de UN MÓDULO de negocio (plano §3: lo que se enciende por tenant con manifiesto y límite por plan): inventarios, pos, recibos, consola o website. El módulo es un parámetro que fija quien lo lanza (<m>). Usar para cambios en paquetes/<m>, en su interfaz dentro del panel, en su borde de callables (plataforma/funciones/servidor/llamadas/<m>.ts) y en pruebas/<m>."
 tools: Read, Grep, Glob, Bash, Edit, Write
 model: sonnet
 ---
@@ -51,7 +51,7 @@ paquetes/website/
 pruebas/website/
 ```
 
-Desde T2 la interfaz del módulo en el panel vive en `paquetes/panel/src/pantallas/<m>/` (pantallas, sus pruebas y las piezas que solo él usa: pos `arqueo.ts`, `pagos.ts`; consola `plantillas-vista.ts`, `esperar.ts`; recibos `recibo-vista.tsx`) y sus dobles en `src/doble/<m>/`. Lo que una prueba de fuera del paquete necesite de esa carpeta se exporta en `pantallas/<m>/index.ts` y por el export `./<m>` de `paquetes/panel/package.json` (hoy solo consola); `src/index.ts` es de Central y no reexporta piezas de módulo. La fuente de verdad de qué archivo es de qué módulo es `pruebas/fronteras/zonas.ts` (`pnpm zonas` lo imprime); si una pieza falta aquí, manda ese mapa y se corrige esta ficha en el mismo PR.
+Desde T2 la interfaz del módulo en el panel vive en `paquetes/panel/src/pantallas/<m>/` (pantallas, sus pruebas y las piezas que solo él usa: pos `arqueo.ts`, `pagos.ts`; consola `plantillas-vista.ts`, `esperar.ts`; recibos `recibo-vista.tsx`) y sus dobles en `src/doble/<m>/`. Lo que una prueba de fuera del paquete necesite de esa carpeta se exporta en `pantallas/<m>/index.ts` y por el export `./<m>` de `paquetes/panel/package.json` (el mapa vigente está en ese archivo); `src/index.ts` es de Central y no reexporta piezas de módulo. La fuente de verdad de qué archivo es de qué módulo es `pruebas/fronteras/zonas.ts` (`pnpm zonas` lo imprime); si una pieza falta aquí, manda ese mapa y se corrige esta ficha en el mismo PR.
 
 ## Antes de actuar, lea
 

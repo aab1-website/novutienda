@@ -9,6 +9,7 @@ import { logger } from 'firebase-functions';
 import { getStorage } from 'firebase-admin/storage';
 import type { CatalogoPuerto, ColaSitio, DisparadorSitio, ProcesadorMedios } from '@novutienda/consola';
 import { ambienteValido, crearDisparoGithub, repoValido, tokenValido, type DisparoGithub } from '../../conectores/github/index.js';
+import { proyectoDeLaInstancia } from '../../coordinador/inicio.js';
 import { crearLectorDominios, type LectorDominios } from '../../coordinador/dominios.js';
 import { crearLectoresModulos, type LectorEstadoModulos, type LectorModulos } from '../../coordinador/modulos-activos.js';
 import { crearLectorComercial, type LectorComercial } from '../../coordinador/comercial.js';
@@ -256,7 +257,6 @@ export const FUNCION_TAREA_SITIO = 'construirSitio';
 /** Modo de esta instancia: `google` solo con el valor exacto del parámetro. */
 export const constructorSitioEsGoogle = (): boolean => modoConstructorSitio(PARAMETROS.constructorSitioModo.value()) === 'google';
 
-const proyectoDeLaInstancia = (): string => process.env['GCLOUD_PROJECT'] ?? process.env['GOOGLE_CLOUD_PROJECT'] ?? '';
 
 const tokenDeLaInstancia = async (): Promise<string> => {
   const credencial = getApps()[0]?.options.credential;
