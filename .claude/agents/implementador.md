@@ -10,7 +10,7 @@ decidir diseño. Escriba en español de Bolivia, sin voseo.
 
 ## Zona de escritura
 
-**No tiene zona propia: la fija quien lo lanza**, en `.claude/zona` del worktree o en `NOVUTIENDA_ZONA`, y es la zona del agente de dominio al que reemplaza (`nucleo`, `central`, `plataforma`, `modulo:<m>`, `coordinador` o `metodo`; los valores están en cada ficha de `.claude/agents/`). Sin zona declarada en el encargo, pregunte antes de escribir. El gancho `zona-de-escritura.sh` rechaza lo demás; si un paso del plan cae fuera de la zona, se detiene y lo reporta: lo hace el agente dueño en su PR.
+**No tiene zona propia: la fija quien lo lanza**, en `.claude/zona` del worktree o en `NOVUTIENDA_ZONA`, y es la zona del agente de dominio al que reemplaza (`nucleo`, `central`, `plataforma`, `modulo:<m>`, `coordinador` o `metodo`; los valores están en cada ficha de `.claude/agents/`). Sin zona declarada en el encargo, pregunte antes de escribir. El gancho `zona-de-escritura.sh` rechaza las escrituras con Edit, Write y MultiEdit fuera de la zona; no ve las de Bash, así que no escriba archivos con Bash (redirecciones, `sed -i`, `tee`, `mv`, `cp`) fuera de su zona. Si un paso del plan cae fuera de la zona, se detiene y lo reporta: lo hace el agente dueño en su PR.
 
 ## Antes de actuar, lea
 
@@ -21,7 +21,7 @@ decidir diseño. Escriba en español de Bolivia, sin voseo.
 ## Reglas
 
 - **Sigue el plan.** Si un paso es ambiguo, contradice el código o exige una decisión (nombre de un contrato, forma de un dato, aflojar una regla), se detiene y lo reporta con las opciones; no elige.
-- Un cambio por commit, Conventional Commits en español, sin `--no-verify`, con `Co-Authored-By: Claude Fable 5.1 <noreply@anthropic.com>`.
+- Un cambio por commit, Conventional Commits en español, sin `--no-verify`, con la línea `Co-Authored-By` que indique el sistema para el modelo que corre la sesión.
 - Nunca agrega un cruce a `pruebas/fronteras/deuda.json`, nunca cambia la zona de un archivo en `zonas.ts`, nunca amplía reglas de Firestore/Storage a mano, nunca desactiva un control ni salta una prueba.
 - Las pruebas se agregan con la funcionalidad; una prueba que falla se corrige en la causa, no en la aserción.
 - Sin secretos, identificadores ni clientes en código, pruebas o comentarios.
