@@ -61,7 +61,8 @@ function almacenDe(tx: SoloLectura): AlmacenCotizaciones {
 
 /**
  * Calcula precios y totales SOLO con lecturas: producto y precio vigentes, tipo de cambio del mercado y redondeo del comercio.
- * No mira existencias: se puede cotizar un producto agotado.
+ * Rechaza cotizar más unidades que las que hay sumando todos los almacenes. No las aparta. El mensaje no dice cuántas hay: durante
+ * un conteo ciego esa cantidad se oculta al supervisor.
  */
 export async function calcularEn(tx: SoloLectura, deps: Omit<DepsProformas, 'db'>, tenantId: string, p: PedidoCalculo, topeBp: number): Promise<CalculoProforma> {
   const { mercado, moneda } = mercadoDeMoneda(deps.comercial, p.moneda);
@@ -79,6 +80,7 @@ export async function calcularEn(tx: SoloLectura, deps: Omit<DepsProformas, 'db'
     const prod = await deps.catalogo.leerProducto(tx, tenantId, l.productoId, deps.comercial);
     if (prod === null) throw new ErrorProforma('producto-inexistente', 'Uno de los productos ya no existe');
     if (!prod.activo) throw new ErrorProforma('producto-inactivo', `El producto «${prod.nombre}» está desactivado`);
+    if (prod.existencias !== undefined && l.cantidad > prod.existencias) throw new ErrorProforma('sin-existencias', `No hay existencias suficientes de «${prod.nombre}» para cotizar esa cantidad`);
     const base = prod.preciosBase[mercado.id];
     const precio = base === undefined ? undefined : precioDeMercado(base, { ...mercado, redondeo: regla }, cotizacion);
     if (precio?.tipo !== 'precio') throw new ErrorProforma('sin-precio', `El producto «${prod.nombre}» no tiene precio en ${mercado.nombre}`);

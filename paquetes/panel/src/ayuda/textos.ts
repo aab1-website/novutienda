@@ -97,7 +97,7 @@ export const TEXTOS_AYUDA: Readonly<Record<string, TextoAyuda>> = {
     ],
     pasos: [
       'En «Nueva cotización», si su comercio vende en dos monedas, elija la «Moneda de la cotización».',
-      'Escriba en «Buscar producto para agregar», elija el producto y revise la cantidad y la unidad. Puede cotizar un producto sin existencias.',
+      'Escriba en «Buscar producto para agregar», elija el producto y revise la cantidad y la unidad. No puede cotizar más unidades de las que hay, sumando la tienda y los depósitos.',
       'Si corresponde, elija un «Descuento» (porcentaje o monto) y escriba el envío. El máximo depende de su rol.',
       'Elija la «Cuenta de cobro», escriba la validez en días y complete los datos del cliente y del ejecutivo comercial.',
       'Pulse «Emitir cotización» y luego «Descargar PDF» para enviársela al cliente.',

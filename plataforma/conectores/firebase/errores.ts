@@ -97,6 +97,7 @@ const PROFORMAS: Readonly<Record<CodigoErrorProforma, CodigoHttps>> = {
   'proforma-inexistente': 'not-found',
   'producto-inactivo': 'failed-precondition',
   'sin-precio': 'failed-precondition',
+  'sin-existencias': 'failed-precondition',
   'descuento-excede-tope': 'failed-precondition',
   'cuenta-inexistente': 'failed-precondition',
   'importes-cambiaron': 'failed-precondition',

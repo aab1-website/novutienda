@@ -619,7 +619,8 @@ describe('catálogo: fotos propias de la portada', () => {
     expect((entrada as HTMLInputElement).multiple).toBe(true);
     fireEvent.change(entrada, { target: { files: [archivo('uno.jpg', 'image/jpeg'), archivo('nota.txt', 'text/plain'), archivo('tres.jpg', 'image/jpeg')] } });
     expect(await screen.findByText(/Quedan 2 fotos en cola: se suben una tras otra\./)).toBeTruthy();
-    await screen.findByLabelText('Texto alternativo de la foto 2');
+    // Tres subidas en fila tardan cerca de 1 s, el límite por defecto de `findBy`.
+    await screen.findByLabelText('Texto alternativo de la foto 2', undefined, { timeout: 5000 });
     expect(await screen.findByText(/nota\.txt: «nota\.txt» no es una foto permitida/)).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Descartar' })).toBeTruthy();
     expect([...e.api.estado.medios.values()].filter((m) => m.productoId === '_portada')).toHaveLength(2);

@@ -62,8 +62,10 @@ describe.skipIf(!hayEmulador)('cotizaciones (emulador)', () => {
     const a = await bien<Emitida>(emitir(sup, p));
     expect(a).toMatchObject({ repetida: false, proforma: { moneda: 'BOB', fecha: hoyLaPaz() } });
     expect(await bien<Emitida>(emitir(sup, p))).toEqual({ ...a, repetida: true });
-    const b = await bien<Emitida>(emitir(adm, pedido({ moneda: 'ARS', cuentaId: 'c-ars', lineas: [{ productoId: 'taza', cantidad: 999 }] })));
+    const b = await bien<Emitida>(emitir(adm, pedido({ moneda: 'ARS', cuentaId: 'c-ars', lineas: [{ productoId: 'taza', cantidad: 3 }] })));
     expect(b.proforma.numero).toBe(a.proforma.numero + 1);
+    const demas = await emitir(sup, pedido({ lineas: [{ productoId: 'taza', cantidad: 4 }] }));
+    expect(demas.error).toMatchObject({ details: { codigo: 'sin-existencias' } });
     expect(await foto()).toEqual(antes);
   });
 

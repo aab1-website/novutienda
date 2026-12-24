@@ -23,7 +23,7 @@ export const catalogoParaProformas: PuertoCatalogoProformas = {
       const centavos = precioEnMercado(p, m.id);
       if (centavos !== null) preciosBase[m.id] = centavosADolares(centavos);
     }
-    return { nombre: p.nombre, ...(p.sku !== undefined ? { codigo: p.sku } : {}), activo: p.activo, preciosBase };
+    return { nombre: p.nombre, ...(p.sku !== undefined ? { codigo: p.sku } : {}), activo: p.activo, ...(p.stockTotal !== undefined ? { existencias: p.stockTotal } : {}), preciosBase };
   },
 };
 

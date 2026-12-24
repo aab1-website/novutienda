@@ -81,7 +81,7 @@ export function calcular(deps: DepsProformas, tenantId: string, actor: ActorProf
 
 /**
  * Emite una cotización. En una sola transacción: lee todo, calcula y escribe ÚNICAMENTE el documento, su correlativo y la
- * auditoría. No toca existencias, ventas, caja ni eventos. Idempotente por `requestId`.
+ * auditoría. Lee existencias pero no las toca, ni ventas, caja ni eventos. Idempotente por `requestId`.
  */
 export async function emitirProforma(deps: DepsProformas, tenantId: string, actor: ActorProforma, p: PedidoProforma): Promise<{ readonly proforma: Proforma; readonly repetida: boolean }> {
   exigirRol(actor, ROLES);

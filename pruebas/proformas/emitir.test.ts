@@ -1,7 +1,7 @@
 import { calcular, emitirProforma, guardarCuentas, leerOpciones, leerProforma, rutaProforma } from '@novutienda/proformas';
 import { cargarManual } from '@novutienda/nucleo';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { adm, caj, sup, T, T2, UUID } from '../integracion/entorno.js';
+import { adm, caj, doc, sup, T, T2, UUID } from '../integracion/entorno.js';
 import { CUENTAS, listo, pedido, topes, type EntornoProformas } from './ayudas.js';
 
 let x: EntornoProformas;
@@ -29,6 +29,12 @@ describe('emitir', () => {
     expect(b).toEqual({ proforma: a.proforma, repetida: true });
     await expect(emitirProforma(x.deps, T, sup, pedido(1, { validezDias: 8 }))).rejects.toMatchObject({ codigo: 'request-en-uso' });
     await expect(emitirProforma(x.deps, T, adm, pedido(1))).rejects.toMatchObject({ codigo: 'request-en-uso' });
+  });
+  it('un reintento la devuelve aunque las existencias hayan bajado; una nueva ya no se emite', async () => {
+    const { proforma } = await emitirProforma(x.deps, T, sup, pedido(1));
+    x.e.db.poner(`tenants/${T}/productos/lapiz`, { ...doc(x.e, T, 'productos/lapiz'), stockTotal: 1 });
+    expect(await emitirProforma(x.deps, T, sup, pedido(1))).toEqual({ proforma, repetida: true });
+    await expect(emitirProforma(x.deps, T, sup, pedido(2))).rejects.toMatchObject({ codigo: 'sin-existencias' });
   });
   it('emisiones simultáneas numeran sin huecos ni repetidos, y un rechazo no gasta número', async () => {
     await expect(emitirProforma(x.deps, T, sup, pedido(99, { cuentaId: 'cta-ars' }))).rejects.toMatchObject({ codigo: 'cuenta-inexistente' });

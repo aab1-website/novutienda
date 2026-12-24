@@ -161,6 +161,16 @@ describe('las cinco piezas del primer pase bloquean', () => {
     expect(bloquean(staging(), p, 'antes-del-primer-tag')).toEqual([]);
     expect(bloquean(staging(), p, 'publicada')).toEqual(['funcion:cotizacion', 'regla:hosting|sitio|sin-version']);
   });
+  it('4c. publicada, la función nueva declarada no bloquea, pero cualquier otra que falte sí; una vez creada, su invocador se exige', () => {
+    const s = staging();
+    s.run!.set('proformas', new Set(['allUsers|roles/run.invoker']));
+    const p = produccion();
+    expect(bloquean(s, p, 'publicada')).toEqual([]);
+    p.run!.delete('cotizacion');
+    expect(bloquean(s, p, 'publicada')).toEqual(['funcion:cotizacion']);
+    p.run!.set('cotizacion', new Set(['sa:novutienda-funciones|roles/run.invoker'])).set('proformas', new Set());
+    expect(bloquean(s, p, 'publicada')).toEqual(['run-invoker:proformas|allUsers|roles/run.invoker']);
+  });
   it('5. una portada previa en el sitio del tenant antes del primer tag', () => {
     expect(bloquean(staging(), produccion(), 'antes-del-primer-tag')).toEqual(['regla:hosting|sitio|portada-previa']);
     const p = produccion();

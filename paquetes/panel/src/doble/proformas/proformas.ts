@@ -82,6 +82,9 @@ function calcular(c: Contexto, p: PedidoCalculo): CalculoProforma {
     const prod = c.e.productos.get(l.productoId);
     if (prod === undefined) throw fallo('producto-inexistente', 'Uno de los productos ya no existe');
     if (!prod.activo) throw fallo('producto-inactivo', `El producto «${prod.nombre}» está desactivado`);
+    // Como el servidor: cuenta lo que hay en todos los almacenes, aunque un conteo lo oculte en pantalla. Sin `stockTotal` no controla.
+    const hay = Object.values(prod.existencias).reduce((a: number, x) => a + (x ?? 0), 0);
+    if (prod.stockTotal !== undefined && l.cantidad > hay) throw fallo('sin-existencias', `No hay existencias suficientes de «${prod.nombre}» para cotizar esa cantidad`);
     const precio = precioDeVentaMercado(prod.precioUSD[mercado.id.toLowerCase()] ?? 0, mercado, cot, c.e.redondeo);
     if (precio.tipo !== 'precio') throw fallo('sin-precio', `El producto «${prod.nombre}» no tiene precio en ${mercado.nombre}`);
     const total = precio.centavos * l.cantidad;

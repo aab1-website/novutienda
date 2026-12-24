@@ -15,6 +15,9 @@ Un supervisor o administrador elige moneda (BOB o ARS, las que el comercio venda
 - Roles: supervisor y administrador. El vendedor no cotiza ni ve el histórico.
 - Encendido: para todos los comercios con inventarios y caja, sin escribir en su documento (`encendidoConDependencias` del manifiesto). No se apaga por separado.
 
+## Decisión de Andres (24/12/2026)
+- No se cotiza lo que no hay: cada cantidad se compara con la suma de todos los almacenes, al calcular y al emitir. Solo se lee; la cotización sigue sin apartar unidades, así que pueden venderse antes de que el cliente acepte. El rechazo nombra el producto y no dice cuántas hay.
+
 ## Datos
 | Colección | Contenido | Acceso |
 |---|---|---|
@@ -27,6 +30,7 @@ La auditoría (`proformas.emitir`, `proformas.cuentas.guardar`) no lleva datos d
 **Lo visto es lo emitido.** El panel manda el total que mostró (`totalVisto`); si el servidor calcula otro porque cambió un precio o el tipo de cambio, no emite (`importes-cambiaron`). Las cuentas se guardan con la versión leída (`cuentas-cambiaron` si otra persona guardó antes).
 
 ## Límites
+- Durante un conteo ciego, un supervisor puede deducir cuántas unidades espera el sistema probando cantidades en una cotización: el cálculo acepta o rechaza sin dejar registro.
 - Hasta 50 productos por cotización; cantidades enteras; sin series ni garantía.
 - Una cotización emitida no se edita ni se anula: se emite otra. No se convierte en venta.
 - El logo del PDF es el vigente al descargar (subido en Catálogo y sitio); lo demás está congelado. Si el logo no se puede leer, el PDF sale con el nombre del comercio.
