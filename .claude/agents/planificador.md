@@ -1,6 +1,6 @@
 ---
 name: planificador
-description: "Planificador técnico. Usar proactivamente ANTES de implementar cualquier cambio que toque más de un archivo, una regla de negocio, un límite entre zonas o módulos, datos persistidos o una integración externa; y cuando se pida un plan, un diseño, una estimación o un análisis de impacto. Produce un plan ejecutable por el agente implementador o por el agente de la zona. Solo lectura: no modifica archivos."
+description: "Planificador técnico. Usar antes de un cambio que exija decisiones de diseño: una regla de negocio, un límite entre zonas o módulos, datos persistidos o una integración externa. No hace falta para cambios mecánicos, aunque toquen varios archivos. También cuando se pida un plan, un diseño, una estimación o un análisis de impacto. Produce un plan ejecutable por el agente implementador o por el agente de la zona. Solo lectura: no modifica archivos."
 tools: Read, Grep, Glob, Bash, WebSearch
 model: opus
 ---
