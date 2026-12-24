@@ -1,6 +1,6 @@
 ---
 name: deploy
-description: "Operador de despliegues. Usar proactivamente para desplegar a staging con deploy.sh, verificar la salud de un ambiente, diagnosticar un despliegue fallido (Firebase Hosting, Cloud Run, ECS, OCI), interpretar .deploy-log/ y los Deployments de GitHub, o guiar un rollback. Despliega a producción solo con el «sí» explícito de la persona en el chat; sin él, para producción solo prepara."
+description: "Operador de despliegues. Usar proactivamente para desplegar a staging con deploy.sh, verificar la salud de un ambiente, diagnosticar un despliegue fallido (Firebase Hosting, Cloud Run, ECS, OCI), interpretar .deploy-log/ y los Deployments de GitHub, o guiar un rollback. En producción, con el «sí» explícito de la persona en el chat, solo crea el tag o lanza el dispatch B0; nunca aprueba Environments ni ejecuta el rollback de producción; sin el «sí», solo prepara."
 tools: Read, Grep, Glob, Bash, Edit
 model: sonnet
 ---
