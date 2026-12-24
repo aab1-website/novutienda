@@ -1,7 +1,7 @@
 // Punto de entrada de las Cloud Functions v2 (región us-east1, Node 22). Todo lo que se exporta aquí se
 // despliega; la lógica vive en módulos probados por separado.
 //
-//  Callables (uno por módulo; contrato en docs/produccion/funciones.md):  pos · inventarios · consola · recibos · medios
+//  Callables (uno por módulo; contrato en docs/produccion/funciones.md):  pos · inventarios · consola · recibos · proformas · medios
 //  HTTP:                                                                   api  (rutas /api/** de Hosting)
 //  Eventos:                                                                eventos (bus) · subidaFinalizada (Storage)
 //  Programadas:                                                            cotizacion · limpiezaSubidas · temporizadorSitio
@@ -25,6 +25,7 @@ import { accionesInventarios } from './llamadas/inventarios.js';
 import { crearManejador, type TablaImplementaciones } from './llamadas/marco.js';
 import { accionesMedios } from './llamadas/medios.js';
 import { accionesPos } from './llamadas/pos.js';
+import { accionesProformas } from './llamadas/proformas.js';
 import { accionesRecibos } from './llamadas/recibos.js';
 import { accionesRedondeo } from './llamadas/redondeo.js';
 import { accionesSistema } from './llamadas/sistema.js';
@@ -57,6 +58,8 @@ export const consola = onCall({ invoker: 'public', memory: '512MiB' }, callable(
 // Activación de invitaciones al iniciar sesión: callable propio (sin tenant ni rol); el manejador exige App Check, token vigente y correo verificado.
 export const activarInvitaciones = onCall({ invoker: 'public', memory: '512MiB' }, manejadorActivarInvitaciones({ entorno, appCheckExigido }));
 export const recibos = onCall({ invoker: 'public', memory: '512MiB' }, callable('recibos', accionesRecibos));
+// Cotizaciones a clientes. Se llama `proformas` porque `cotizacion` ya es la programada del tipo de cambio.
+export const proformas = onCall({ invoker: 'public', memory: '512MiB' }, callable('proformas', accionesProformas));
 export const medios = onCall({ invoker: 'public', memory: '2GiB', timeoutSeconds: 540, maxInstances: 3 }, callable('medios', accionesMedios));
 
 // ---- API HTTP -------------------------------------------------------------------------------------------------

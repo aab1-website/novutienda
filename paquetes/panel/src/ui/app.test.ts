@@ -146,13 +146,13 @@ describe('menú por rol', () => {
     montar();
     await entrar('sup@ejemplo.test', 'clave-sup-1');
     await listo();
-    expect(await opcionesDelMenu()).toEqual(['Inicio', 'Reportes', 'Venta', 'Recibos', 'Aprobaciones', 'Supervisión', 'Inventario', 'Mermas', 'Catálogo y sitio', 'Registro del sistema', 'Manual']);
+    expect(await opcionesDelMenu()).toEqual(['Inicio', 'Reportes', 'Venta', 'Recibos', 'Cotizaciones', 'Aprobaciones', 'Supervisión', 'Inventario', 'Mermas', 'Catálogo y sitio', 'Registro del sistema', 'Manual']);
   });
   it('administrador ve todo, incluidos Usuarios y Configuración', async () => {
     montar();
     await entrar('adm@ejemplo.test', 'clave-adm-1');
     await listo();
-    expect(await opcionesDelMenu()).toEqual(['Inicio', 'Reportes', 'Venta', 'Recibos', 'Aprobaciones', 'Supervisión', 'Inventario', 'Mermas', 'Catálogo y sitio', 'Usuarios', 'Tipo de cambio', 'Configuración', 'Registro del sistema', 'Copia de seguridad', 'Manual']);
+    expect(await opcionesDelMenu()).toEqual(['Inicio', 'Reportes', 'Venta', 'Recibos', 'Cotizaciones', 'Aprobaciones', 'Supervisión', 'Inventario', 'Mermas', 'Catálogo y sitio', 'Usuarios', 'Tipo de cambio', 'Configuración', 'Registro del sistema', 'Copia de seguridad', 'Manual']);
   });
   it('una ruta fuera del rol muestra «no tiene acceso» y salir vuelve al ingreso', async () => {
     montar();

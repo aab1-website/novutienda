@@ -128,6 +128,13 @@ const POR_CODIGO_MODULO: Readonly<Record<string, string>> = {
   'recibo-no-encontrado': 'No se encontró el comprobante.',
   'plantilla-invalida': 'La plantilla del recibo tiene datos inválidos.',
   'accion-no-permitida': 'Esa acción no está permitida para este comprobante.',
+  // Cotizaciones
+  'moneda-no-ofrecida': 'Su comercio no vende en esa moneda.',
+  'descuento-excede-tope': 'El descuento supera el máximo permitido para su rol.',
+  'cuenta-inexistente': 'Elija una cuenta de cobro activa en la moneda de la cotización.',
+  'importes-cambiaron': 'Los importes cambiaron desde que los vio. Revise el nuevo total y vuelva a emitir.',
+  'cuentas-cambiaron': 'Otra persona cambió las cuentas de cobro. Cierre, revíselas y vuelva a intentar.',
+  'proforma-inexistente': 'La cotización no existe.',
   // Encendido por tenant (L2-6): el servidor rechaza las acciones de un módulo apagado.
   'modulo-apagado': 'Este módulo no está habilitado para su negocio.',
 };
@@ -155,7 +162,7 @@ const CON_MENSAJE_DEL_SERVIDOR: ReadonlySet<string> = new Set(['failed-precondit
  * Códigos del módulo cuyo texto fijo del panel es demasiado vago: se prefiere el mensaje preciso del servidor
  * («Falta el motivo», «El conteo c1 no está abierto»…) cuando existe y es de los que el servidor controla.
  */
-const PREFIERE_MENSAJE_DEL_SERVIDOR: ReadonlySet<string> = new Set(['entrada-invalida', 'conflicto', 'estado', 'estado-invalido', 'no-encontrado', 'limite', 'cuota-excedida', 'procesamiento', 'tipo-no-permitido', 'no-disponible', 'series-invalidas']);
+const PREFIERE_MENSAJE_DEL_SERVIDOR: ReadonlySet<string> = new Set(['entrada-invalida', 'conflicto', 'estado', 'estado-invalido', 'no-encontrado', 'limite', 'cuota-excedida', 'procesamiento', 'tipo-no-permitido', 'no-disponible', 'series-invalidas', 'descuento-excede-tope']);
 
 /** Texto que el usuario nunca debe ver: código HTTP entre corchetes, «campo desconocido», nombres internos (camelCase), una ruta de campo al inicio («ficha.titulo: …»; los dos puntos en medio de una frase son prosa) o valores vacíos. */
 const TECNICO = /\[\d{3}\]|campo desconocido|\b[a-z]+[A-Z][A-Za-z]*\b|\bundefined\b|\bnull\b|^\s*[a-z][\w.[\]]*:\s/;

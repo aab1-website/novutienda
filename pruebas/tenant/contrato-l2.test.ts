@@ -61,7 +61,7 @@ describe('requiere hostil', () => {
     const ms = registroPlataforma.listar();
     const sin = crearRegistro<ManifiestoModulo>();
     // Sin `requiere`, un `consumeOpcional` deja de ser válido (exige al emisor en el cierre): se quita junto con él.
-    for (const x of ms) sin.registrar({ ...x, requiere: [], consumeOpcional: [] });
+    for (const x of ms) sin.registrar({ ...x, requiere: [], consumeOpcional: [], encendidoConDependencias: false });
     expect(registroPlataforma.ordenTopologico()).toEqual(sin.ordenTopologico());
     const o = registroPlataforma.ordenTopologico();
     // Fija que `requiere` no altera el orden (el orden alimenta las reglas generadas); no es una regla de negocio.

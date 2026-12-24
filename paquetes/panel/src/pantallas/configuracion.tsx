@@ -352,14 +352,17 @@ export interface PropsConfiguracion {
   readonly plantillaRecibo?: () => JSX.Element | null;
   /** Pestaña «Tipos de ingreso y egreso» de la caja: la aporta el compositor solo si el módulo pos está encendido. */
   readonly tiposCaja?: () => JSX.Element | null;
+  /** Pestaña «Cuentas de cobro» de las cotizaciones: la aporta el compositor solo si ese módulo está encendido. */
+  readonly cuentasCobro?: () => JSX.Element | null;
 }
 
 /** Configuración del negocio. Las pestañas de módulo existen solo si el compositor las aporta (sin ellas, no hay pestaña). */
-export function PantallaConfiguracion({ sub, plantillaRecibo: PestanaRecibo, tiposCaja: PestanaTiposCaja }: PropsConfiguracion): JSX.Element {
+export function PantallaConfiguracion({ sub, plantillaRecibo: PestanaRecibo, tiposCaja: PestanaTiposCaja, cuentasCobro: PestanaCuentas }: PropsConfiguracion): JSX.Element {
   const items = [
     { id: 'negocio', titulo: 'Negocio y POS' },
     ...(PestanaTiposCaja === undefined ? [] : [{ id: 'caja', titulo: 'Tipos de ingreso y egreso' }]),
     ...(PestanaRecibo === undefined ? [] : [{ id: 'recibo', titulo: 'Plantilla del recibo' }]),
+    ...(PestanaCuentas === undefined ? [] : [{ id: 'cobro', titulo: 'Cuentas de cobro' }]),
   ];
   const actual = items.some((i) => i.id === sub) ? sub : 'negocio';
   return (
@@ -370,6 +373,8 @@ export function PantallaConfiguracion({ sub, plantillaRecibo: PestanaRecibo, tip
         <PestanaTiposCaja />
       ) : actual === 'recibo' && PestanaRecibo !== undefined ? (
         <PestanaRecibo />
+      ) : actual === 'cobro' && PestanaCuentas !== undefined ? (
+        <PestanaCuentas />
       ) : (
         <>
           <DatosDelNegocio />

@@ -68,6 +68,7 @@ Hay tres cargos en pantalla: «Vendedor», «Supervisor» y «Administrador». C
 | Reportes | No | Sí | Sí |
 | Venta | Sí | Sí | Sí |
 | Recibos (al Vendedor le aparece como «Mis recibos») | Sí | Sí | Sí |
+| Cotizaciones | No | Sí | Sí |
 | Inventario | No | Sí | Sí |
 | Mermas | No | Sí | Sí |
 | Aprobaciones | No | Sí | Sí |
@@ -84,7 +85,7 @@ Dentro de cada pantalla hay cosas que solo hace el Administrador (por ejemplo, a
 
 ### Algunas pantallas aparecen solo si su comercio las tiene contratadas
 
-No todos los comercios tienen todo. «Venta», «Aprobaciones» y «Supervisión» van juntas (el punto de venta). «Recibos», «Inventario» con «Mermas», y «Catálogo y sitio» también se contratan por separado. «Inicio», «Reportes», «Usuarios», «Tipo de cambio», «Configuración», «Registro del sistema» y «Copia de seguridad» las tiene todo comercio, aunque algunas tarjetas de «Inicio» y algunos reportes y partes de la copia aparecen solo si usted tiene lo que muestran.
+No todos los comercios tienen todo. «Venta», «Aprobaciones» y «Supervisión» van juntas (el punto de venta). «Recibos», «Inventario» con «Mermas», y «Catálogo y sitio» también se contratan por separado. «Cotizaciones» aparece cuando su comercio tiene el punto de venta y el inventario. «Inicio», «Reportes», «Usuarios», «Tipo de cambio», «Configuración», «Registro del sistema» y «Copia de seguridad» las tiene todo comercio, aunque algunas tarjetas de «Inicio» y algunos reportes y partes de la copia aparecen solo si usted tiene lo que muestran.
 
 Si una pantalla de este manual no aparece en su menú, puede ser por su cargo (vea la tabla) o porque su comercio no la tiene contratada. Consulte con el administrador.
 

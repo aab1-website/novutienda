@@ -9,6 +9,7 @@ import { handlersInventario } from './inventario/inventario.js';
 import { reporteDoble } from './inventario/reporte.js';
 import { resumenPeriodoDoble } from './inventario/resumen-periodo.js';
 import { handlersOtros, handlersRespaldo } from './otros.js';
+import { accionesProforma } from './proformas/proformas.js';
 import { carritosDeSupervision, handlersPos } from './pos/pos.js';
 
 type Obj = Record<string, unknown>;
@@ -308,6 +309,8 @@ const ACCIONES: Readonly<Record<string, WireHandler>> = {
   'medios.borrarMedio': ok('borrarMedio'),
   'medios.listarMedios': async (c, d) => ({ medios: lim((await legado(c, 'listarMedios', { productoId: d['productoId'] })) as Obj[], d, 20) }),
   'pos.reporteMargen': igual('reporteMargen'),
+  // proformas
+  ...accionesProforma,
 };
 
 export const ACCIONES_DOBLE: readonly string[] = Object.keys(ACCIONES);

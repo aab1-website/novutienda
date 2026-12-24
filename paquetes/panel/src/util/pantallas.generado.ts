@@ -18,6 +18,7 @@ export const PANTALLAS: readonly PantallaGenerada[] = [
   { id: 'reportes', titulo: 'Reportes', roles: ['sup', 'adm'], orden: 7, modulo: 'panel' },
   { id: 'venta', titulo: 'Venta', roles: ['caj', 'sup', 'adm'], orden: 10, modulo: 'pos' },
   { id: 'recibos', titulo: 'Recibos', roles: ['caj', 'sup', 'adm'], orden: 20, modulo: 'recibos', tituloPorRol: { caj: 'Mis recibos' } },
+  { id: 'proformas', titulo: 'Cotizaciones', roles: ['sup', 'adm'], orden: 25, modulo: 'proformas' },
   { id: 'inventario', titulo: 'Inventario', roles: ['sup', 'adm'], orden: 30, modulo: 'inventarios' },
   { id: 'mermas', titulo: 'Mermas', roles: ['sup', 'adm'], orden: 40, modulo: 'inventarios' },
   { id: 'aprobaciones', titulo: 'Aprobaciones', roles: ['sup', 'adm'], orden: 50, modulo: 'pos' },

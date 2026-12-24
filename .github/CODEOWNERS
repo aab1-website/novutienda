@@ -43,17 +43,20 @@
 /paquetes/inventarios/              @AndresAlberdi
 /paquetes/pos/                      @AndresAlberdi
 /paquetes/recibos/                  @AndresAlberdi
+/paquetes/proformas/                @AndresAlberdi
 /paquetes/consola/                  @AndresAlberdi
 /paquetes/website/                  @AndresAlberdi
 /pruebas/inventarios/               @AndresAlberdi
 /pruebas/pos/                       @AndresAlberdi
 /pruebas/recibos/                   @AndresAlberdi
+/pruebas/proformas/                 @AndresAlberdi
 /pruebas/consola/                   @AndresAlberdi
 /pruebas/website/                   @AndresAlberdi
 # Bordes de módulo que viven en plataforma/ (plano §3, enmienda H0)
 /plataforma/funciones/servidor/llamadas/inventarios.ts   @AndresAlberdi
 /plataforma/funciones/servidor/llamadas/pos.ts           @AndresAlberdi
 /plataforma/funciones/servidor/llamadas/recibos.ts       @AndresAlberdi
+/plataforma/funciones/servidor/llamadas/proformas.ts     @AndresAlberdi
 /plataforma/funciones/servidor/llamadas/consola.ts       @AndresAlberdi
 /plataforma/funciones/servidor/llamadas/medios.ts        @AndresAlberdi
 /plataforma/funciones/servidor/trigger-medios.ts         @AndresAlberdi

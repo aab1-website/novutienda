@@ -21,7 +21,7 @@ export interface OpcionMenu {
 /** Secciones del menú, en orden. Una pantalla que no figura va a «Otras». */
 export const SECCIONES_MENU: readonly { readonly id: string; readonly titulo: string; readonly pantallas: readonly string[] }[] = [
   { id: 'general', titulo: 'General', pantallas: ['inicio', 'reportes'] },
-  { id: 'ventas', titulo: 'Ventas', pantallas: ['venta', 'recibos', 'aprobaciones', 'supervision'] },
+  { id: 'ventas', titulo: 'Ventas', pantallas: ['venta', 'recibos', 'proformas', 'aprobaciones', 'supervision'] },
   { id: 'inventario', titulo: 'Inventario', pantallas: ['inventario', 'mermas'] },
   { id: 'sitio', titulo: 'Sitio web', pantallas: ['catalogo'] },
   { id: 'administracion', titulo: 'Administración', pantallas: ['usuarios', 'tipoCambio', 'configuracion', 'registro', 'respaldo'] },
@@ -42,6 +42,7 @@ const ICONOS: Readonly<Record<string, string>> = {
   reportes: 'M4 20V10M10 20V4M16 20v-8M22 20H2',
   venta: 'M3 4h2l2.4 11h11.2L21 8H6.2M9 20a1 1 0 1 0 0-2 1 1 0 0 0 0 2zM18 20a1 1 0 1 0 0-2 1 1 0 0 0 0 2z',
   recibos: 'M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6',
+  proformas: 'M14 3H6v18h12V7zM14 3v4h4M9 12h6M9 16h6',
   aprobaciones: 'M20 6L9 17l-5-5',
   supervision: 'M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12zM12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z',
   inventario: 'M21 8l-9-5-9 5v8l9 5 9-5zM3 8l9 5 9-5M12 13v8',

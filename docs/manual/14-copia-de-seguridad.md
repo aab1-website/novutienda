@@ -16,6 +16,8 @@ Baja a su computadora una copia de los datos de su negocio, en un archivo de Exc
 3. Cuando termine verá «La copia de seguridad se descargó.» El archivo se llama «copia-de-seguridad» seguido de la fecha del día, y es de Excel. Búsquelo en la carpeta de descargas de su computadora.
 4. Guárdelo en un lugar seguro. Tiene los costos y los datos de ventas de su negocio: no lo comparta.
 
+Las cotizaciones no entran en esta copia: se consultan y se descargan una por una en «Cotizaciones», pestaña «Histórico».
+
 ## Qué hace cada botón
 
 - **«Descargar copia de seguridad»**: prepara y baja el archivo de Excel con todas las partes.

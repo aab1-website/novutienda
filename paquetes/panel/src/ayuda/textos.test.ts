@@ -14,7 +14,7 @@ function cadenas(t: TextoAyuda): string[] {
 }
 
 describe('textos de ayuda', () => {
-  const REQUERIDAS = ['venta', 'recibos', 'inventario', 'mermas', 'aprobaciones', 'supervision', 'catalogo', 'usuarios', 'tipoCambio', 'configuracion', 'inicio', 'reportes', 'registro', 'respaldo'];
+  const REQUERIDAS = ['venta', 'recibos', 'proformas', 'inventario', 'mermas', 'aprobaciones', 'supervision', 'catalogo', 'usuarios', 'tipoCambio', 'configuracion', 'inicio', 'reportes', 'registro', 'respaldo'];
 
   const MIN_BOTONES: Record<string, number> = { respaldo: 1 };
 

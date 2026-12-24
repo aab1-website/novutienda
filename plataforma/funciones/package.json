@@ -21,6 +21,7 @@
     "@novutienda/inventarios": "workspace:*",
     "@novutienda/nucleo": "workspace:*",
     "@novutienda/pos": "workspace:*",
+    "@novutienda/proformas": "workspace:*",
     "@novutienda/recibos": "workspace:*",
     "@novutienda/website": "workspace:*",
     "esbuild": "0.28.2"

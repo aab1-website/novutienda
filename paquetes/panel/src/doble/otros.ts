@@ -509,7 +509,8 @@ export const handlersOtros: {
     // Las invitaciones las ve solo el administrador, como en el servidor.
     return c.e.usuarios.filter((u) => u.estado !== 'invitado' || c.rol === 'adm');
   },
-  modulosActivos: (c) => [...c.e.modulos],
+  // Como el servidor: cotizaciones rige solo si el comercio tiene inventarios y caja (`encendidoConDependencias`).
+  modulosActivos: (c) => c.e.modulos.filter((m) => m !== 'proformas' || (c.e.modulos.includes('inventarios') && c.e.modulos.includes('pos'))),
   // Por omisión, la forma de tres monedas del tenant de referencia (BO vende en BOB y AR en ARS, base USD); `c.e.comercial` la reemplaza.
   configuracionComercial: (c) => c.e.comercial,
   verTipoCambio(c) {

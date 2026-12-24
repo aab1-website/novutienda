@@ -28,7 +28,7 @@ export interface ReglaZona {
 }
 
 /** Módulos de negocio con paquete propio (sin `nucleo` ni `panel`, que son zonas, no módulos). */
-export const MODULOS = ['inventarios', 'pos', 'recibos', 'consola', 'website'] as const;
+export const MODULOS = ['inventarios', 'pos', 'recibos', 'proformas', 'consola', 'website'] as const;
 const M = MODULOS.join('|');
 
 /** Extensiones que tienen zona obligatoria. Los `.d.ts`/`.d.mts` acompañan a su `.mjs` y entran igual. */

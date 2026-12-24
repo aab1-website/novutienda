@@ -5,11 +5,12 @@
 
 Es donde el administrador deja listos los datos de su comercio: nombre, dirección, NIT y logo; cómo se cobra en la caja (medios de pago, topes de descuento, serie de los recibos); el diseño de los recibos; y cómo se redondean los precios. Solo la ve el administrador. Siempre está disponible.
 
-Tiene hasta tres pestañas, en este orden:
+Tiene hasta cuatro pestañas, en este orden:
 
 - «Negocio y POS» (lleva ese nombre en pantalla; trata del negocio y de la caja).
 - «Tipos de ingreso y egreso». Aparece solo si su comercio tiene contratado el punto de venta. Define las listas de tipos que se eligen en la caja y el tope de multa del supervisor.
 - «Plantilla del recibo». Aparece solo si su comercio tiene contratados los recibos.
+- «Cuentas de cobro». Aparece solo si su comercio tiene la pantalla «Cotizaciones».
 
 Lo que se cambia aquí afecta a todo el comercio. Conviene hacerlo con calma y no durante la hora de más ventas.
 
@@ -70,6 +71,17 @@ Aquí se definen los tipos que se eligen al registrar un ingreso o un egreso en 
 4. Los recibos ya emitidos no cambian; los nuevos usarán esta plantilla.
 5. El nombre, la dirección, el teléfono, el NIT y el logo no se editan aquí: se editan en «Datos del negocio», pestaña «Negocio y POS».
 
+### Pestaña «Cuentas de cobro»
+
+Aquí se cargan las cuentas que se muestran en las cotizaciones para que el cliente sepa dónde pagar. **No están conectadas con el QR de cobro de NovuChat:** si cambia la cuenta allá, cámbiela también aquí.
+
+1. Pulse «Agregar cuenta».
+2. Escriba el «Nombre del titular», el «Banco» y el «Número de cuenta o alias», y elija la «Moneda».
+3. Pulse «Guardar cuenta». Aparece «Cuenta guardada.» Puede tener hasta 20.
+4. Para dejar de ofrecer una cuenta sin borrarla, pulse «Desactivar». Con «Activar» vuelve a ofrecerse.
+5. Para borrarla, pulse «Quitar» y confirme con «Sí, quitar». Las cotizaciones ya emitidas no cambian.
+6. Si aparece «Otra persona cambió las cuentas de cobro», cierre la ventana, revise la lista actualizada y repita el cambio.
+
 ## Qué hace cada botón
 
 - **«Guardar datos del negocio»**: guarda nombre, dirección, teléfono, NIT y logo.
@@ -80,6 +92,9 @@ Aquí se definen los tipos que se eligen al registrar un ingreso o un egreso en 
 - **«Quitar este tipo nuevo»**: descarta una fila nueva que todavía no se guardó (los tipos ya guardados no tienen este botón).
 - **«Guardar tipos»**: guarda las dos listas y el tope de multa. Mientras haya un problema, el botón queda apagado y avisa cuál es.
 - **«Guardar plantilla»**: guarda el diseño del recibo.
+- **«Agregar cuenta» / «Editar»**: abren el formulario de una cuenta de cobro. **«Guardar cuenta»**: la guarda.
+- **«Desactivar» / «Activar»**: deja de ofrecer una cuenta, o la vuelve a ofrecer.
+- **«Quitar»**: borra una cuenta, después de confirmar.
 
 ## Ejemplo
 
