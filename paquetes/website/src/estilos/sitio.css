@@ -312,7 +312,7 @@ button.whatsapp-flotante { border: 0; padding: 0; cursor: progress; opacity: .75
 .campo-conversion { display: flex; flex-direction: column; gap: 6px; font-size: 14px; font-weight: 500; }
 .consentimiento { position: fixed; left: 16px; right: 16px; bottom: 16px; z-index: 55; max-width: 720px; margin: 0 auto; padding: 18px 20px; display: flex; flex-direction: column; gap: 12px; border-radius: 16px; background: var(--cb-superficie); color: var(--cb-texto); border: 1px solid var(--cb-borde-control); box-shadow: 0 10px 40px rgba(0, 0, 0, .35); font-size: 14px; }
 .consentimiento-titulo { font-size: 16px; }
-.consentimiento a { color: var(--cb-acento); }
+.consentimiento a { color: var(--cb-acento); text-decoration: underline; }
 .consentimiento-acciones { display: flex; flex-wrap: wrap; gap: 10px; }
 .consentimiento-categorias label { display: flex; align-items: flex-start; gap: 8px; }
 
