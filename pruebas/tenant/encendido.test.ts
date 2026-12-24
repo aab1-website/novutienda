@@ -47,9 +47,9 @@ describe('modulosEfectivos', () => {
     expect(validarEncendido(ms, ['x'])).toEqual({ ok: true });
     expect(validarEncendido(ms, ['nucleo', 'x']).ok).toBe(false);
   });
-  it('registro real: con recibos, pos e inventarios los tres son efectivos; inventarios solo también', () => {
+  it('registro real: con recibos, pos e inventarios los tres son efectivos y suman proformas; inventarios solo también', () => {
     const ms = registroPlataforma.listar();
-    expect(modulosEfectivos(ms, ['recibos', 'pos', 'inventarios'])).toEqual(['recibos', 'pos', 'inventarios']);
+    expect(modulosEfectivos(ms, ['recibos', 'pos', 'inventarios'])).toEqual(['recibos', 'pos', 'inventarios', 'proformas']);
     expect(validarEncendido(ms, ['recibos', 'pos', 'inventarios'])).toEqual({ ok: true });
     expect(modulosEfectivos(ms, ['inventarios'])).toEqual(['inventarios']);
   });
@@ -73,6 +73,14 @@ describe('modulosEfectivos', () => {
       expect(v.errores).toContain('website requiere consola, que no está encendido');
       expect(v.errores).toContain('website requiere inventarios, que no está encendido');
     }
+  });
+  it('encendidoConDependencias: rige sin estar en la lista cuando todas sus dependencias lo están, y no puede apagarse aparte', () => {
+    const ms = [...manifiestos, m('auto', { requiere: ['pos'], encendidoConDependencias: true }), m('nieto', { requiere: ['auto'] })];
+    expect(modulosEfectivos(ms, ['recibos', 'inventarios', 'pos'])).toEqual(['recibos', 'inventarios', 'pos', 'auto']);
+    expect(modulosEfectivos(ms, ['auto', 'recibos', 'inventarios', 'pos'])).toEqual(['auto', 'recibos', 'inventarios', 'pos']);
+    expect(modulosEfectivos(ms, ['recibos', 'inventarios', 'pos', 'nieto'])).toEqual(['recibos', 'inventarios', 'pos', 'nieto', 'auto']);
+    // Basta una dependencia apagada en la cadena para que no rija; con todo apagado, nada.
+    for (const on of [['recibos', 'pos'], ['recibos', 'inventarios'], ['auto'], []]) expect(modulosEfectivos(ms, on)).not.toContain('auto');
   });
   it('ignora ids desconocidos', () => {
     expect(modulosEfectivos(manifiestos, ['fantasma'])).toEqual([]);
@@ -147,6 +155,12 @@ describe('contrato L2 del manifiesto', () => {
     expect(() => r.pantallas()).toThrow(/pantalla duplicado/);
     expect(() => r.acciones()).toThrow(/callable, nombre\) duplicado/);
     expect(() => r.programadas()).toThrow(/programada duplicado/);
+  });
+  it('encendidoConDependencias exige ser booleano, un módulo encendible y una dependencia encendible', () => {
+    expect(rechaza(m('x', { encendidoConDependencias: 'si' as never, requiere: ['inventarios'] }))).toThrow(/booleano/);
+    expect(rechaza(m('x', { encendidoConDependencias: true }))).toThrow(/sin ninguna dependencia encendible/);
+    expect(rechaza(m('nucleo', { zona: 'nucleo', encendidoConDependencias: true }))).toThrow(/no es encendible/);
+    expect(rechaza(m('x', { encendidoConDependencias: true, requiere: ['inventarios'] }))).not.toThrow();
   });
   it('rechaza requiere a sí mismo o repetido', () => {
     expect(rechaza(m('x', { requiere: ['x'] }))).toThrow(/a sí mismo/);

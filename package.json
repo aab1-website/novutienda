@@ -39,6 +39,7 @@
     "@novutienda/inventarios": "workspace:*",
     "@novutienda/pos": "workspace:*",
     "@novutienda/recibos": "workspace:*",
+    "@novutienda/proformas": "workspace:*",
     "@novutienda/website": "workspace:*",
     "@novutienda/consola": "workspace:*",
     "@novutienda/panel": "workspace:*"

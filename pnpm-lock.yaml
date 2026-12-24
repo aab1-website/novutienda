@@ -42,6 +42,9 @@ importers:
       '@novutienda/pos':
         specifier: workspace:*
         version: link:paquetes/pos
+      '@novutienda/proformas':
+        specifier: workspace:*
+        version: link:paquetes/proformas
       '@novutienda/recibos':
         specifier: workspace:*
         version: link:paquetes/recibos
@@ -143,6 +146,12 @@ importers:
         specifier: workspace:*
         version: link:../nucleo
 
+  paquetes/proformas:
+    dependencies:
+      '@novutienda/nucleo':
+        specifier: workspace:*
+        version: link:../nucleo
+
   paquetes/recibos:
     dependencies:
       '@novutienda/nucleo':
@@ -204,6 +213,9 @@ importers:
       '@novutienda/pos':
         specifier: workspace:*
         version: link:../../paquetes/pos
+      '@novutienda/proformas':
+        specifier: workspace:*
+        version: link:../../paquetes/proformas
       '@novutienda/recibos':
         specifier: workspace:*
         version: link:../../paquetes/recibos

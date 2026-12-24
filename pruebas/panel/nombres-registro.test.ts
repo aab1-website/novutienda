@@ -8,7 +8,7 @@ import { AUTORES_SISTEMA, autorSistema, nombreAccion } from '@novutienda/panel';
 
 const RAIZ = join(import.meta.dirname, '..', '..');
 /** Código que escribe el servidor (no el panel, que solo muestra). */
-const CARPETAS = ['paquetes/nucleo/src', 'paquetes/inventarios/src', 'paquetes/pos/src', 'paquetes/recibos/src', 'paquetes/consola/src', 'plataforma'];
+const CARPETAS = ['paquetes/nucleo/src', 'paquetes/inventarios/src', 'paquetes/pos/src', 'paquetes/recibos/src', 'paquetes/proformas/src', 'paquetes/consola/src', 'plataforma'];
 
 function archivos(dir: string): string[] {
   return readdirSync(dir).flatMap((n) => {

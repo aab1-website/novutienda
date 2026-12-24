@@ -153,14 +153,14 @@ describe('csv', () => {
   });
 });
 
-const TODOS = ['inventarios', 'pos', 'recibos', 'consola', 'website'] as const;
+const TODOS = ['inventarios', 'pos', 'recibos', 'proformas', 'consola', 'website'] as const;
 
 describe('menú por rol', () => {
   it('vendedor: Venta y Mis recibos', () => {
     expect(menuPara('caj', TODOS).map((i) => i.titulo)).toEqual(['Venta', 'Mis recibos', 'Manual']);
   });
   it('supervisor agrega inventario, mermas, aprobaciones y supervisión', () => {
-    expect(menuPara('sup', TODOS).map((i) => i.id)).toEqual(['inicio', 'reportes', 'venta', 'recibos', 'inventario', 'mermas', 'aprobaciones', 'supervision', 'catalogo', 'registro', 'manual']);
+    expect(menuPara('sup', TODOS).map((i) => i.id)).toEqual(['inicio', 'reportes', 'venta', 'recibos', 'proformas', 'inventario', 'mermas', 'aprobaciones', 'supervision', 'catalogo', 'registro', 'manual']);
   });
   it('administrador ve todo', () => {
     expect(menuPara('adm', TODOS)).toHaveLength(ITEMS_MENU.length);
@@ -170,7 +170,7 @@ describe('menú por rol', () => {
     expect(puedeVer('adm', 'configuracion', TODOS)).toBe(true);
   });
   it('un módulo apagado quita sus pantallas del menú y de puedeVer; Central no depende de módulos', () => {
-    const sinPos = TODOS.filter((m) => m !== 'pos');
+    const sinPos = TODOS.filter((m) => m !== 'pos' && m !== 'proformas');
     expect(menuPara('adm', sinPos).map((i) => i.id)).toEqual(['inicio', 'reportes', 'recibos', 'inventario', 'mermas', 'catalogo', 'usuarios', 'tipoCambio', 'registro', 'configuracion', 'respaldo', 'manual']);
     expect(puedeVer('adm', 'venta', sinPos)).toBe(false);
     expect(menuPara('adm', []).map((i) => i.id)).toEqual(['inicio', 'reportes', 'usuarios', 'tipoCambio', 'registro', 'configuracion', 'respaldo', 'manual']);

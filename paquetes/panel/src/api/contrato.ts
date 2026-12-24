@@ -12,6 +12,7 @@ import type {
   ResumenCarritoSupervision, CursorTurno, CursorVenta, FilaTurnoVista, ResumenTurnoVista, Tablero, TipoMedio, TurnoPos, UbicacionId, UnidadSerie, UsuarioVista, MercadoTipoCambio, IdMercado, VistaRedondeo, ReglaRedondeoVista, VentaPos, EstadoMerma,
   TipoMovimiento, VistaComercial, RangoPeriodoVista, ResumenInicio, AlertaSistema, ResultadoConciliacion, ResultadoRespaldoModulo,
 } from './tipos.js';
+import type { CalculoProforma, ConsultaProformas, CuentasCobro, OpcionesProforma, PaginaProformas, PedidoCalculo, PedidoProforma, Proforma } from './tipos.js';
 import type { EntradaReporteInventario, ReporteInventarioVista, ResumenInventarioVista } from './tipos.js';
 import type { RangoPeriodo } from '@novutienda/nucleo';
 
@@ -109,6 +110,15 @@ export interface Contrato {
   enviarRecibo: { entrada: { reciboId: string; codigoPais?: string; telefono?: string }; salida: ResultadoEnvio };
   referenciarFacturaSuma: { entrada: { reciboId: string; facturaSuma: string }; salida: Ok };
   guardarPlantilla: { entrada: { plantilla: PlantillaRecibo }; salida: Ok };
+  // ---- Cotizaciones (módulo proformas; sup y adm; las cuentas de cobro, solo adm) ----
+  opcionesProforma: { entrada: Vacio; salida: OpcionesProforma };
+  calcularProforma: { entrada: PedidoCalculo; salida: CalculoProforma };
+  emitirProforma: { entrada: PedidoProforma; salida: { proforma: Proforma; repetida: boolean } };
+  proformas: { entrada: ConsultaProformas; salida: PaginaProformas };
+  proforma: { entrada: { proformaId: string }; salida: Proforma };
+  pdfProforma: { entrada: { proformaId: string }; salida: { pdfBase64: string; nombre: string } };
+  leerCuentasCobro: { entrada: Vacio; salida: CuentasCobro };
+  guardarCuentasCobro: { entrada: CuentasCobro; salida: CuentasCobro };
   // ---- Consola (catálogo y sitio; no crea, edita ni importa productos: eso es de Inventarios) ----
   obtenerTablero: { entrada: Vacio; salida: Tablero };
   publicarSitio: { entrada: Vacio; salida: ResultadoPublicacion };

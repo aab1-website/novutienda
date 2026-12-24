@@ -14,16 +14,17 @@ import { crearLectorDominios, type LectorDominios } from '../../coordinador/domi
 import { crearLectoresModulos, type LectorEstadoModulos, type LectorModulos } from '../../coordinador/modulos-activos.js';
 import { crearLectorComercial, type LectorComercial } from '../../coordinador/comercial.js';
 import { crearLectorHojas } from '../../coordinador/lector-hojas.js';
-import { crearCatalogoConsola, crearLogoDelNegocio, crearPuertoReportesPos, almacenCotizacionesDesde, catalogoParaPos, inventariosParaPos, type FirestoreReportes, type LogoDelNegocio, type PuertoReportesPos } from '../../coordinador/index.js';
+import { crearCatalogoConsola, crearLogoDelNegocio, crearRutaLogoDelNegocio, catalogoParaProformas, negocioParaProformas, crearPuertoReportesPos, almacenCotizacionesDesde, catalogoParaPos, inventariosParaPos, type FirestoreReportes, type LogoDelNegocio, type PuertoReportesPos } from '../../coordinador/index.js';
 import {
   appCheckReal, appCheckSimulado, crearAlmacenMedios, crearColaSitio, crearConstructorSitio, crearConsultaBuild, crearLectorSitios, esEntornoDePruebas, crearAuthMin, crearBaseDatos, crearConsultaSubidas, crearEjecutorRecibos, crearAlmacenVistas, crearGuardarContacto, crearIndiceInvitaciones, crearLimiteTasa,
-  crearLecturaRecibos, crearLectorDisponibilidad, crearProcesadorMedios, recaptchaEnterprise, recaptchaSimulado,
+  crearLecturaProformas, crearLecturaRecibos, crearLectorDisponibilidad, crearLectorLogoPdf, crearProcesadorMedios, recaptchaEnterprise, recaptchaSimulado,
   type BaseDatosFirestore, type Bucket,
 } from '../../conectores/firebase/index.js';
 import { diaLaPaz, LIMITES_CONSOLA, type AlmacenMedios, type ConsultaSubidas } from '@novutienda/consola';
 import { monedaCostoDe, type AlmacenCotizaciones, type AuthMin, type IndiceInvitaciones, type LimiteTasa } from '@novutienda/nucleo';
 import type { LectorHojas } from '@novutienda/inventarios';
 import type { DepsPos } from '@novutienda/pos';
+import type { DepsProformas, LecturaProformas, LogoPdf } from '@novutienda/proformas';
 import type { EjecutorRecibos, LecturaRecibos } from '@novutienda/recibos';
 import type { AlmacenVistas, GuardarContacto, LectorDisponibilidad, VerificadorAppCheck, VerificadorRecaptcha } from '@novutienda/website';
 import { exigirBucketPublico, exigirConfiguracionConstructor, modoConstructorSitio, PARAMETROS, REGION, SECRETOS } from './config.js';
@@ -98,6 +99,11 @@ export interface Entorno {
   readonly redondeoDelTenant: LectorRedondeo;
   /** `DepsPos` del tenant, con la política de redondeo de su configuración. */
   depsPos(tenantId: string): Promise<DepsPos>;
+  /** Dependencias de Cotizaciones (`proformas`): catálogo y datos del negocio de solo lectura. */
+  depsProformas(tenantId: string): Promise<DepsProformas>;
+  readonly lecturaProformas: LecturaProformas;
+  /** Logo del negocio para el PDF de cotizaciones; `null` si no hay o no se pudo preparar (nunca lanza). */
+  readonly logoParaPdf: (tenantId: string) => Promise<LogoPdf | null>;
   /** Puerto de los reportes de pos que leen inventarios: categoría y marca vigentes, y costo de lo vendido por venta. */
   readonly reportesPos: PuertoReportesPos;
   readonly leerDisponibilidad: (tenantId: string) => LectorDisponibilidad;
@@ -135,6 +141,8 @@ export function crearEntorno(o: OpcionesEntorno): Entorno {
   const redondeoDelTenant = lectorRedondeoDe(db, ahora, comercialDelTenant);
   const emulador = env['FUNCTIONS_EMULATOR'] === 'true';
   const lectoresModulos = crearLectoresModulos(o.firestore, ahora, undefined, o.planPruebasHabilitado === true);
+  const rutaLogo = crearRutaLogoDelNegocio({ db, modulosDelTenant: lectoresModulos.modulos, avisar: (m, d) => logger.warn(m, d) });
+  const leerLogoPdf = crearLectorLogoPdf(o.bucketPublico ?? o.bucket);
   const disparadorBase = crearDisparadorSitio(o.firestore, ahora, o.colaSitio);
   return {
     firestore: o.firestore,
@@ -181,6 +189,20 @@ export function crearEntorno(o: OpcionesEntorno): Entorno {
     depsPos: async (tenantId) => ({
       db, inventarios: inventariosParaPos, catalogo: catalogoParaPos, comercial: await comercialDelTenant(tenantId), redondeo: await redondeoDelTenant(tenantId), ahora,
     }),
+    depsProformas: async (tenantId) => ({
+      db, catalogo: catalogoParaProformas, negocio: negocioParaProformas, comercial: await comercialDelTenant(tenantId), redondeo: await redondeoDelTenant(tenantId), ahora,
+    }),
+    lecturaProformas: crearLecturaProformas(o.firestore),
+    logoParaPdf: async (tenantId) => {
+      const ruta = await rutaLogo(tenantId);
+      if (ruta === null) return null;
+      try {
+        return await leerLogoPdf(ruta);
+      } catch (err) {
+        logger.warn('cotización: no se pudo preparar el logo; el PDF sale sin él', { tenantId, error: err instanceof Error ? err.name : 'desconocido' });
+        return null;
+      }
+    },
     leerDisponibilidad: (tenantId) => crearLectorDisponibilidad(o.firestore, tenantId),
     guardarContacto: (tenantId) => crearGuardarContacto(o.firestore, tenantId),
     almacenVistas: (tenantId) => crearAlmacenVistas(o.firestore, tenantId),

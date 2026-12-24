@@ -124,6 +124,12 @@ export interface ManifiestoModulo {
    * y el alta; NO autorizan importaciones (eso es `dependeDe`).
    */
   readonly requiere?: readonly IdModulo[];
+  /**
+   * El módulo rige en TODO comercio que tenga encendidas sus dependencias (`dependeDe` y `requiere`), aunque su documento no lo
+   * liste: no hace falta escribir en cada `tenants/{t}`. Solo en zona `modulo` y con al menos una dependencia encendible
+   * (si no, regiría incluso en un comercio sin módulos). No se puede apagar por separado.
+   */
+  readonly encendidoConDependencias?: boolean;
   /** L3: rutas HTTP del módulo. Solo en zona `modulo`. */
   readonly rutasHttp?: readonly RutaHttpManifiesto[];
 }

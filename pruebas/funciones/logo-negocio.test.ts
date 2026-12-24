@@ -1,7 +1,7 @@
 // Puerto «logo del negocio» (coordinador → Recibos), sin emulador: Firestore en memoria y lector de módulos simulado.
 import { describe, expect, it } from 'vitest';
 import type { BaseDatosIdentidad } from '@novutienda/nucleo';
-import { crearLogoDelNegocio } from '../../plataforma/coordinador/logo-negocio.js';
+import { crearLogoDelNegocio, crearRutaLogoDelNegocio } from '../../plataforma/coordinador/logo-negocio.js';
 
 const T = 'tienda-uno';
 const P = `tenants/${T}/publico/medios/_negocio`;
@@ -63,5 +63,19 @@ describe('puerto logoDelNegocio', () => {
   });
   it('tenant inválido: null', async () => {
     expect(await con({})('../x')).toBeNull();
+  });
+});
+
+describe('ruta del logo para el PDF de cotizaciones', () => {
+  const ruta = (docs: Record<string, unknown>, modulos: readonly string[] = ['consola']) => crearRutaLogoDelNegocio({ db: db(docs), modulosDelTenant: async () => modulos as never })(T);
+  it('entrega la ruta del objeto y aplica los mismos rechazos que la URL', async () => {
+    expect(await ruta({ [RUTA_DOC]: docLogo([webp, png]) })).toBe(png.ruta);
+    expect(await ruta({})).toBeNull();
+    expect(await ruta({ [RUTA_DOC]: docLogo([png]) }, ['pos'])).toBeNull();
+    expect(await ruta({ [RUTA_DOC]: docLogo([{ formato: 'png', lado: 512, ruta: 'tenants/otro/publico/medios/_negocio/x.png' }]) })).toBeNull();
+  });
+  it('si la lectura falla devuelve null y no lanza', async () => {
+    const roto = crearRutaLogoDelNegocio({ db: { runTransaction: async () => { throw new Error('boom'); } }, modulosDelTenant: async () => ['consola'] });
+    expect(await roto(T)).toBeNull();
   });
 });

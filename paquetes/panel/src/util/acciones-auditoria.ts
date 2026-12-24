@@ -56,6 +56,8 @@ const NOMBRES: Readonly<Record<string, string>> = {
   'recibos.anulacion-pendiente': 'Anulación de recibo pendiente',
   'recibos.factura-suma': 'Factura asociada',
   'recibos.plantilla.guardar': 'Plantilla del recibo guardada',
+  'proformas.emitir': 'Cotización emitida',
+  'proformas.cuentas.guardar': 'Cuentas de cobro guardadas',
   'ficha.guardar': 'Ficha web guardada',
   'medio.subir': 'Foto subida',
   'medio.borrar': 'Foto borrada',
@@ -106,7 +108,7 @@ const HISTORICOS: Readonly<Record<string, string>> = {
 };
 
 const GRUPOS: Readonly<Record<string, string>> = {
-  pos: 'Venta y caja', inventarios: 'Inventario', recibos: 'Recibos', miembro: 'Usuarios', sitio: 'Sitio', ficha: 'Sitio', medio: 'Sitio',
+  pos: 'Venta y caja', inventarios: 'Inventario', recibos: 'Recibos', proformas: 'Cotizaciones', miembro: 'Usuarios', sitio: 'Sitio', ficha: 'Sitio', medio: 'Sitio',
   seccion: 'Sitio', carrusel: 'Sitio', logo: 'Sitio', producto: 'Productos', redondeo: 'Precios', tipoCambio: 'Precios', tenant: 'Negocio', panel: 'Panel', sistema: 'Sistema', dominio: 'Sitio',
 };
 

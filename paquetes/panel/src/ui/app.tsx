@@ -26,6 +26,8 @@ import { PantallaInventario } from '../pantallas/inventarios/inventario.js';
 import { PantallaManual } from '../pantallas/manual/manual.js';
 import { PantallaRespaldo } from '../pantallas/respaldo/respaldo.js';
 import { PantallaMermas } from '../pantallas/inventarios/mermas.js';
+import { PestanaCuentasCobro } from '../pantallas/proformas/cuentas.js';
+import { PantallaProformas } from '../pantallas/proformas/proformas.js';
 import { PantallaRecibos } from '../pantallas/recibos/recibos.js';
 import { PestanaPlantillaRecibo } from '../pantallas/recibos/plantilla.js';
 import { PantallaSupervision } from '../pantallas/pos/supervision.js';
@@ -148,7 +150,7 @@ function useTema(): [Tema, () => void] {
   return [tema, alternar];
 }
 
-/** Pestañas de módulo en Configuración: la plantilla del recibo (módulo recibos) y los tipos de ingreso y egreso de la caja (módulo pos) se pasan solo si su módulo está encendido (mismo criterio que el menú). */
+/** Pestañas de módulo en Configuración: la plantilla del recibo (recibos), los tipos de ingreso y egreso de la caja (pos) y las cuentas de cobro (proformas) se pasan solo si su módulo está encendido (mismo criterio que el menú). */
 function ConfiguracionConModulos({ sub }: { sub: string }): JSX.Element {
   const { puedeVer } = useApp();
   return (
@@ -156,6 +158,7 @@ function ConfiguracionConModulos({ sub }: { sub: string }): JSX.Element {
       sub={sub}
       {...(puedeVer('recibos') ? { plantillaRecibo: PestanaPlantillaRecibo } : {})}
       {...(puedeVer('venta') ? { tiposCaja: TiposCaja } : {})}
+      {...(puedeVer('proformas') ? { cuentasCobro: PestanaCuentasCobro } : {})}
     />
   );
 }
@@ -184,6 +187,7 @@ export const COMPONENTES_PANTALLA: Readonly<Record<string, (p: { sub: string }) 
   reportes: ({ sub }) => <PantallaReportes sub={sub} reportes={REPORTES_MODULOS} />,
   venta: ({ sub }) => <PantallaVenta sub={sub} />,
   recibos: () => <PantallaRecibos />,
+  proformas: ({ sub }) => <PantallaProformas sub={sub} />,
   inventario: ({ sub }) => <PantallaInventario sub={sub} />,
   mermas: () => <PantallaMermas />,
   aprobaciones: ({ sub }) => <PantallaAprobaciones sub={sub} />,

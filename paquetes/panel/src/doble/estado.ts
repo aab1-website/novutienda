@@ -79,7 +79,7 @@ const HTTPS_DE_MODULO: Readonly<Record<string, string>> = {
   'entrada-invalida': 'invalid-argument', 'no-autorizado': 'permission-denied', 'sin-permiso': 'permission-denied', 'no-encontrado': 'not-found',
   'producto-inexistente': 'not-found', 'venta-inexistente': 'not-found', 'aprobacion-inexistente': 'not-found', 'credito-inexistente': 'not-found',
   'operacion-conflicto': 'already-exists', conflicto: 'already-exists', 'request-en-uso': 'already-exists', limite: 'resource-exhausted',
-  'cuota-excedida': 'resource-exhausted', 'limite-del-plan': 'failed-precondition', 'limite-invitaciones': 'resource-exhausted', 'limite-tipo-cambio': 'resource-exhausted',
+  'cuota-excedida': 'resource-exhausted', 'proforma-inexistente': 'not-found', 'moneda-no-ofrecida': 'invalid-argument', 'limite-del-plan': 'failed-precondition', 'limite-invitaciones': 'resource-exhausted', 'limite-tipo-cambio': 'resource-exhausted',
 };
 
 /** Error del módulo con su código HTTPS (por omisión `failed-precondition`). */
@@ -151,7 +151,7 @@ export function crearEstado(ahora: number): EstadoDoble {
     negocioSitio: { negocio: null, version: 0 },
     configSitio: { plantillaActiva: 'cielo', whatsappNovuchat: '59170000000', medicion: {} },
     cambiosSinPublicar: 0, ultimoCambioEn: iso(ahora), publicadoEn: null, publicadoAutomatico: null, versionPublicada: 0, avisoSitio: null, ultimaReconstruccion: null,
-    modulos: ['inventarios', 'pos', 'recibos', 'consola', 'website'],
+    modulos: ['inventarios', 'pos', 'recibos', 'consola', 'website', 'proformas'],
     comercial: {
       mercados: [
         { id: 'BO', nombre: 'Bolivia', monedaVenta: 'BOB', monedaBase: 'USD', tieneTipoCambio: true, zonaHoraria: 'America/La_Paz' },

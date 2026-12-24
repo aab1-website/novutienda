@@ -8,6 +8,7 @@ import { crearRegistro, manifiestoNucleo, type ManifiestoModulo } from '@novutie
 import { manifiestoInventarios } from '@novutienda/inventarios';
 import { manifiestoPos } from '@novutienda/pos';
 import { manifiestoRecibos } from '@novutienda/recibos';
+import { manifiestoProformas } from '@novutienda/proformas';
 import { manifiestoWebsite } from '@novutienda/website';
 // Reexportado para los scripts del operador (zona Plataforma no importa módulos directamente).
 export { contenidoDesdePublicado, versionContenido } from '@novutienda/website';
@@ -23,6 +24,7 @@ registroPlataforma.registrar(manifiestoNucleo);
 registroPlataforma.registrar(manifiestoInventarios);
 registroPlataforma.registrar(manifiestoPos);
 registroPlataforma.registrar(manifiestoRecibos);
+registroPlataforma.registrar(manifiestoProformas);
 registroPlataforma.registrar(manifiestoWebsite);
 registroPlataforma.registrar(manifiestoConsola);
 registroPlataforma.registrar(manifiestoPanel);

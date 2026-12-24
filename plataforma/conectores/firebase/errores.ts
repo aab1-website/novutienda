@@ -9,6 +9,7 @@ import {
   SinCotizacionUtilizable,
 } from '@novutienda/nucleo';
 import { ErrorPos, type CodigoErrorPos } from '@novutienda/pos';
+import { ErrorProforma, type CodigoErrorProforma } from '@novutienda/proformas';
 import { AccionNoPermitida, ErrorRecibo, PlantillaInvalida, ReciboNoEncontrado } from '@novutienda/recibos';
 import { VideoNoDisponible } from './procesador-medios.js';
 
@@ -86,6 +87,22 @@ const CONSOLA: Readonly<Record<ErrorConsola['codigo'], CodigoHttps>> = {
   'no-disponible': 'unavailable',
 };
 
+const PROFORMAS: Readonly<Record<CodigoErrorProforma, CodigoHttps>> = {
+  'entrada-invalida': 'invalid-argument',
+  'moneda-no-ofrecida': 'invalid-argument',
+  'no-autorizado': 'permission-denied',
+  'dato-corrupto': 'internal',
+  'request-en-uso': 'already-exists',
+  'producto-inexistente': 'not-found',
+  'proforma-inexistente': 'not-found',
+  'producto-inactivo': 'failed-precondition',
+  'sin-precio': 'failed-precondition',
+  'descuento-excede-tope': 'failed-precondition',
+  'cuenta-inexistente': 'failed-precondition',
+  'importes-cambiaron': 'failed-precondition',
+  'cuentas-cambiaron': 'failed-precondition',
+};
+
 const IDENTIDAD: Readonly<Record<ErrorIdentidad['codigo'], CodigoHttps>> = {
   'no-autorizado': 'permission-denied',
   anonimo: 'permission-denied',
@@ -137,6 +154,7 @@ export function traducirError(e: unknown): ErrorTraducido {
     return ok(e.codigo, aKebab(e.name === 'ErrorInventario' ? e.codigo : e.name), e.message, detalles !== undefined && detalles.length > 0 ? { detalles } : undefined);
   }
   if (e instanceof ErrorPos) return ok(POS[e.codigo], e.codigo, e.message, POS_CON_DETALLE.has(e.codigo) ? e.detalle : undefined);
+  if (e instanceof ErrorProforma) return ok(PROFORMAS[e.codigo], e.codigo, e.message);
   if (e instanceof LimiteDelPlan) return ok('resource-exhausted', 'limite-del-plan', e.message, { clave: e.clave, tope: e.tope });
   if (e instanceof ErrorIdentidad) return ok(IDENTIDAD[e.codigo], e.codigo, e.codigo === 'estado' ? GENERICO : e.message);
   if (e instanceof ErrorConsola) {

@@ -89,6 +89,63 @@ export const TEXTOS_AYUDA: Readonly<Record<string, TextoAyuda>> = {
     ],
   },
 
+  proformas: {
+    titulo: 'Cotizaciones',
+    parrafos: [
+      'Aquí se arman las cotizaciones que se entregan a los clientes y se consultan las ya emitidas. Solo la ven el supervisor y el administrador.',
+      'Una cotización no aparta productos ni descuenta existencias. Tampoco es una venta ni mueve dinero de la caja.',
+    ],
+    pasos: [
+      'En «Nueva cotización», si su comercio vende en dos monedas, elija la «Moneda de la cotización».',
+      'Escriba en «Buscar producto para agregar», elija el producto y revise la cantidad y la unidad. Puede cotizar un producto sin existencias.',
+      'Si corresponde, elija un «Descuento» (porcentaje o monto) y escriba el envío. El máximo depende de su rol.',
+      'Elija la «Cuenta de cobro», escriba la validez en días y complete los datos del cliente y del ejecutivo comercial.',
+      'Pulse «Emitir cotización» y luego «Descargar PDF» para enviársela al cliente.',
+      'En «Histórico» busque por número, cliente o fechas, pulse «Buscar» y abra una cotización con «Ver».',
+    ],
+    botones: [
+      { nombre: 'Quitar', que: 'Saca el producto de la cotización.' },
+      { nombre: 'Volver a calcular', que: 'Pide otra vez los importes si hubo un problema.' },
+      { nombre: 'Emitir cotización', que: 'Guarda la cotización con su número. Después ya no cambia.' },
+      { nombre: 'Ver PDF', que: 'Abre el documento en otra pestaña.' },
+      { nombre: 'Descargar PDF', que: 'Guarda el documento en su equipo.' },
+      { nombre: 'Nueva cotización', que: 'Empieza otra desde cero.' },
+      { nombre: 'Buscar', que: 'Muestra las cotizaciones que coinciden.' },
+      { nombre: 'Cargar más', que: 'Trae cotizaciones más antiguas.' },
+    ],
+    ejemplo:
+      'Un cliente pide precio por tres cables. Luis, supervisor, agrega el producto, pone 3 en la cantidad, elige la cuenta en bolivianos, escribe el nombre del cliente y pulsa «Emitir cotización». Después pulsa «Descargar PDF» y se lo envía.',
+    siFalla: [
+      { problema: '«No hay una cuenta de cobro en bolivianos.»', solucion: 'El administrador debe cargarla en «Configuración», pestaña «Cuentas de cobro».' },
+      { problema: '«El descuento supera el máximo permitido para su rol.»', solucion: 'Baje el descuento o pida a un administrador que emita la cotización.' },
+      { problema: 'El botón «Emitir cotización» está apagado.', solucion: 'Lea el motivo que aparece junto al botón y complete ese dato.' },
+    ],
+  },
+
+  'configuracion/cobro': {
+    titulo: 'Configuración',
+    parrafos: [
+      'La pestaña «Cuentas de cobro» es solo del administrador. Las cuentas activas se muestran en las cotizaciones para que el cliente sepa dónde pagar. No están conectadas con el QR de cobro de NovuChat: si cambia allá, cámbiela también aquí.',
+    ],
+    pasos: [
+      'Pulse «Agregar cuenta».',
+      'Escriba el nombre del titular, el banco, el número o alias y elija la moneda.',
+      'Pulse «Guardar cuenta».',
+    ],
+    botones: [
+      { nombre: 'Agregar cuenta', que: 'Abre el formulario de una cuenta nueva.' },
+      { nombre: 'Editar', que: 'Cambia los datos de una cuenta.' },
+      { nombre: 'Desactivar / Activar', que: 'Deja de ofrecer la cuenta, o la vuelve a ofrecer.' },
+      { nombre: 'Quitar', que: 'Borra la cuenta, después de confirmar.' },
+    ],
+    ejemplo:
+      'La dueña cambia de banco. Desactiva la cuenta anterior y agrega la nueva en bolivianos. Desde ese momento las cotizaciones ofrecen la nueva; las ya emitidas no cambian.',
+    siFalla: [
+      { problema: '«El comercio no vende en esa moneda.»', solucion: 'Elija una moneda en la que su comercio venda.' },
+      { problema: 'El botón «Agregar cuenta» está apagado.', solucion: 'Lea el motivo que aparece junto al botón.' },
+    ],
+  },
+
   inventario: {
     titulo: 'Inventario',
     parrafos: [

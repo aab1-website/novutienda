@@ -13,6 +13,9 @@ export type { CodigoHttps, ErrorTraducido } from './errores.js';
 export { COLECCION_LIMITES, crearLimiteTasa, hashClave } from './limite-tasa.js';
 export { crearIndiceInvitaciones } from './indice-invitaciones.js';
 export { crearLecturaRecibos } from './lectura-recibos.js';
+export { crearLecturaProformas } from './lectura-proformas.js';
+export { crearLectorLogoPdf } from './logo-jpeg.js';
+export type { LectorLogoPdf } from './logo-jpeg.js';
 export { binariosDeVideo, crearProcesadorMedios, demuxerPermitido, FormatoVideoNoAdmitido, procesadorImagenes, procesadorVideo, sondaVideo, VideoNoDisponible } from './procesador-medios.js';
 export {
   appCheckReal, appCheckSimulado, esEntornoDePruebas, recaptchaEnterprise, recaptchaSimulado,

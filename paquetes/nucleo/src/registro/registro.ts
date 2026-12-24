@@ -49,6 +49,7 @@ export interface ManifiestoBase {
   readonly acciones?: readonly AccionBase[] | undefined;
   readonly programadas?: readonly ProgramadaBase[] | undefined;
   readonly requiere?: readonly string[] | undefined;
+  readonly encendidoConDependencias?: boolean | undefined;
   readonly emite?: readonly string[] | undefined;
   readonly consume?: readonly string[] | undefined;
   readonly consumeOpcional?: readonly string[] | undefined;
@@ -324,6 +325,16 @@ function validarL2(m: ManifiestoBase): void {
     if (d === m.id) throw new ErrorRegistro(`El módulo ${m.id} se requiere a sí mismo`);
     if (req.has(d)) throw new ErrorRegistro(`El módulo ${m.id} repite "${d}" en requiere`);
     req.add(d);
+  }
+  if (m.encendidoConDependencias !== undefined) {
+    if (typeof m.encendidoConDependencias !== 'boolean') throw new ErrorRegistro(`${m.id}: encendidoConDependencias debe ser booleano`);
+    if (m.encendidoConDependencias) {
+      const noEncendibles = NO_ENCENDIBLES as readonly string[];
+      if (noEncendibles.includes(m.id)) throw new ErrorRegistro(`El módulo ${m.id} no es encendible y no admite encendidoConDependencias`);
+      if (![...m.dependeDe, ...requiere].some((d) => !noEncendibles.includes(d))) {
+        throw new ErrorRegistro(`El módulo ${m.id} declara encendidoConDependencias sin ninguna dependencia encendible`);
+      }
+    }
   }
 }
 

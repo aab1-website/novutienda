@@ -1653,3 +1653,149 @@ export interface ReporteMargenVista extends BaseReportePeriodoVista {
   readonly ventasSinConversion: number;
   readonly avisos: readonly string[];
 }
+
+// ---- Cotizaciones (módulo proformas; en el código «proforma», porque «cotización» ya es el tipo de cambio) ----
+export const MONEDAS_PROFORMA = ['BOB', 'ARS'] as const;
+export type MonedaProforma = (typeof MONEDAS_PROFORMA)[number];
+
+export interface CuentaCobro {
+  readonly id: string;
+  readonly titular: string;
+  readonly banco: string;
+  readonly numero: string;
+  readonly moneda: MonedaProforma;
+  readonly activa: boolean;
+}
+
+/** Porcentaje en puntos básicos (500 = 5 %) o monto en centavos, sobre la suma de productos. */
+export type DescuentoPedido = { readonly tipo: 'porcentaje'; readonly bp: number } | { readonly tipo: 'monto'; readonly monto: number };
+
+export interface LineaPedida {
+  readonly productoId: string;
+  readonly cantidad: number;
+  readonly unidad?: string;
+}
+
+export interface PedidoCalculo {
+  readonly moneda: MonedaProforma;
+  readonly lineas: readonly LineaPedida[];
+  readonly descuento?: DescuentoPedido;
+  readonly envio?: number;
+}
+
+export interface ClienteProforma {
+  readonly nombre: string;
+  readonly telefono?: string;
+  readonly correo?: string;
+}
+
+export interface EjecutivoProforma {
+  readonly nombre: string;
+  readonly celular?: string;
+  readonly correo?: string;
+}
+
+export interface EntregaProforma {
+  readonly fecha?: string;
+  readonly lugar?: string;
+}
+
+/** Cuentas de cobro con su versión: al guardar se manda la leída, y si otra persona guardó antes el servidor lo rechaza. */
+export interface CuentasCobro {
+  readonly cuentas: readonly CuentaCobro[];
+  readonly version: number;
+}
+
+export interface PedidoProforma extends PedidoCalculo {
+  readonly requestId: string;
+  /** Total en pantalla (centavos): el servidor no emite si al recalcular difiere. */
+  readonly totalVisto: number;
+  readonly validezDias: number;
+  readonly cuentaId: string;
+  readonly cliente: ClienteProforma;
+  readonly ejecutivo: EjecutivoProforma;
+  readonly entrega?: EntregaProforma;
+}
+
+export interface LineaProforma {
+  readonly productoId: string;
+  readonly codigo?: string;
+  readonly nombre: string;
+  readonly unidad: string;
+  readonly cantidad: number;
+  readonly precioUnitario: number;
+  readonly total: number;
+}
+
+export interface DescuentoAplicado {
+  readonly tipo: 'porcentaje' | 'monto';
+  readonly bp?: number;
+  readonly monto: number;
+}
+
+export interface CalculoProforma {
+  readonly mercado: string;
+  readonly moneda: MonedaProforma;
+  readonly cotizacion: { readonly par: string; readonly valor: number; readonly fecha: string; readonly fuente: string } | null;
+  readonly lineas: readonly LineaProforma[];
+  readonly subtotal: number;
+  readonly descuento?: DescuentoAplicado;
+  readonly envio?: number;
+  readonly total: number;
+}
+
+export interface NegocioProforma {
+  readonly nombre: string;
+  readonly direccion?: string;
+  readonly telefono?: string;
+  readonly nit?: string;
+}
+
+export interface Proforma extends CalculoProforma {
+  readonly proformaId: string;
+  readonly tenantId: string;
+  readonly numero: number;
+  readonly fecha: string;
+  readonly emitidaEnMs: number;
+  readonly validezDias: number;
+  readonly validaHasta: string;
+  readonly entrega?: EntregaProforma;
+  readonly cliente: ClienteProforma;
+  readonly ejecutivo: EjecutivoProforma;
+  readonly negocio: NegocioProforma;
+  readonly cuenta: Omit<CuentaCobro, 'activa'>;
+  readonly emisor: { readonly uid: string; readonly rol: Rol };
+}
+
+export interface ResumenProforma {
+  readonly proformaId: string;
+  readonly numero: number;
+  readonly fecha: string;
+  readonly validaHasta: string;
+  readonly cliente: string;
+  readonly ejecutivo: string;
+  readonly moneda: MonedaProforma;
+  readonly total: number;
+}
+
+export interface ConsultaProformas {
+  readonly numero?: number;
+  readonly cliente?: string;
+  readonly desde?: string;
+  readonly hasta?: string;
+  readonly limite?: number;
+  readonly antesDe?: number;
+}
+
+export interface PaginaProformas {
+  readonly proformas: readonly ResumenProforma[];
+  readonly siguiente?: number;
+  readonly recortado: boolean;
+}
+
+export interface OpcionesProforma {
+  readonly monedas: readonly MonedaProforma[];
+  readonly cuentas: readonly CuentaCobro[];
+  readonly topeDescuentoBp: number;
+  readonly negocio: NegocioProforma;
+}

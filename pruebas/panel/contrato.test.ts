@@ -13,6 +13,7 @@ import type * as Pos from '@novutienda/pos';
 import type * as Inv from '@novutienda/inventarios';
 import type * as Rec from '@novutienda/recibos';
 import type * as Con from '@novutienda/consola';
+import type * as Pro from '@novutienda/proformas';
 
 /** `true` si todo valor de D sirve donde se espera O. */
 type Cabe<D, O> = [D] extends [O] ? true : false;
@@ -38,6 +39,10 @@ describe('tipos del contrato frente a los módulos', () => {
     afirmar<Cabe<Con.Reserva, Panel.Reserva>>(true);
     afirmar<Cabe<Inv.Simulacion, Panel.Simulacion>>(true);
     afirmar<Cabe<Inv.ResultadoImportacion, Panel.ResultadoImportacion>>(true);
+    afirmar<Cabe<Pro.Proforma, Panel.Proforma>>(true);
+    afirmar<Cabe<Pro.CalculoProforma, Panel.CalculoProforma>>(true);
+    afirmar<Cabe<Pro.PaginaProformas, Panel.PaginaProformas>>(true);
+    afirmar<Cabe<Pro.OpcionesProforma, Panel.OpcionesProforma>>(true);
     expect(true).toBe(true);
   });
 
@@ -59,6 +64,9 @@ describe('tipos del contrato frente a los módulos', () => {
     afirmar<Cabe<Panel.Seccion, Con.Seccion>>(true);
     afirmar<Cabe<Panel.ConfigSitio, Con.ConfigSitio>>(true);
     afirmar<Cabe<Panel.Carrusel, Con.Carrusel>>(true);
+    afirmar<Cabe<Panel.PedidoProforma, Pro.PedidoProforma>>(true);
+    afirmar<Cabe<Panel.ConsultaProformas, Pro.ConsultaProformas>>(true);
+    afirmar<Cabe<Panel.CuentaCobro, Pro.CuentaCobro>>(true);
     expect(true).toBe(true);
   });
 });

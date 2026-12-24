@@ -873,3 +873,72 @@ test('celular 390×844: ninguna tabla se corta ni desborda el documento', async 
   expect(fallas, `tablas cortadas a 390 px:\n${fallas.join('\n')}`).toEqual([]);
   expect(v.errores).toEqual([]);
 });
+
+for (const esquema of ESQUEMAS) {
+  for (const ancho of [1280, 375]) {
+    test(`cotizaciones: cuenta, emisión, PDF e histórico, accesible y sin peticiones externas (${esquema}, ${String(ancho)} px)`, async ({ page }, info) => {
+      await page.emulateMedia({ colorScheme: esquema });
+      await page.setViewportSize({ width: ancho, height: 900 });
+      const v = vigilar(page);
+      const foto = (n: string): Promise<unknown> => page.screenshot({ path: info.outputPath(`${n}.png`), fullPage: true });
+      const cabe = async (): Promise<void> => {
+        expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), 'desborde horizontal').toBeLessThanOrEqual(0);
+      };
+      await entrar(page, 'adm');
+      await page.goto('/#/configuracion/cobro');
+      await page.getByRole('button', { name: 'Agregar cuenta' }).click();
+      await page.getByLabel('Nombre del titular').fill('Titular Inventado');
+      await page.getByRole('textbox', { name: /^Banco/ }).fill('Banco Imaginario');
+      await page.getByLabel('Número de cuenta o alias').fill('0000-4321');
+      await sinViolaciones(page, 'alta de cuenta de cobro');
+      await page.getByRole('button', { name: 'Guardar cuenta' }).click();
+      await expect(page.getByText('Titular Inventado')).toBeVisible();
+      await sinViolaciones(page, 'cuentas de cobro');
+      await cabe();
+      await foto('cuentas');
+
+      await irA(page, 'Cotizaciones');
+      const buscador = page.getByLabel('Buscar producto para agregar');
+      await buscador.fill('hdmi');
+      await page.getByRole('option', { name: /HDMI/ }).click();
+      await page.getByLabel(/^Cantidad de/).fill('3');
+      await page.getByLabel('Descuento', { exact: true }).selectOption('porcentaje');
+      await page.getByLabel('Porcentaje de descuento').fill('5');
+      await page.getByLabel(/^Envío/).fill('30');
+      await page.getByLabel('Validez en días').fill('10');
+      const cuenta = page.getByLabel('Cuenta de cobro');
+      const valor = await cuenta.locator('option', { hasText: 'Titular Inventado' }).getAttribute('value');
+      await cuenta.selectOption(valor ?? '');
+      await page.getByLabel('Nombre del cliente').fill('Cliente Inventado');
+      await page.getByLabel('Nombre del ejecutivo').fill('Ejecutiva Inventada');
+      await expect(page.getByText(/^Total: /)).toBeVisible();
+      await sinViolaciones(page, 'cotización nueva');
+      await cabe();
+      await foto('nueva');
+      await page.getByRole('button', { name: 'Emitir cotización' }).click();
+      await expect(page.getByText('La cotización se emitió correctamente.')).toBeVisible();
+      const [descarga] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Descargar PDF' }).click()]);
+      expect(descarga.suggestedFilename()).toMatch(/^cotizacion-\d+\.pdf$/);
+      const [pestana] = await Promise.all([page.waitForEvent('popup'), page.getByRole('button', { name: 'Ver PDF' }).click()]);
+      await expect.poll(() => pestana.url(), 'Ver PDF abre el documento en otra pestaña').toMatch(/^blob:/);
+      await pestana.close();
+      await sinViolaciones(page, 'cotización emitida');
+      await cabe();
+      await foto('emitida');
+
+      await page.goto('/#/proformas/historico');
+      await page.getByLabel('Cliente', { exact: true }).fill('inventado');
+      await page.getByRole('button', { name: 'Buscar', exact: true }).click();
+      await page.getByRole('button', { name: /^Ver cotización/ }).first().click();
+      await expect(page.getByRole('dialog').getByText('Titular Inventado')).toBeVisible();
+      await sinViolaciones(page, 'detalle del histórico');
+      await foto('detalle');
+      await page.keyboard.press('Escape');
+      await sinViolaciones(page, 'histórico');
+      await cabe();
+      await foto('historico');
+      expect(v.errores).toEqual([]);
+      expect(v.peticiones.filter((u) => !hostPropio(u))).toEqual([]);
+    });
+  }
+}

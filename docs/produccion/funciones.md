@@ -8,7 +8,7 @@ según las reglas de Firestore. Región `us-east1` en todo. No hay identificador
 
 | Función | Tipo | Para qué |
 |---|---|---|
-| `pos`, `inventarios`, `consola`, `recibos` | callable | Una por módulo; despacha por `accion` (ver §3). 512 MiB. |
+| `pos`, `inventarios`, `consola`, `recibos`, `proformas` | callable | Una por módulo; despacha por `accion` (ver §3). 512 MiB. |
 | `medios` | callable | Reserva, finalización y borrado de medios. 2 GiB, 540 s. |
 | `api` | HTTP | Rutas `/api/**` y `/healthz` de Hosting (ver §4). |
 | `eventos` | Firestore `tenants/{t}/eventos/{id}` | Bus de eventos hacia Recibos e Inventarios (§5). |
@@ -24,7 +24,7 @@ Cloud Scheduler: 3 trabajos (el plan gratuito incluye 3 por cuenta; verificar el
 ## 2. Llamar a un callable (contrato común para el panel)
 
 ```ts
-const llamar = httpsCallable(functions, 'pos');            // 'pos' | 'inventarios' | 'consola' | 'recibos' | 'medios'
+const llamar = httpsCallable(functions, 'pos');            // 'pos' | 'inventarios' | 'consola' | 'recibos' | 'proformas' | 'medios'
 const { data } = await llamar({ accion: 'abrirTurno', tenantId: '<tenant>', datos: { turnoId, apertura: { BOB: 10000 } } });
 ```
 
@@ -173,6 +173,22 @@ temporales y las versiones publicadas que el ganador no usa, y devuelve el medio
 | `enviarRecibo` | TODOS (el vendedor, solo los suyos) | `{ reciboId, codigoPais? }` (por defecto `591`) | `{ estado, enlace? }`: `enlace` es el `wa.me` que la persona abre y envía |
 | `exportarRespaldo` (recibos) | ADM | `{}` | `{ hojas: [{ nombre: 'Recibos', filas }], recortado }`: número, fecha (zona del mercado principal), cliente, moneda, total en unidades, estado, factura SUMA y WhatsApp; los 5000 más recientes (`recortado: true` si había más). Tope: 5 por hora por usuario. Auditoría `recibos.respaldo-descargado` sin datos |
 
+### `proformas`
+
+En pantalla, «Cotizaciones» a clientes (`cotizacion` es la programada del tipo de cambio). Importes en centavos enteros; la petición nunca lleva precios. No toca existencias, ventas ni caja.
+
+| Acción | Roles | Datos | Respuesta |
+|---|---|---|---|
+| `leerOpciones` | SUP, ADM | `{}` | `{ monedas, cuentas (activas), topeDescuentoBp, negocio }` |
+| `calcular` | SUP, ADM | `{ moneda, lineas: [{ productoId, cantidad, unidad? }], descuento?, envio? }`; `descuento`: `{ tipo: 'porcentaje', bp }` o `{ tipo: 'monto', monto }` | importes calculados; no escribe |
+| `emitir` | SUP, ADM | lo de `calcular` más `{ requestId, validezDias, cuentaId, cliente, ejecutivo, entrega? }` | `{ proforma, repetida }`; idempotente por `requestId` |
+| `listar` | SUP, ADM | `{ numero?, cliente?, desde?, hasta?, limite?, antesDe? }` | `{ proformas[], siguiente?, recortado }`, sin datos bancarios |
+| `leer` | SUP, ADM | `{ proformaId }` | `{ proforma }` |
+| `pdf` | SUP, ADM | `{ proformaId }` | `{ pdfBase64, nombre }`; no se guarda ni se publica |
+| `leerCuentas` / `guardarCuentas` | ADM | `{}` / `{ cuentas[] }` | `{ cuentas[] }` |
+
+Errores propios (`details.codigo`): `moneda-no-ofrecida`, `descuento-excede-tope`, `cuenta-inexistente`, `producto-inactivo`, `sin-precio`, `proforma-inexistente`, `request-en-uso`.
+
 ## 4. API HTTP (`/api/**`, función `api`)
 
 Hosting reescribe `/api/**` y `/healthz` a la función `api` (región `us-east1`). Todas las respuestas JSON llevan `Cache-Control` y `nosniff`.
@@ -301,6 +317,7 @@ desplegar (sin sello, rige la CSP base estricta). Parámetros en el despliegue: 
 | `inventarios.series` (`productoId` + `ubicacionId` + `estado`) y `buscarSerie` (`serie` + `productoId`) | ninguno: solo igualdades, que Firestore resuelve combinando los índices de campo único; el orden por serie se hace en memoria |
 | `reconstrucciones` por estado | `(estado, solicitadaEnMs asc)` |
 | `recibos` por número (prefijo) o por fecha | campo único (automático) |
+| `proformas` por `numero` o por `fecha` | campo único (automático) |
 | TTL de `limitesTasa.expiraEn` | `fieldOverrides` con `ttl: true` |
 
 Los cuatro índices nuevos (`movimientos` por `tipo` y por `por`; `auditoria` por `accion` y por `uid`, todos con orden descendente por fecha)

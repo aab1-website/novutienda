@@ -22,11 +22,13 @@ function dependencias(m: ManifiestoModulo): IdModulo[] {
 /**
  * Módulos efectivos: encendidos y con toda su cadena de `dependeDe` y `requiere`
  * también encendida (cierre transitivo). Los ids de NO_ENCENDIBLES nunca lo son.
- * Conserva el orden de `encendidos`, sin repetidos.
+ * Conserva el orden de `encendidos`, sin repetidos. Los que declaran `encendidoConDependencias` se agregan al final, en el
+ * orden de los manifiestos, si toda su cadena está encendida; una dependencia apagada también los apaga.
  */
 export function modulosEfectivos(manifiestos: readonly ManifiestoModulo[], encendidos: readonly IdModulo[]): IdModulo[] {
   const porId = indexar(manifiestos);
-  const on = new Set(encendidos.filter((id) => typeof id === 'string' && !noEncendibles.includes(id) && porId.has(id)));
+  const candidatos = [...new Set([...encendidos, ...manifiestos.filter((m) => m.encendidoConDependencias === true).map((m) => m.id)])];
+  const on = new Set(candidatos.filter((id) => typeof id === 'string' && !noEncendibles.includes(id) && porId.has(id)));
   // Se retiran los que tienen una dependencia fuera, hasta que no cambie nada (maneja cadenas y ciclos).
   let cambio = true;
   while (cambio) {
@@ -39,7 +41,7 @@ export function modulosEfectivos(manifiestos: readonly ManifiestoModulo[], encen
       }
     }
   }
-  return [...new Set(encendidos)].filter((id) => on.has(id));
+  return candidatos.filter((id) => on.has(id));
 }
 
 /** Valida una lista de encendidos: ids desconocidos, no encendibles y dependencias faltantes. */

@@ -5,6 +5,7 @@ export const FOTO_MENU_L2: readonly { readonly id: string; readonly titulo: stri
   { id: 'reportes', titulo: 'Reportes', roles: ['sup', 'adm'] },
   { id: 'venta', titulo: 'Venta', roles: ['caj', 'sup', 'adm'] },
   { id: 'recibos', titulo: 'Recibos', roles: ['caj', 'sup', 'adm'] },
+  { id: 'proformas', titulo: 'Cotizaciones', roles: ['sup', 'adm'] },
   { id: 'inventario', titulo: 'Inventario', roles: ['sup', 'adm'] },
   { id: 'mermas', titulo: 'Mermas', roles: ['sup', 'adm'] },
   { id: 'aprobaciones', titulo: 'Aprobaciones', roles: ['sup', 'adm'] },

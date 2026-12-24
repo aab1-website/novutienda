@@ -98,7 +98,7 @@ describe('encendido por tenant en el marco de los callables', () => {
   it('solo las acciones de módulos encendibles dependen del encendido; Central y núcleo no', () => {
     const tablas = tablasCompuestas();
     const gated = Object.values(tablas).flatMap((t) => Object.values(t)).filter((a) => a.requiereEncendido).map((a) => a.modulo);
-    expect([...new Set(gated)].sort()).toEqual(['consola', 'inventarios', 'pos', 'recibos'].filter((id) => gated.includes(id)).sort());
+    expect([...new Set(gated)].sort()).toEqual(['consola', 'inventarios', 'pos', 'proformas', 'recibos'].filter((id) => gated.includes(id)).sort());
     for (const d of ['listarUsuarios', 'buscarUsuarioPorCorreo', 'asignarRol', 'quitarRol', 'modulosActivos']) expect(tablas['consola']?.[d]?.requiereEncendido, d).toBe(false);
     for (const a of Object.values(tablas).flatMap((t) => Object.values(t))) {
       if (['nucleo', 'panel', 'plataforma'].includes(a.modulo)) expect(a.requiereEncendido).toBe(false);
@@ -108,7 +108,7 @@ describe('encendido por tenant en el marco de los callables', () => {
   it('modulosActivos devuelve los efectivos y funciona con todo apagado', async () => {
     const m = (e: ReturnType<typeof entornoCon>['e']) => manejar(e, { modulosActivos: tablasCompuestas()['consola']?.['modulosActivos'] as never });
     expect(await m(entornoCon({ [`tenants/${T}`]: tenantCon() }).e)(peticion('modulosActivos'))).toEqual({ modulos: [] });
-    expect(await m(entornoCon({ [`tenants/${T}`]: tenantCon('inventarios', 'recibos', 'pos') }).e)(peticion('modulosActivos'))).toEqual({ modulos: ['inventarios', 'recibos', 'pos'] });
+    expect(await m(entornoCon({ [`tenants/${T}`]: tenantCon('inventarios', 'recibos', 'pos') }).e)(peticion('modulosActivos'))).toEqual({ modulos: ['inventarios', 'recibos', 'pos', 'proformas'] });
   });
 
   it('tenant sin documento o con documento inválido → se rechaza (falla cerrado), también en Central', async () => {
@@ -176,10 +176,10 @@ describe('lector de módulos del tenant: cache de 60 s', () => {
     const docs: Record<string, unknown> = { [`tenants/${T}`]: tenantCon('inventarios', 'recibos', 'pos') };
     const { f, lecturas } = firestoreFalso(docs);
     const leer = crearLectorModulos(f, () => t);
-    expect(await leer(T)).toEqual(['inventarios', 'recibos', 'pos']);
+    expect(await leer(T)).toEqual(['inventarios', 'recibos', 'pos', 'proformas']);
     docs[`tenants/${T}`] = tenantCon('inventarios');
     t = TTL_MODULOS_MS - 1;
-    expect(await leer(T)).toEqual(['inventarios', 'recibos', 'pos']);
+    expect(await leer(T)).toEqual(['inventarios', 'recibos', 'pos', 'proformas']);
     expect(lecturas.n).toBe(1);
     t = TTL_MODULOS_MS;
     expect(await leer(T)).toEqual(['inventarios']);

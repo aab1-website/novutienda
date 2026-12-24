@@ -23,7 +23,7 @@ import { fijarRedondeo } from '../util/precio.js';
 import { msDeDia } from '../util/rango.js';
 import { esFechaCivil } from '@novutienda/nucleo';
 
-export type Modulo = 'pos' | 'inventarios' | 'consola' | 'recibos' | 'medios';
+export type Modulo = 'pos' | 'inventarios' | 'consola' | 'recibos' | 'medios' | 'proformas';
 export type ClaveAccion = `${Modulo}.${string}`;
 
 const TODOS: readonly Rol[] = ['caj', 'sup', 'adm'];
@@ -556,6 +556,16 @@ export const TRADUCCION: { readonly [N in NombreCallable]: Traduccion<N> } = {
       return (r['cotizaciones'] ?? {}) as CotizacionesVigentes;
     },
   },
+
+  // ---- Cotizaciones ----
+  opcionesProforma: directa('proformas', 'leerOpciones'),
+  calcularProforma: directa('proformas', 'calcular'),
+  emitirProforma: directa('proformas', 'emitir'),
+  proformas: directa('proformas', 'listar'),
+  proforma: { usa: ['proformas.leer'], ejecutar: async (c, e) => campo(await c.llamar('proformas', 'leer', e), 'proforma') },
+  pdfProforma: directa('proformas', 'pdf'),
+  leerCuentasCobro: directa('proformas', 'leerCuentas'),
+  guardarCuentasCobro: directa('proformas', 'guardarCuentas'),
 
   // ---- Recibos ----
   buscarComprobantes: {
