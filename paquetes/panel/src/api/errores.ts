@@ -132,6 +132,7 @@ const POR_CODIGO_MODULO: Readonly<Record<string, string>> = {
   'moneda-no-ofrecida': 'Su comercio no vende en esa moneda.',
   'descuento-excede-tope': 'El descuento supera el máximo permitido para su rol.',
   'cuenta-inexistente': 'Elija una cuenta de cobro activa en la moneda de la cotización.',
+  'sin-existencias': 'No hay existencias suficientes para cotizar esa cantidad.',
   'importes-cambiaron': 'Los importes cambiaron desde que los vio. Revise el nuevo total y vuelva a emitir.',
   'cuentas-cambiaron': 'Otra persona cambió las cuentas de cobro. Cierre, revíselas y vuelva a intentar.',
   'proforma-inexistente': 'La cotización no existe.',

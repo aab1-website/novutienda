@@ -8,7 +8,7 @@ Aquí el supervisor y el administrador arman las cotizaciones que se entregan a 
 Reglas importantes:
 
 - **Una cotización no aparta productos ni descuenta existencias.** Tampoco es una venta ni mueve dinero de la caja.
-- Puede cotizar un producto aunque no tenga existencias.
+- No puede cotizar un producto agotado ni más unidades de las que hay, sumando la tienda y los depósitos.
 - Una cotización emitida ya no cambia, aunque después suban los precios, cambie el tipo de cambio o edite la cuenta. Si se equivocó, emita otra.
 - Cada cotización lleva su propio número: 1, 2, 3 y así. No tiene relación con el número de los recibos.
 
@@ -65,6 +65,7 @@ Un cliente pide precio por 2 parlantes de 700 Bs, con entrega a domicilio.
 
 - «No hay una cuenta de cobro en bolivianos.» (o en pesos argentinos) → El administrador debe cargarla en «Configuración», pestaña «Cuentas de cobro».
 - «El descuento supera el máximo permitido para su rol.» → Baje el descuento o pida a un administrador que emita la cotización.
+- «No hay existencias suficientes de…» → Baje la cantidad, o registre antes el ingreso en «Inventario».
 - Un mensaje dice que un producto no tiene precio o está desactivado → Quítelo, o pida que lo corrijan en «Inventario».
 - «Los importes cambiaron desde que los vio.» → Cambió un precio o el tipo de cambio mientras armaba la cotización. No se emitió: mire el nuevo total y pulse otra vez «Emitir cotización».
 - El botón «Emitir cotización» está apagado → Lea la frase que aparece junto al botón: dice qué falta.

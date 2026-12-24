@@ -7,6 +7,7 @@ export type CodigoErrorProforma =
   | 'producto-inexistente'
   | 'producto-inactivo'
   | 'sin-precio'
+  | 'sin-existencias'
   | 'moneda-no-ofrecida'
   | 'descuento-excede-tope'
   | 'cuenta-inexistente'

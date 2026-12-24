@@ -100,10 +100,24 @@ describe('nueva cotización', () => {
     expect(screen.queryByRole('option', { name: /2222/ })).toBeNull();
   });
 
-  it('se agregan y se quitan productos, también uno sin existencias', async () => {
+  it('no deja emitir más unidades que las que hay entre todos los almacenes, y nombra el producto', async () => {
     const { e, u } = montar();
     const p = e.api.estado.productos.get('cable-hdmi');
-    if (p) p.existencias = { tienda: 0, 'deposito-1': 0, 'deposito-2': 0 };
+    if (p) p.existencias = { tienda: 0, 'deposito-1': 2, 'deposito-2': 0 };
+    await completar(u);
+    await listoParaEmitir();
+    const cantidad = screen.getByLabelText('Cantidad de Cable HDMI 2 m');
+    await u.clear(cantidad);
+    await u.type(cantidad, '3');
+    expect(await screen.findByText('No hay existencias suficientes de «Cable HDMI 2 m» para cotizar esa cantidad')).toBeTruthy();
+    expect(boton().getAttribute('aria-disabled')).toBe('true');
+    await u.clear(cantidad);
+    await u.type(cantidad, '2');
+    await listoParaEmitir();
+  });
+
+  it('se agregan y se quitan productos', async () => {
+    const { u } = montar();
     await agregar(u);
     expect(await screen.findByText('Total: Bs 55,68')).toBeTruthy();
     await u.click(screen.getByRole('button', { name: 'Quitar Cable HDMI 2 m' }));

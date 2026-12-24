@@ -43,7 +43,7 @@ describe('logo para el PDF', () => {
 it('los errores del módulo llegan al panel con su código', () => {
   const casos: readonly (readonly [CodigoErrorProforma, string])[] = [
     ['entrada-invalida', 'invalid-argument'], ['no-autorizado', 'permission-denied'], ['request-en-uso', 'already-exists'], ['proforma-inexistente', 'not-found'],
-    ['descuento-excede-tope', 'failed-precondition'], ['cuenta-inexistente', 'failed-precondition'], ['dato-corrupto', 'internal'],
+    ['descuento-excede-tope', 'failed-precondition'], ['sin-existencias', 'failed-precondition'], ['cuenta-inexistente', 'failed-precondition'], ['dato-corrupto', 'internal'],
   ];
   for (const [codigo, code] of casos) expect(traducirError(new ErrorProforma(codigo, 'x'))).toMatchObject({ code, details: { codigo }, interno: code === 'internal' });
 });

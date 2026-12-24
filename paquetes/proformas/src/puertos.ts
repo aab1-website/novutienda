@@ -11,6 +11,8 @@ export interface ProductoCotizable {
   readonly nombre: string;
   readonly codigo?: string;
   readonly activo: boolean;
+  /** Unidades sumando todos los almacenes. Ausente: el producto no controla existencias. */
+  readonly existencias?: number;
   /** Precio base decimal por id de mercado; un mercado sin precio no lleva clave. */
   readonly preciosBase: Readonly<Record<string, number>>;
 }

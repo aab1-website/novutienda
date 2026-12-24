@@ -19,7 +19,9 @@ const MAX_LINEAS = 50;
 const MAX_VALIDEZ = 365;
 const UNIDAD = 'Unidad';
 /** Rechazos que indican que los importes en pantalla ya no valen: se vuelven a pedir. */
-const CAMBIO_DE_PRECIOS: ReadonlySet<unknown> = new Set(['importes-cambiaron', 'descuento-excede-tope', 'sin-precio', 'producto-inactivo', 'producto-inexistente']);
+const CAMBIO_DE_PRECIOS: ReadonlySet<unknown> = new Set(['importes-cambiaron', 'descuento-excede-tope', 'sin-precio', 'sin-existencias', 'producto-inactivo', 'producto-inexistente']);
+/** Rechazos cuyo mensaje del servidor nombra el producto. */
+const NOMBRAN_PRODUCTO: ReadonlySet<unknown> = new Set(['sin-precio', 'sin-existencias', 'producto-inactivo']);
 const PREFERENCIA_EJECUTIVO = 'proformas.ejecutivo';
 // Las mismas formas que exige el servidor.
 const CORREO = /^[^\s@]{1,64}@[^\s@]{1,185}\.[^\s@]{2,}$/;
@@ -42,7 +44,7 @@ const errorTelefono = (t: string): string | undefined => (t.trim() !== '' && !TE
 
 /** Con estos códigos el mensaje del servidor nombra el producto: es más útil que el texto general. */
 function textoErrorCalculo(e: unknown): string {
-  if (e instanceof ErrorApi && (e.detalle.codigo === 'sin-precio' || e.detalle.codigo === 'producto-inactivo') && e.message.trim() !== '') return e.message;
+  if (e instanceof ErrorApi && NOMBRAN_PRODUCTO.has(e.detalle.codigo) && e.message.trim() !== '') return e.message;
   return mensajeDeError(e);
 }
 
@@ -209,7 +211,7 @@ function Formulario({ opciones, productos, alEmitir, recargarOpciones }: {
             valor={null}
             onCambio={agregar}
             opciones={productos.map((p) => ({ valor: p.id, texto: p.nombre, detalle: [p.sku, p.marca].filter(Boolean).join(' · ') }))}
-            ayuda="Puede cotizar un producto aunque no tenga existencias."
+            ayuda="No puede cotizar más unidades de las que hay, sumando la tienda y los depósitos."
           />
         </div>
         <p class="solo-lectores" role="status">{aviso}</p>

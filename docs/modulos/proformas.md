@@ -15,6 +15,9 @@ Un supervisor o administrador elige moneda (BOB o ARS, las que el comercio venda
 - Roles: supervisor y administrador. El vendedor no cotiza ni ve el histórico.
 - Encendido: para todos los comercios con inventarios y caja, sin escribir en su documento (`encendidoConDependencias` del manifiesto). No se apaga por separado.
 
+## Decisión de Andres (24/12/2026)
+- No se cotiza lo que no hay: cada cantidad se compara con la suma de todos los almacenes, al calcular y al emitir. Solo se lee; la cotización sigue sin apartar unidades, así que pueden venderse antes de que el cliente acepte. El rechazo nombra el producto y no dice cuántas hay, por el conteo ciego.
+
 ## Datos
 | Colección | Contenido | Acceso |
 |---|---|---|

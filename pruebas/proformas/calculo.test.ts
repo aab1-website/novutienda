@@ -43,9 +43,18 @@ describe('cálculo de la cotización', () => {
   ] as const)('rechaza un descuento inválido: %s', async (_n, descuento) => {
     await expect(calcular(x.deps, T, adm, { moneda: 'BOB', lineas, descuento })).rejects.toMatchObject({ codigo: 'entrada-invalida' });
   });
-  it('cotiza un producto sin existencias', async () => {
+  it('no cotiza un producto agotado, y el rechazo no dice cuántas unidades hay', async () => {
     await altaProducto(x.e, T, producto('agotado'));
-    expect((await calcular(x.deps, T, sup, { moneda: 'BOB', lineas: [{ productoId: 'agotado', cantidad: 500 }] })).total).toBe(3_500_000);
+    await expect(calcular(x.deps, T, sup, { moneda: 'BOB', lineas: [{ productoId: 'agotado', cantidad: 1 }] })).rejects.toMatchObject({ codigo: 'sin-existencias', message: 'No hay existencias suficientes de «Producto agotado» para cotizar esa cantidad' });
+  });
+  it('el máximo es la suma de los almacenes: 10 en tienda y 5 en depósito permiten 15 y no 16', async () => {
+    const con = (cantidad: number) => calcular(x.deps, T, adm, { moneda: 'BOB', lineas: [{ productoId: 'lapiz', cantidad }] });
+    expect((await con(15)).total).toBe(105_000);
+    await expect(con(16)).rejects.toMatchObject({ codigo: 'sin-existencias' });
+  });
+  it('un producto que no controla existencias se cotiza sin límite', async () => {
+    const deps = { ...x.deps, catalogo: { leerProducto: () => Promise.resolve({ nombre: 'Servicio', activo: true, preciosBase: { BO: 10 } }) } };
+    expect((await calcular(deps, T, sup, { moneda: 'BOB', lineas: [{ productoId: 'servicio', cantidad: 500 }] })).lineas[0]?.cantidad).toBe(500);
   });
   it('rechaza cantidades, listas, monedas y envíos inválidos', async () => {
     const con = (p: object) => calcular(x.deps, T, sup, { moneda: 'BOB', lineas, ...p });
