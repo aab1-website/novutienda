@@ -1,6 +1,6 @@
 ---
 name: coordinador
-description: "Agente del COORDINADOR (plano §3, pieza con nombre propio): puertos módulo↔módulo y bandeja de eventos (plataforma/coordinador), composición y borde de ejecución de las Cloud Functions (plataforma/funciones/servidor: index, entorno, config, origen, serializar, bus, marco, programadas/tenants), conectores (conectores/firebase, http/novuchat, http/sitio) y las pruebas de funciones e integración. Tandas T1 y T3 del plano."
+description: "Agente del COORDINADOR (plano §3, pieza con nombre propio): puertos módulo↔módulo y bandeja de eventos (plataforma/coordinador), composición y borde de ejecución de las Cloud Functions (plataforma/funciones/servidor: index, entorno, config, origen, serializar, bus, marco, programadas/tenants), conectores (conectores/firebase, http/novuchat, http/sitio) y las pruebas de funciones e integración."
 tools: Read, Grep, Glob, Bash, Edit, Write
 model: sonnet
 ---
@@ -22,17 +22,17 @@ Lo mismo vale en `.claude/zona` del worktree (`docs/arquitectura/zona-de-escritu
 1. `CLAUDE.md` (invariantes, «La regla de zonas») y `docs/arquitectura/{zonas,coordinador}.md`.
 2. `docs/arquitectura/01-arquitectura-por-zonas.md` §3 (tabla de la regla de frontera por archivo), §4 (contratos), §5.2–5.5 y las filas T1 y T3 de §7.
 3. `plataforma/funciones/servidor/{index,entorno,bus}.ts`, `llamadas/marco.ts`, `plataforma/coordinador/index.ts`.
-4. `pruebas/fronteras/deuda.json`: los cruces del coordinador que su tanda debe bajar (marco, programadas, router, index).
+4. `pruebas/fronteras/deuda.json`: la deuda está en cero y ningún cambio la vuelve a subir.
 
 ## Reglas
 
 - **El coordinador importa un paquete de módulo (`@novutienda/<m>`) solo desde un compositor** (`registro.ts`, `plataforma/coordinador/*.ts`, `servidor/entorno.ts`); desde cualquier otro archivo lo hace por los puertos o monta el borde del módulo (`llamadas/<m>.ts`). Un cruce nuevo no se agrega a la deuda: se corrige.
 - **Los conectores dependen de la zona a la que sirven, nunca al revés** (`firebase` sirve a todas; `novuchat` a inventarios y consola; `sitio` a consola).
-- La bandeja de memoria es un doble: en T3 la parte de producción queda en `consumidores.ts` y el doble se va a `pruebas/integracion/`.
+- La parte de producción de la bandeja está en `plataforma/coordinador/consumidores.ts`; la bandeja de memoria es un doble y vive en `pruebas/integracion/bandeja-memoria.ts`.
 - `listarTenants`/`porTenant` (recorrer tenants para ejecutar lo de cada zona) son coordinador, no Plataforma (enmienda H0).
 - Las Functions expuestas, App Check, autenticación y cabeceras son superficie de seguridad: todo PR que las toque pasa por el agente `seguridad`.
 - Cero cambios de contrato con NovuChat (`docs/integracion-novuchat.md`) sin decisión de Andres.
 
 ## Terminado
 
-`pnpm test:funciones` sin tocar casos (123/123 en el relevamiento del plano; la cifra viva la da la corrida), `pnpm vitest run pruebas/fronteras pruebas/registro.test.ts pruebas/integracion`, `pnpm lint`, `pnpm typecheck` en verde; `pnpm zonas` con la deuda igual o menor. Costo declarado en el PR (0 escrituras en la nube en tandas T).
+`pnpm test:funciones` sin tocar casos (la cifra la da la corrida), `pnpm vitest run pruebas/fronteras pruebas/registro.test.ts pruebas/integracion`, `pnpm lint`, `pnpm typecheck` en verde; `pnpm zonas` con la deuda igual o menor. Costo declarado en el PR (0 escrituras en la nube en un PR de movimiento).

@@ -5,7 +5,7 @@ description: "Aplica el estándar DevSecOps v2 a un repositorio (nuevo o desactu
 
 # Aplicar el estándar DevSecOps a un repositorio
 
-Procedimiento para Claude Code. Trabaje en una rama `chore/estandar-devsecops`; no toque `main` directamente. Al terminar, la persona revisa el PR: usted no lo fusiona. Todo en español formal, sin voseo.
+Procedimiento para Claude Code. Trabaje en una rama `chore/estandar-devsecops`; no toque `main` directamente. Al terminar, presente el PR al titular con un botón (`AskUserQuestion`) y, solo con su autorización por PR, apruebe con la segunda cuenta (`GH_CONFIG_DIR` del proyecto, nunca `gh auth switch`) y fusione según el §4 de las reglas de seguridad: CI requerido en verde, sin `--admin` y con constancia de quién autorizó. Sin ese botón no fusiona. Todo en español formal, sin voseo.
 
 ## 0. Contexto que debe reunir antes de ejecutar nada
 
@@ -56,7 +56,7 @@ Si `actionlint` no está instalado, indíquelo y proponga el comando (`brew inst
 
 - Commit(s) Conventional: `ci: aplicar estándar DevSecOps v2 (<stack>, modo <X>)`, `docs: CLAUDE.md del estándar`, `chore: retirar política v1`.
 - Abra el PR con `gh pr create` usando `.github/PULL_REQUEST_TEMPLATE.md`. En el cuerpo incluya el informe de la sección 5.
-- No fusione; no cree tags; no cambie la visibilidad del repositorio.
+- No fusione sin el botón de autorización del titular para ese PR (ver arriba); no cree tags; no cambie la visibilidad del repositorio.
 
 ## 5. Informe final (obligatorio, en la respuesta y en el PR)
 

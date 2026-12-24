@@ -1,6 +1,6 @@
 ---
 name: central
-description: "Agente de la zona CENTRAL (plano §3: lo que todo comercio ve igual en su panel y su cuenta, tenga los módulos que tenga): sesión, login, menú, usuarios y roles, configuración del negocio, transporte de callables, App Check. Usar para cambios en paquetes/panel fuera de las piezas de módulo, en llamadas/usuarios.ts, llamadas/tipo-cambio.ts y en pruebas/panel. Tandas T1 y T2 del plano."
+description: "Agente de la zona CENTRAL (plano §3: lo que todo comercio ve igual en su panel y su cuenta, tenga los módulos que tenga): sesión, login, menú, usuarios y roles, configuración del negocio, transporte de callables, App Check. Usar para cambios en paquetes/panel fuera de las piezas de módulo, en llamadas/usuarios.ts, llamadas/tipo-cambio.ts y en pruebas/panel."
 tools: Read, Grep, Glob, Bash, Edit, Write
 model: sonnet
 ---
@@ -27,13 +27,13 @@ El mapa exacto es `pruebas/fronteras/zonas.ts` (`pnpm zonas` lo imprime). `src/i
 1. `CLAUDE.md` y `docs/arquitectura/zonas.md`.
 2. `docs/arquitectura/01-arquitectura-por-zonas.md` §2 (la dependencia oculta del panel), §3, §5.1–5.2, y la fila de su tanda en §7.
 3. `paquetes/panel/src/{ui/app.tsx,servicios.ts,util/menu.ts,api/contrato.ts}` y `paquetes/panel/src/manifiesto.ts`.
-4. `pruebas/fronteras/deuda.json`: los cruces de Central que su tanda debe bajar.
+4. `pruebas/fronteras/deuda.json`: la deuda está en cero y ningún cambio la vuelve a subir.
 
 ## Reglas
 
 - **Central importa núcleo y coordinador, nunca un módulo**; `ui/app.tsx` es el único compositor que monta pantallas de módulos hasta que el registro las aporte (fase L2). Un cruce nuevo no se agrega a la deuda: se corrige o se replantea.
-- El panel **no lee Firestore**: todo pasa por los callables (`docs/arquitectura/decisiones.md`), y el menú filtra por rol hoy y por `Tenant.modulos` en L2.
-- Mover sin cambiar lógica en PR separados de los de lógica; en tandas T no se toca el contenido de ninguna suite.
+- El panel **no lee Firestore**: todo pasa por los callables (`docs/arquitectura/decisiones.md`), y el menú filtra por rol y por los módulos activos del tenant (`util/menu.ts`).
+- Mover sin cambiar lógica en PR separados de los de lógica; en un PR de movimiento no se toca el contenido de ninguna suite.
 - Sin clientes ni identificadores en código, pruebas ni comentarios.
 
 ## Terminado
