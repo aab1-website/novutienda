@@ -4,6 +4,7 @@ import { act, cleanup, render, screen, waitFor } from '@testing-library/preact';
 import { userEvent } from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { SesionDoble } from '../sesion/doble.js';
+import type { MarcaPanel } from '../util/marca.js';
 import { ESPERA_RECUPERACION_S, Login, MENSAJE_RECUPERACION } from './login.js';
 
 afterEach(() => {
@@ -131,3 +132,31 @@ describe('ingreso: sin acceso y sin conexión', () => {
   });
 });
 
+
+describe('ingreso: marca del comercio', () => {
+  const marca = { nombre: 'Tienda Uno', logo: 'https://medios.test/logo.png' };
+  const conMarca = (recordada: MarcaPanel | null, vigente: MarcaPanel | null) =>
+    render(h(Login, { sesion: new SesionDoble(), nombre: 'Panel', marca: { recordada: () => recordada, pedir: () => Promise.resolve(vigente) } })).container;
+
+  it('muestra el logo y el nombre, y conserva el título del panel', async () => {
+    const c = conMarca(null, marca);
+    expect(await screen.findByText('Tienda Uno')).toBeTruthy();
+    expect(c.querySelector('.login-marca img')?.getAttribute('src')).toBe(marca.logo);
+    expect(screen.getByRole('heading', { name: 'Panel' })).toBeTruthy();
+  });
+  it('pinta la recordada sin esperar a la red, y la retira si el servidor ya no la entrega', async () => {
+    const c = conMarca(marca, null);
+    expect(screen.getByText('Tienda Uno')).toBeTruthy();
+    await waitFor(() => expect(c.querySelector('.login-marca')).toBeNull());
+  });
+  it('si el logo no carga queda solo el nombre; sin servicio de marca no hay bloque', async () => {
+    const c = conMarca(null, marca);
+    await screen.findByText('Tienda Uno');
+    act(() => { c.querySelector('.login-marca img')?.dispatchEvent(new Event('error')); });
+    await waitFor(() => expect(c.querySelector('.login-marca img')).toBeNull());
+    expect(screen.getByText('Tienda Uno')).toBeTruthy();
+    cleanup();
+    montar();
+    expect(document.querySelector('.login-marca')).toBeNull();
+  });
+});

@@ -6,6 +6,7 @@ import { hostDePeticion } from '../../../coordinador/dominios.js';
 import { duenoDeRuta, rutaEncendida } from '../../../coordinador/rutas-http.js';
 import type { Entorno } from '../entorno.js';
 import { manejarAnulacion, manejarCatalogo, manejarInventario, manejarPedido, type ConfigNovuchat } from './novuchat.js';
+import { manejarMarcaPanel, RUTA_MARCA } from './panel.js';
 import { manejarSitio } from './sitio.js';
 import { manejarSitioPublico, type ConfigWebsite } from './website.js';
 import { json, type PeticionHttp, type RespuestaApi } from './tipos.js';
@@ -111,6 +112,8 @@ export async function enrutar(e: Entorno, req: PeticionHttp, cfg: ConfigRouter):
   if (ruta === '/healthz' || ruta === '/api/salud') {
     return { status: 200, headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' }, cuerpo: 'ok' };
   }
+  // Marca del ingreso al panel: pública y sin tenant en la petición; su propia caché acota las lecturas.
+  if (ruta === RUTA_MARCA) return manejarMarcaPanel(e, peticion);
   if (ruta === '/api/disponibilidad') {
     const limitado = await excedeLimite(cfg.limiteMemoria.disponibilidad, `disponibilidad:${req.origen}`, e.ahora());
     if (limitado !== undefined) return limitado;

@@ -12,6 +12,8 @@ export { crearLectorHojas, leerPrimeraHojaXlsx, XlsxInvalido } from './lector-ho
 export { bloqueoPorConteo, DETALLES_STOCK_OCULTO, faltantesVisibles, MENSAJE_STOCK_OCULTO, recortarDetallesDeStock } from './stock-oculto.js';
 export { ComercialInvalida, crearLectorComercial, vistaComercial, TTL_COMERCIAL_MS, TTL_COMERCIAL_NEGATIVO_MS, MAX_ENTRADAS_COMERCIAL } from './comercial.js';
 export type { LectorComercial, VistaComercial } from './comercial.js';
+export { crearNombreDelNegocio } from './nombre-negocio.js';
+export type { DepsNombreNegocio, NombreDelNegocio } from './nombre-negocio.js';
 export { crearLogoDelNegocio, crearRutaLogoDelNegocio } from './logo-negocio.js';
 export type { DepsLogoNegocio, DepsRutaLogo, LogoDelNegocio, RutaLogoDelNegocio } from './logo-negocio.js';
 export { crearPuertoReportesPos, MAX_IDS_REPORTE } from './reportes-pos.js';
