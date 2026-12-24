@@ -98,11 +98,11 @@ git tag -s vX.Y.Z -m "Release vX.Y.Z — <proyecto>"     # -s: firmado (obligato
 git push origin vX.Y.Z
 # El workflow de producción es el de vars.WORKFLOW_PRODUCCION: ci-<stack>.yml, salvo node-cloudrun (ci-multicloud.yml).
 # Modo A/B: el push del tag ejecuta desplegar-produccion de ese workflow;
-#           aprobar en ese run los Environments 'produccion-comun' y 'production' (los aprueba la persona).
+#           aprobar en ese run el Environment 'production' y, solo si GCP_PROJECT_ID_COMUN tiene valor, 'produccion-comun' (los aprueba la persona).
 # Modo B0: el push del tag NO despliega. Ejecutar el workflow_dispatch de ese workflow:
 #   gh workflow run <WORKFLOW_PRODUCCION> --ref vX.Y.Z -f tag=vX.Y.Z -f confirmar=DESPLEGAR
-#   (se lanza SOBRE el tag con --ref; en node-firebase, python-cloudrun y multicloud el paso
-#   Verificar aprobación lo comprueba como control de coherencia, no como barrera; en ECS y OCI el --ref es inofensivo)
+#   (se lanza SOBRE el tag con --ref; en NovuTienda, Verificar aprobación de ci-node-firebase.yml no compara
+#   el ref con el tag: el checkout usa inputs.tag; en ECS y OCI el --ref es inofensivo)
 #   (el actor debe estar en vars.APROBADORES_PROD)
 ```
 

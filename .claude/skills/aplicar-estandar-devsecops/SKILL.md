@@ -5,7 +5,7 @@ description: "Aplica el estándar DevSecOps v2 a un repositorio (nuevo o desactu
 
 # Aplicar el estándar DevSecOps a un repositorio
 
-Procedimiento para Claude Code. Trabaje en una rama `chore/estandar-devsecops`; no toque `main` directamente. Al terminar, presente el PR al titular con un botón (`AskUserQuestion`) y, solo con su autorización por PR, apruebe con la segunda cuenta (`GH_CONFIG_DIR` del proyecto, nunca `gh auth switch`) y fusione según el §4 de las reglas de seguridad: CI requerido en verde, sin `--admin` y con constancia de quién autorizó. Sin ese botón no fusiona. Todo en español formal, sin voseo.
+Procedimiento para Claude Code. Trabaje en una rama `chore/estandar-devsecops`; no toque `main` directamente. Al terminar, presente el PR al titular con un botón (`AskUserQuestion`) y, solo con su autorización por PR, apruebe con la segunda cuenta (`GH_CONFIG_DIR` del proyecto, nunca `gh auth switch`) y fusione según el §4 de `~/.claude/rules/security-rules.md` y el §6 de `~/.claude/CLAUDE.md`: CI requerido en verde, sin `--admin` y con constancia de quién autorizó. Sin ese botón no fusiona. Todo en español formal, sin voseo.
 
 ## 0. Contexto que debe reunir antes de ejecutar nada
 
