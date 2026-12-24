@@ -550,6 +550,7 @@ export const EXPLICADAS = [
   { categoria: 'iam-secreto', clave: /^[a-z0-9-]*-bateria-[a-z0-9-]+\|/, porque: BATERIA },
   { categoria: 'run-invoker', clave: /^avisoconstruccionsitio\|sa:fn-constructor-sitio\|/, porque: `${MODO_GOOGLE} Es el aviso de fin de build que llama Cloud Build.` },
   { categoria: 'bucket', clave: /^gcf-fuentes-us-central1$/, porque: 'Resto de un despliegue antiguo de staging en us-central1; producción usa solo us-east1.' },
+  { categoria: 'funcion', clave: /^proformas$/, porque: 'Función nueva del módulo de cotizaciones (PR 355): la crea el primer tag que la incluye (v1.5.0) y firebase-tools le da su invocador al crearla. Quitar esta fila cuando todas las producciones la tengan: desde entonces, si falta, debe bloquear.' },
   { categoria: 'hosting', clave: /^predeterminado$/, porque: 'En producción el sitio del tenant puede ser el sitio predeterminado del proyecto; se compara por papel (panel, sitio).', cuando: (prod) => prod.hosting?.has('sitio') },
   { categoria: 'auth-dominio', clave: /^predeterminado\.(web\.app|firebaseapp\.com)$/, porque: 'El sitio predeterminado de producción es el del tenant: su dominio figura como sitio.*.', cuando: (prod) => !prod.hosting?.has('predeterminado') },
   { categoria: 'auth-dominio', clave: /^localhost$/, porque: 'Producción no autoriza localhost en Auth: solo staging sirve para desarrollo local.' },
