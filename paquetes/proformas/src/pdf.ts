@@ -202,19 +202,23 @@ interface Columna {
   readonly x: number;
   readonly ancho: number;
   readonly derecha?: boolean;
+  /** Reduce la letra (hasta `CUERPO_MINIMO`) antes de partir el valor: un código partido en dos no se puede copiar ni buscar. */
+  readonly enUnaLinea?: boolean;
 }
 
 const COLUMNAS: readonly Columna[] = [
   { titulo: 'Ítem', x: 40, ancho: 28 },
   { titulo: 'Cantidad', x: 68, ancho: 44, derecha: true },
-  { titulo: 'Unidad', x: 112, ancho: 52 },
-  { titulo: 'Cód. Prod.', x: 164, ancho: 62 },
-  { titulo: 'Descripción', x: 226, ancho: 149 },
+  { titulo: 'Unidad', x: 112, ancho: 44, enUnaLinea: true },
+  { titulo: 'Cód. Prod.', x: 156, ancho: 92, enUnaLinea: true },
+  { titulo: 'Descripción', x: 248, ancho: 127 },
   { titulo: 'P.U.', x: 375, ancho: 90, derecha: true },
   { titulo: 'Total', x: 465, ancho: 90, derecha: true },
 ];
 const MARGEN_CELDA = 4;
 const CELDA: Estilo = { cuerpo: 8 };
+/** La letra más chica que admite una celda de `enUnaLinea`; un valor que ni así entra se parte como los demás. */
+const CUERPO_MINIMO = 6;
 const ALTO_LINEA = 10;
 /** Tope de líneas por celda: una fila siempre cabe entera en una página. */
 const MAX_LINEAS_CELDA = 60;
@@ -232,12 +236,21 @@ const cabeceraTabla: Bloque = {
   },
 };
 
+/** Estilo de un valor de `enUnaLinea`: el de la celda, o uno reducido si con él entra entero. */
+function estiloEnUnaLinea(valor: string, ancho: number): Estilo {
+  const natural = anchoBytes(winAnsi(valor), CELDA);
+  if (natural <= ancho) return CELDA;
+  const cuerpo = Math.floor(((CELDA.cuerpo * ancho) / natural) * 100) / 100;
+  return cuerpo >= CUERPO_MINIMO ? { ...CELDA, cuerpo } : CELDA;
+}
+
 function fila(l: LineaProforma, i: number, moneda: MonedaProforma): Bloque {
   const valores = [String(i + 1), miles(l.cantidad), l.unidad, l.codigo ?? '-', l.nombre, importe(l.precioUnitario, moneda), importe(l.total, moneda)];
+  const estilos = COLUMNAS.map((c, j) => (c.enUnaLinea === true ? estiloEnUnaLinea(valores[j] ?? '', c.ancho - 2 * MARGEN_CELDA) : CELDA));
   const celdas = COLUMNAS.map((c, j) => {
     const valor = valores[j] ?? '';
     if (c.derecha === true) return [valor];
-    const lineas = partir(valor, c.ancho - 2 * MARGEN_CELDA, CELDA);
+    const lineas = partir(valor, c.ancho - 2 * MARGEN_CELDA, estilos[j] ?? CELDA);
     return lineas.length > MAX_LINEAS_CELDA ? [...lineas.slice(0, MAX_LINEAS_CELDA - 1), winAnsi('…')] : lineas;
   });
   const alto = Math.max(1, ...celdas.map((c) => c.length)) * ALTO_LINEA + 8;
@@ -249,7 +262,7 @@ function fila(l: LineaProforma, i: number, moneda: MonedaProforma): Bloque {
         (celdas[j] ?? []).forEach((t, k) => {
           const base = y + 12 + k * ALTO_LINEA;
           ops.push(
-            c.derecha === true ? aLaDerecha(t, c.x + c.ancho - MARGEN_CELDA, base, CELDA, c.ancho - 2 * MARGEN_CELDA) : escribir(t, c.x + MARGEN_CELDA, base, CELDA),
+            c.derecha === true ? aLaDerecha(t, c.x + c.ancho - MARGEN_CELDA, base, CELDA, c.ancho - 2 * MARGEN_CELDA) : escribir(t, c.x + MARGEN_CELDA, base, estilos[j] ?? CELDA),
           );
         });
       });
