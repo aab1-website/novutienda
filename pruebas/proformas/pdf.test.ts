@@ -216,6 +216,26 @@ describe('PDF de la cotización: páginas y desbordes', () => {
     expect(t).toContain('Descuento (99,99 %)');
   });
 
+  it.each(['MODELO-12ABCDE-XYZ11', 'WWWWWWWWWWWWW', 'AB-1'])('el código %s sale entero en una sola línea, dentro de su columna', (codigo) => {
+    const pdf = generarPdfProforma(proforma({ lineas: [lineaDe(1, { codigo })] }), null);
+    sinDesbordes(pdf);
+    expect(textos(pdf)).toContain(codigo);
+  });
+
+  it.each(['Kilogramos', 'Suscripción', 'Centímetro'])('la unidad «%s» no se corta', (unidad) => {
+    const pdf = generarPdfProforma(proforma({ lineas: [lineaDe(1, { unidad })] }), null);
+    sinDesbordes(pdf);
+    expect(textos(pdf)).toContain(unidad);
+  });
+
+  it('un código que no entra ni con la letra mínima se parte sin perder caracteres', () => {
+    const codigo = 'ABCDEFGHIJ'.repeat(5);
+    const pdf = generarPdfProforma(proforma({ lineas: [lineaDe(1, { codigo })] }), null);
+    sinDesbordes(pdf);
+    expect(textos(pdf)).not.toContain(codigo);
+    expect(textos(pdf).join('')).toContain(codigo);
+  });
+
   it('una descripción desmesurada se recorta y la fila sigue cabiendo en una página', () => {
     const pdf = generarPdfProforma(proforma({ lineas: [lineaDe(1, { nombre: 'palabra '.repeat(2000) })] }), null);
     sinDesbordes(pdf);
