@@ -1,11 +1,14 @@
 import type { ClienteApi } from './api/cliente.js';
 import type { AlmacenSubidas } from './subidas/almacen.js';
 import type { Sesion } from './sesion/sesion.js';
+import { crearServicioMarca, type ServicioMarca } from './util/marca.js';
 
 export interface Servicios {
   readonly sesion: Sesion;
   readonly api: ClienteApi;
   readonly almacen: AlmacenSubidas;
+  /** Marca del comercio en el ingreso; ausente: el ingreso sale sin marca. */
+  readonly marca?: ServicioMarca | undefined;
 }
 
 /**
@@ -24,7 +27,7 @@ export async function crearServicios(): Promise<Servicios> {
   const remoto = new ClienteRemoto(new TransporteFirebase(), () => ({ tenantId: sesion.actual()?.tenantId ?? '', rol: sesion.actual()?.rol, uid: sesion.actual()?.uid }));
   const api = conCorreoDeInvitacion(remoto, sesion);
   const { AlmacenSubidasFirebase } = await import('./subidas/firebase.js');
-  return { sesion, api, almacen: new AlmacenSubidasFirebase() };
+  return { sesion, api, almacen: new AlmacenSubidasFirebase(), ...(emulador ? {} : { marca: crearServicioMarca() }) };
 }
 
 /** La configuración web de Firebase (pública) llega por variables de compilación, nunca está en el repositorio. */

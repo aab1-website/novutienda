@@ -73,7 +73,10 @@
       "target": "panel",
       "public": "dist/panel",
       "ignore": ["firebase.json", "**/.*", "**/node_modules/**"],
-      "rewrites": [{ "source": "**", "destination": "/index.html" }],
+      "rewrites": [
+        { "source": "/api/panel/**", "function": { "functionId": "api", "region": "us-east1" } },
+        { "source": "**", "destination": "/index.html" }
+      ],
       "headers": [
         {
           "source": "**",

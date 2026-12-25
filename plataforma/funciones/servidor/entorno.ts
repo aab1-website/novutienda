@@ -14,7 +14,7 @@ import { crearLectorDominios, type LectorDominios } from '../../coordinador/domi
 import { crearLectoresModulos, type LectorEstadoModulos, type LectorModulos } from '../../coordinador/modulos-activos.js';
 import { crearLectorComercial, type LectorComercial } from '../../coordinador/comercial.js';
 import { crearLectorHojas } from '../../coordinador/lector-hojas.js';
-import { crearCatalogoConsola, crearLogoDelNegocio, crearRutaLogoDelNegocio, catalogoParaProformas, negocioParaProformas, crearPuertoReportesPos, almacenCotizacionesDesde, catalogoParaPos, inventariosParaPos, type FirestoreReportes, type LogoDelNegocio, type PuertoReportesPos } from '../../coordinador/index.js';
+import { crearCatalogoConsola, crearLogoDelNegocio, crearNombreDelNegocio, crearRutaLogoDelNegocio, catalogoParaProformas, negocioParaProformas, crearPuertoReportesPos, almacenCotizacionesDesde, catalogoParaPos, inventariosParaPos, type FirestoreReportes, type LogoDelNegocio, type NombreDelNegocio, type PuertoReportesPos } from '../../coordinador/index.js';
 import {
   appCheckReal, appCheckSimulado, crearAlmacenMedios, crearColaSitio, crearConstructorSitio, crearConsultaBuild, crearLectorSitios, esEntornoDePruebas, crearAuthMin, crearBaseDatos, crearConsultaSubidas, crearEjecutorRecibos, crearAlmacenVistas, crearGuardarContacto, crearIndiceInvitaciones, crearLimiteTasa,
   crearLecturaProformas, crearLecturaRecibos, crearLectorDisponibilidad, crearLectorLogoPdf, crearProcesadorMedios, recaptchaEnterprise, recaptchaSimulado,
@@ -95,6 +95,8 @@ export interface Entorno {
   readonly comercialDelTenant: LectorComercial;
   /** Puerto de Recibos: URL pública del logo subido del negocio (módulo consola), o `null`. Sin `mediosBaseUrl` siempre devuelve `null`. */
   readonly logoDelNegocio: LogoDelNegocio;
+  /** Nombre que el comercio escribió en la configuración de la caja, o `null` (nunca lanza). Lo usa la marca del ingreso al panel. */
+  readonly nombreDelNegocio: NombreDelNegocio;
   /** Política de redondeo efectiva por moneda de venta del tenant (su configuración; `config/redondeo` la sobrescribe si existe). Un cambio del operador tarda hasta 60 s en propagarse. */
   readonly redondeoDelTenant: LectorRedondeo;
   /** `DepsPos` del tenant, con la política de redondeo de su configuración. */
@@ -184,6 +186,7 @@ export function crearEntorno(o: OpcionesEntorno): Entorno {
     tenantDelHost: crearLectorDominios(o.firestore, ahora),
     comercialDelTenant,
     logoDelNegocio: crearLogoDelNegocio({ db, modulosDelTenant: lectoresModulos.modulos, baseMedios: o.mediosBaseUrl ?? '', avisar: (m, d) => logger.warn(m, d) }),
+    nombreDelNegocio: crearNombreDelNegocio({ db, modulosDelTenant: lectoresModulos.modulos, comercialDelTenant, avisar: (m, d) => logger.warn(m, d) }),
     redondeoDelTenant,
     reportesPos: crearPuertoReportesPos(o.firestore as unknown as FirestoreReportes, async (t) => monedaCostoDe(await comercialDelTenant(t))),
     depsPos: async (tenantId) => ({

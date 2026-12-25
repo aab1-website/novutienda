@@ -2,6 +2,7 @@ import type { JSX } from 'preact';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import type { ClienteApi } from '../api/cliente.js';
 import type { AlmacenSubidas } from '../subidas/almacen.js';
+import type { ServicioMarca } from '../util/marca.js';
 import type { Sesion, UsuarioSesion } from '../sesion/sesion.js';
 import { ITEMS_MENU, menuPara, parsearRuta, puedeVer, rutaPorOmision, type ModulosActivos } from '../util/menu.js';
 import { BotonAyuda } from './ayuda.js';
@@ -205,7 +206,7 @@ function Pantalla({ seccion, sub }: { seccion: string; sub: string }): JSX.Eleme
   return Componente === undefined ? <Cargando /> : <Componente sub={sub} />;
 }
 
-export function App(p: { sesion: Sesion; api: ClienteApi; almacen: AlmacenSubidas }): JSX.Element {
+export function App(p: { sesion: Sesion; api: ClienteApi; almacen: AlmacenSubidas; marca?: ServicioMarca | undefined }): JSX.Element {
   const usuario = useUsuario(p.sesion);
   return (
     <ProveedorAvisos reiniciarCon={usuario?.uid}>
@@ -214,7 +215,7 @@ export function App(p: { sesion: Sesion; api: ClienteApi; almacen: AlmacenSubida
   );
 }
 
-function AppInterna({ sesion, api, almacen, usuario }: { sesion: Sesion; api: ClienteApi; almacen: AlmacenSubidas; usuario: UsuarioSesion | null }): JSX.Element {
+function AppInterna({ sesion, api, almacen, marca, usuario }: { sesion: Sesion; api: ClienteApi; almacen: AlmacenSubidas; marca?: ServicioMarca | undefined; usuario: UsuarioSesion | null }): JSX.Element {
   const [vencida, setVencida] = useState(false);
   const rutaGuardada = useRef('');
   const yaVencida = useRef(false);
@@ -293,7 +294,7 @@ function AppInterna({ sesion, api, almacen, usuario }: { sesion: Sesion; api: Cl
   }, [principalListo, ruta.seccion]);
 
   // D9: un ingreso con contraseña deja una entrada en la auditoría (sin IP). Si falla, el ingreso sigue igual.
-  if (usuario === null || contexto === null) return <Login sesion={sesion} nombre={NOMBRE_APP} motivo={vencida ? 'vencida' : undefined} alIngresar={() => void api.llamar('registrarInicioSesion', {}).catch(() => undefined)} />;
+  if (usuario === null || contexto === null) return <Login sesion={sesion} nombre={NOMBRE_APP} marca={marca} motivo={vencida ? 'vencida' : undefined} alIngresar={() => void api.llamar('registrarInicioSesion', {}).catch(() => undefined)} />;
 
   const menu = menuPara(usuario.rol, modulos);
   const existe = ruta.seccion === '' || ITEMS_MENU.some((i) => i.id === ruta.seccion);

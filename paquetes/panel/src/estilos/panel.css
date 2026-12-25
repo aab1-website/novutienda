@@ -128,6 +128,10 @@ legend { padding: 0 6px; font-weight: 700; }
 
 .login { min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 24px; }
 .login-caja { width: 100%; max-width: 420px; display: flex; flex-direction: column; gap: 12px; margin: 0; }
+.login-marca { display: flex; flex-direction: column; align-items: center; gap: 8px; text-align: center; }
+.login-marca img { width: 96px; height: 96px; object-fit: contain; border-radius: 12px; }
+.login-marca-nombre { margin: 0; font-size: 1.125rem; font-weight: 700; overflow-wrap: anywhere; }
+.login-marca + h1, .login-marca + h1 + p { text-align: center; }
 
 .terminal { display: grid; grid-template-columns: 1fr; gap: 20px; }
 @media (min-width: 960px) { .terminal { grid-template-columns: 3fr 2fr; align-items: start; } }

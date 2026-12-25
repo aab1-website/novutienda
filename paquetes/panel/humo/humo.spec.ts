@@ -70,6 +70,17 @@ for (const esquema of ESQUEMAS) {
       expect(v.peticiones.filter((u) => !hostPropio(u))).toEqual([]);
     });
 
+    test('inicio de sesión con la marca del comercio: logo y nombre visibles, accesible y sin peticiones externas', async ({ page }) => {
+      const v = vigilar(page);
+      await page.goto('/?marca');
+      await expect(page.getByText('Tienda de Ejemplo')).toBeVisible();
+      await expect(page.locator('.login-marca img')).toBeVisible();
+      await expect(page.getByRole('heading', { name: 'Panel de gestión' })).toBeVisible();
+      await sinViolaciones(page, 'inicio de sesión con marca');
+      expect(v.errores).toEqual([]);
+      expect(v.peticiones.filter((u) => !hostPropio(u))).toEqual([]);
+    });
+
     test('flujo de venta completo: turno, terminal, descuento, cobro con cambio, recibo, cierre', async ({ page }) => {
       const v = vigilar(page);
       await entrar(page, 'caj');

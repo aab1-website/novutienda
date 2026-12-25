@@ -19,7 +19,7 @@ Elija una pantalla en el «Índice». Allí aparecen solo las pantallas que uste
 
 ## Cómo entrar al panel
 
-1. Abra la dirección del panel en el navegador. Verá una tarjeta con el título «Panel de gestión» y la frase «Inicie sesión con su correo verificado y su contraseña.»
+1. Abra la dirección del panel en el navegador. Verá una tarjeta con el título «Panel de gestión» y la frase «Inicie sesión con su correo verificado y su contraseña.» Si su comercio tiene su propia instalación, arriba aparecen también su logo y su nombre.
 2. Escriba su correo en «Correo» y su contraseña en «Contraseña».
 3. Si quiere ver lo que escribió en la contraseña, pulse «Mostrar contraseña». El mismo botón pasa a decir «Ocultar contraseña».
 4. Pulse «Entrar». El botón no se activa hasta que haya escrito las dos cosas.
