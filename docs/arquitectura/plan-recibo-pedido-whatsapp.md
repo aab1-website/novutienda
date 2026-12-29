@@ -28,7 +28,7 @@ Leí el código, pero no ejecuté pruebas. `pnpm zonas` da hoy 0 cruces y 0 arch
     totalCentavos,                              // = Σ cantidad × precio; si no, 400
     cliente?: {nombre?, celular?},
     preciosAceptados?: true,
-    parecidas?: {unirA: ventaId} | {distintaDe: [ventaId, …]}   // 1 a 10
+    parecidas?: {unirA: ventaId} | {ninguna: true, vistasHasta: ISO 8601 UTC}
   } }
 ```
 
@@ -37,13 +37,18 @@ Leí el código, pero no ejecuté pruebas. `pnpm zonas` da hoy 0 cruces y 0 arch
 - **Sin `venta` (NovuChat viejo):** mismo comportamiento y misma respuesta que hoy, sin recibo.
 - La moneda debe ser la de venta de un mercado declarado; si no, 400 `moneda-no-admitida`.
 - Celular sin nombre: el cliente figura como «Cliente de WhatsApp».
+- `cliente.nombre`: 1 a 80 caracteres. `cliente.celular`: solo dígitos, 8 a 15, con o sin código de país; se guarda como llega.
+- `mismoTelefono` compara solo dígitos, tras quitar 591 (si quedan 8), 549 o 54 (si quedan 10). Solo sirve para ordenar y mostrar; nunca une por sí solo.
+- El total es solo de productos: el envío no está incluido y el recibo no lo muestra. Tampoco se compara con el monto cobrado por QR.
 
 **La consulta de la venta parecida va dentro de confirmar, no en otro endpoint.** Así no se puede omitir y no hay una ruta firmada nueva.
 
 1. Si `nc-<pedidoId>` ya existe, responde `repetida` sin buscar parecidas.
 2. Si no existe, busca parecidas antes de la transacción, porque las transacciones no admiten consultas.
-3. Si hay candidatas que no vienen en `distintaDe`, responde 409 y no escribe nada.
-4. NovuChat pregunta y repite la llamada con `unirA` o `distintaDe`.
+3. Si hay candidatas, responde 409 con `vistasHasta` (hora del servidor tomada antes de buscar) y no escribe nada. Esto va ANTES de revisar precio y stock.
+4. NovuChat pregunta y repite la llamada con `unirA` o con `ninguna` y el mismo `vistasHasta`.
+5. Con `ninguna`, solo se vuelve a preguntar por ventas posteriores a `vistasHasta`. Un valor futuro se rechaza con 400.
+6. Con `unirA` no se revisan precio ni stock, y `formaPago`, `precios` y `cliente` se ignoran: valen los del recibo de caja. La venta elegida sí debe cumplir el criterio de parecida.
 
 **Criterio de parecida:**
 - Venta de caja confirmada en los últimos 7 días, sin pedido unido.
@@ -55,14 +60,16 @@ Leí el código, pero no ejecuté pruebas. `pnpm zonas` da hoy 0 cruces y 0 arch
 
 | Estado | Cuerpo |
 |---|---|
-| 200 | `{ok, operacionId, repetida, recibo:{numero, ventaId, unido}\|null, motivoSinRecibo?}`; las dos últimas claves solo si llegó `venta` |
-| 409 `venta-parecida` | `{ok:false, error, parecidas:[{ventaId, numero, fecha, moneda, totalCentavos, exacta, mismoTelefono, items:[{productoId, nombre, cantidad}], totalItems}]}` |
+| 200 | `{ok, operacionId, repetida, recibo:{numero, ventaId, unido, formaPago, moneda, totalCentavos}\|null, motivoSinRecibo?}`; las dos últimas claves solo si llegó `venta` |
+| 409 `venta-parecida` | `{ok:false, error, vistasHasta, totalParecidas, parecidas:[{ventaId, numero, fecha, moneda, totalCentavos, exacta, mismoTelefono, items:[{productoId, nombre, cantidad}], totalItems}]}` |
 | 409 `precio-fuera-de-rango` | `{ok:false, error, lineas:[{productoId, enviadoCentavos, listaCentavos\|null}]}` |
 | 409 `venta-no-unible` | `motivo`: `inexistente`, `anulada`, `ya-unida`, `no-coincide` |
 | 503 `sin_cotizacion` | No escribe nada; se reintenta |
 | Resto | 400, 401, `stock-insuficiente` y `pedido-anulado`, igual que hoy |
 
 - En `parecidas`, 10 ítems por candidata y nombres de 80 caracteres: NovuChat lee solo 16 KB de un 409 (`confirmarExterno.ts:82`). Nunca viajan nombre ni teléfono del cliente.
+- `totalParecidas` cuenta todas las candidatas, aunque solo viajen 3: la pantalla debe decir si hay más.
+- `recibo` trae siempre lo REGISTRADO, también con `repetida: true` y en pedidos unidos. En un recibo de caja unido, `formaPago` puede ser además `credito` o `mixto`.
 - `motivoSinRecibo`: `modulo-apagado` (POS apagado), `configuracion-no-soportada` (comercio que exige eventos v2, `contexto.ts:51`) o `confirmado-sin-venta` (ya estaba confirmado por un NovuChat viejo). En los dos primeros descuenta stock como hoy.
 - POS arrastra Recibos (`pos/manifiesto.ts:71`), así que basta comprobar POS.
 
@@ -76,7 +83,7 @@ El cuerpo no cambia. El 200 agrega `recibo:{numero, unido}` si lo hay. NovuChat 
 
 ### Orden de despliegue
 1. NovuTienda en staging y luego en las dos producciones. Probar con un cuerpo viejo.
-2. NovuChat con una bandera por comercio, apagada, como `notaANovuTienda` (`confirmarExterno.ts:140`).
+2. NovuChat con una bandera por comercio, apagada, `config/pedidos.ventaANovuTienda === true`, como `notaANovuTienda` (`confirmarExterno.ts:140`).
 3. Encender comercio por comercio.
 
 Para volver atrás, se apaga primero la bandera.
@@ -159,6 +166,7 @@ Un PR en NovuTienda, con commits por zona y en este orden.
 - Una venta de caja hecha entre la consulta y la confirmación no se detecta; la ventana es de segundos.
 - Los productos muy vendidos darán avisos falsos. Los 7 días y el 20 % quedan como constantes ajustables.
 - Los vendedores no verán estos recibos, porque solo ven los de sus ventas (`llamadas/recibos.ts:58`). Sí los ven supervisor y administrador.
+- Si se anula en caja una venta unida, NovuChat no se entera y sigue mostrando ese número (límite conocido).
 - Los pedidos unidos no saldrán en «Pedidos por estado», que parte de los movimientos (`llamadas/inventarios.ts:323`). Se ven en la venta.
 - Durante el despliegue, una función vieja descartaría un evento con claves nuevas. Por eso la bandera se enciende al final.
 
