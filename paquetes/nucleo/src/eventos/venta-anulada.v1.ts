@@ -1,6 +1,7 @@
 import {
   arreglo, cantidadPositiva, crearValidador, entero, errorSeriesLineas, medioPago, monedaOperativa, objeto, texto, type Fixtures,
 } from './esquema.js';
+import { errorOrigenPedido, esquemaOrigenPedido, type OrigenPedidoVenta } from './origen-venta.js';
 import type { MedioPagoVenta } from './venta-confirmada.v1.js';
 
 /** CONTRATO CONGELADO al terminar la ola 1c: un cambio incompatible exige un contrato v2. */
@@ -21,7 +22,7 @@ export interface ReembolsoVenta {
   readonly monto: number;
 }
 
-export interface DatosVentaAnuladaV1 {
+export interface DatosVentaAnuladaV1 extends OrigenPedidoVenta {
   readonly ventaId: string;
   /** Turno de la venta original. */
   readonly turnoId: string;
@@ -51,8 +52,11 @@ export const validarVentaAnuladaV1 = crearValidador<DatosVentaAnuladaV1>(
     lineas: arreglo(objeto({ productoId: texto, cantidad: cantidadPositiva, almacenId: texto, series: arreglo(texto) }), 1),
     reembolsos: arreglo(objeto({ medio: medioPago, moneda: monedaOperativa, monto: entero(1) })),
     turnoIdReembolso: texto,
+    ...esquemaOrigenPedido,
   },
   (d) => {
+    const o = errorOrigenPedido(d);
+    if (o !== null) return o;
     const medios = new Set<string>();
     for (const [i, r] of d.reembolsos.entries()) {
       if (r.medio === 'credito') return `datos.reembolsos[${i}].medio no puede ser crédito (no se reembolsa lo que no se cobró)`;
