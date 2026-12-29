@@ -1,5 +1,5 @@
 import { registrarAuditoria, type BaseDatosIdentidad, type ConfiguracionComercial } from '@novutienda/nucleo';
-import { mercadoDeMoneda } from './calculo.js';
+import { monedaDeCuentaAdmitida } from './calculo.js';
 import { ErrorProforma } from './errores.js';
 import type { SoloLectura } from './puertos.js';
 import { rutaCuentas } from './rutas.js';
@@ -20,7 +20,7 @@ export function validarCuentas(x: unknown): CuentaCobro[] {
     if (Object.keys(o).some((k) => !CLAVES.includes(k))) throw invalida(`${n}: tiene un campo no admitido`);
     if (typeof o['id'] !== 'string' || !ID_CUENTA.test(o['id'])) throw invalida(`${n}: identificador inválido`);
     const moneda = MONEDAS_PROFORMA.find((m) => m === o['moneda']);
-    if (moneda === undefined) throw invalida(`${n}: elija bolivianos o pesos argentinos`);
+    if (moneda === undefined) throw invalida(`${n}: elija bolivianos, pesos argentinos o dólares`);
     if (typeof o['activa'] !== 'boolean') throw invalida(`${n}: indique si está activa`);
     return {
       id: o['id'],
@@ -84,7 +84,7 @@ export async function guardarCuentas(
   exigirRol(actor, ['adm']);
   const cuentas = validarCuentas(entrada);
   // Una cuenta inactiva puede quedar en una moneda que el comercio dejó de vender; una activa, no.
-  for (const c of cuentas) if (c.activa) mercadoDeMoneda(deps.comercial, c.moneda);
+  for (const c of cuentas) if (c.activa && !monedaDeCuentaAdmitida(deps.comercial, c.moneda)) throw new ErrorProforma('moneda-no-ofrecida', 'El comercio no vende en esa moneda');
   const ruta = rutaCuentas(tenantId);
   return deps.db.runTransaction(async (tx) => {
     const previa = await leerCuentasEn(tx, tenantId);

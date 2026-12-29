@@ -8,6 +8,7 @@ import { entornoListo, T, UUID, type Entorno } from '../integracion/entorno.js';
 export const CUENTAS: readonly CuentaCobro[] = [
   { id: 'cta-bob', titular: 'Titular Ficticio Uno', banco: 'Banco de Prueba', numero: '0000-1111-2222', moneda: 'BOB', activa: true },
   { id: 'cta-ars', titular: 'Titular Ficticio Dos', banco: 'Banco Inventado', numero: 'alias.de.prueba', moneda: 'ARS', activa: true },
+  { id: 'cta-usd', titular: 'Titular Ficticio Cuatro', banco: 'Banco Dolarizado', numero: '5555-6666', moneda: 'USD', activa: true },
   { id: 'cta-baja', titular: 'Titular Ficticio Tres', banco: 'Banco Cerrado', numero: '9999-0000', moneda: 'BOB', activa: false },
 ];
 

@@ -89,6 +89,37 @@ describe('emitir', () => {
   });
 });
 
+describe('en dólares', () => {
+  const usd = (n: number, mercado: string, cuentaId: string) => pedido(n, { moneda: 'USD', mercado, cuentaId });
+  it('acepta una cuenta en dólares o en la moneda de ese país, y ninguna otra', async () => {
+    expect((await emitirProforma(x.deps, T, sup, usd(1, 'BO', 'cta-usd'))).proforma).toMatchObject({ moneda: 'USD', mercado: 'BO', cotizacion: null, cuenta: { moneda: 'USD' } });
+    expect((await emitirProforma(x.deps, T, sup, usd(2, 'BO', 'cta-bob'))).proforma.cuenta.moneda).toBe('BOB');
+    expect((await emitirProforma(x.deps, T, sup, usd(3, 'AR', 'cta-ars'))).proforma.cuenta.moneda).toBe('ARS');
+    for (const [m, c] of [['BO', 'cta-ars'], ['AR', 'cta-bob'], ['BO', 'cta-baja']] as const) await expect(emitirProforma(x.deps, T, sup, usd(4, m, c))).rejects.toMatchObject({ codigo: 'cuenta-inexistente' });
+    await expect(emitirProforma(x.deps, T, sup, pedido(5, { cuentaId: 'cta-usd' }))).rejects.toMatchObject({ codigo: 'cuenta-inexistente' });
+  });
+  it('el mismo identificador con otro país es otra cotización', async () => {
+    await emitirProforma(x.deps, T, sup, usd(1, 'BO', 'cta-usd'));
+    await expect(emitirProforma(x.deps, T, sup, usd(1, 'AR', 'cta-usd'))).rejects.toMatchObject({ codigo: 'request-en-uso' });
+  });
+});
+
+describe('precio cambiado por el administrador', () => {
+  const lineas = [{ productoId: 'lapiz', cantidad: 2, precioUnitario: 6000 }, { productoId: 'celular', cantidad: 1 }];
+  it('queda en la cotización y en la auditoría con el precio de lista, y no toca el producto', async () => {
+    const antes = JSON.stringify(doc(x.e, T, 'productos/lapiz'));
+    const { proforma } = await emitirProforma(x.deps, T, adm, pedido(1, { lineas }));
+    expect(proforma).toMatchObject({ total: 82_000, emisor: { uid: 'u-adm', rol: 'adm' }, lineas: [{ precioUnitario: 6000, precioLista: 7000 }, { precioUnitario: 70_000 }] });
+    expect(JSON.stringify(doc(x.e, T, 'productos/lapiz'))).toBe(antes);
+    const aud = x.e.db.coleccion(`tenants/${T}/auditoria`).filter((a) => a.datos['accion'] === 'proformas.emitir');
+    expect(aud[0]?.datos).toMatchObject({ uid: 'u-adm', resumenDespues: { preciosCambiados: [{ productoId: 'lapiz', lista: 7000, cotizado: 6000 }] } });
+  });
+  it('el supervisor no puede emitirla y no gasta número', async () => {
+    await expect(emitirProforma(x.deps, T, sup, pedido(1, { lineas }))).rejects.toMatchObject({ codigo: 'no-autorizado' });
+    expect((await emitirProforma(x.deps, T, sup, pedido(2))).proforma.numero).toBe(1);
+  });
+});
+
 describe('permisos y aislamiento', () => {
   it('el vendedor no puede ver opciones, calcular, emitir ni leer', async () => {
     const { proforma } = await emitirProforma(x.deps, T, sup, pedido(1));

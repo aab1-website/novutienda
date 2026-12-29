@@ -1,4 +1,4 @@
-import { aplicarDescuento, calcular, monedasOfrecidas } from '@novutienda/proformas';
+import { aplicarDescuento, calcular, variantesOfrecidas } from '@novutienda/proformas';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { adm, altaProducto, producto, sup, T } from '../integracion/entorno.js';
 import { listo, topes, type EntornoProformas } from './ayudas.js';
@@ -73,9 +73,58 @@ describe('cálculo de la cotización', () => {
     const deps = { ...x.deps, catalogo: { leerProducto: () => Promise.resolve({ nombre: 'Sin precio', activo: true, preciosBase: {} }) } };
     await expect(calcular(deps, T, sup, { moneda: 'BOB', lineas })).rejects.toMatchObject({ codigo: 'sin-precio' });
   });
-  it('ofrece solo las monedas que el comercio vende', () => {
+  it('ofrece las monedas en que el comercio vende y un dólar por cada mercado con precio base en dólares', () => {
     const c = x.deps.comercial;
-    expect(monedasOfrecidas(c)).toEqual(['BOB', 'ARS']);
-    expect(monedasOfrecidas({ ...c, mercados: c.mercados.filter((m) => m.monedaVenta === 'ARS') })).toEqual(['ARS']);
+    const claves = (y: typeof c) => variantesOfrecidas(y).map((v) => `${v.moneda}-${v.mercado}:${v.monedasCuenta.join('+')}`);
+    expect(claves(c)).toEqual(['BOB-BO:BOB', 'ARS-AR:ARS', 'USD-BO:USD+BOB', 'USD-AR:USD+ARS']);
+    expect(claves({ ...c, mercados: c.mercados.filter((m) => m.monedaVenta === 'ARS') })).toEqual(['ARS-AR:ARS', 'USD-AR:USD+ARS']);
+    expect(claves({ ...c, mercados: c.mercados.slice(0, 1).map((m) => ({ ...m, monedaBase: 'BOB', tipoCambio: null })) })).toEqual(['BOB-BO:BOB']);
+    const peru = { ...c.mercados[0], id: 'PE', nombre: 'Perú', monedaVenta: 'PEN' } as (typeof c.mercados)[number];
+    expect(claves({ ...c, mercados: [peru] })).toEqual(['USD-PE:USD']);
+  });
+});
+
+describe('dólares por país', () => {
+  const preciosBase = { BO: 10.55, AR: 12.4 };
+  const conPrecios = (precios: Readonly<Record<string, number>>) => ({ ...x.deps, catalogo: { leerProducto: () => Promise.resolve({ nombre: 'Ficticio', activo: true, preciosBase: precios }) } });
+  const usd = (mercado?: string) => ({ moneda: 'USD' as const, ...(mercado !== undefined ? { mercado } : {}), lineas: [{ productoId: 'lapiz', cantidad: 3 }] });
+  it('usa el precio en dólares de cada país, al centavo y sin tipo de cambio', async () => {
+    expect(await calcular(conPrecios(preciosBase), T, sup, usd('BO'))).toMatchObject({ mercado: 'BO', moneda: 'USD', cotizacion: null, total: 3165 });
+    expect(await calcular(conPrecios(preciosBase), T, sup, usd('AR'))).toMatchObject({ mercado: 'AR', moneda: 'USD', cotizacion: null, total: 3720 });
+  });
+  it('exige el país y rechaza uno que el comercio no tiene', async () => {
+    for (const m of [undefined, 'PE']) await expect(calcular(x.deps, T, adm, usd(m))).rejects.toMatchObject({ codigo: 'moneda-no-ofrecida' });
+    await expect(calcular(x.deps, T, adm, { ...usd('AR'), moneda: 'BOB' })).rejects.toMatchObject({ codigo: 'moneda-no-ofrecida' });
+  });
+  it('sin precio en ese país no se cotiza', async () => {
+    for (const p of [{ BO: 10 }, { BO: 10, AR: 0 }]) await expect(calcular(conPrecios(p), T, sup, usd('AR'))).rejects.toMatchObject({ codigo: 'sin-precio' });
+  });
+});
+
+describe('precio a discreción del administrador', () => {
+  const con = (precioUnitario: number) => ({ moneda: 'BOB' as const, lineas: [{ productoId: 'lapiz', cantidad: 2, precioUnitario }, { productoId: 'celular', cantidad: 1 }] });
+  it('más alto o más bajo, sin tope: recalcula todo y guarda el de lista', async () => {
+    topes(x.e, 500, 0);
+    const bajo = await calcular(x.deps, T, adm, con(1));
+    expect(bajo).toMatchObject({ subtotal: 70_002, total: 70_002, lineas: [{ precioUnitario: 1, precioLista: 7000, total: 2 }, { precioUnitario: 70_000 }] });
+    expect(bajo.lineas[1]).not.toHaveProperty('precioLista');
+    expect((await calcular(x.deps, T, adm, con(9000))).total).toBe(88_000);
+  });
+  it('escribir el mismo precio de lista no cuenta como cambio', async () => {
+    expect((await calcular(x.deps, T, adm, con(7000))).lineas[0]).not.toHaveProperty('precioLista');
+  });
+  it('el descuento se aplica sobre el precio cambiado', async () => {
+    expect(await calcular(x.deps, T, adm, { ...con(5000), descuento: { tipo: 'porcentaje', bp: 1000 } })).toMatchObject({ subtotal: 80_000, descuento: { monto: 8000 }, total: 72_000 });
+  });
+  it('el supervisor no puede, aunque mande el mismo precio de lista', async () => {
+    for (const n of [1, 7000]) await expect(calcular(x.deps, T, sup, con(n))).rejects.toMatchObject({ codigo: 'no-autorizado' });
+  });
+  it.each([0, -1, 1.5, Number.NaN, 100_000_000_001])('rechaza el precio %s', async (n) => {
+    await expect(calcular(x.deps, T, adm, con(n))).rejects.toMatchObject({ codigo: 'entrada-invalida' });
+  });
+  it('permite cotizar un producto sin precio de lista, pero no uno sin existencias', async () => {
+    const deps = { ...x.deps, catalogo: { leerProducto: () => Promise.resolve({ nombre: 'Sin precio', activo: true, preciosBase: {} }) } };
+    expect((await calcular(deps, T, adm, { moneda: 'USD', mercado: 'AR', lineas: [{ productoId: 'lapiz', cantidad: 1, precioUnitario: 500 }] })).lineas[0]).toMatchObject({ precioUnitario: 500, precioLista: null });
+    await expect(calcular(x.deps, T, adm, { moneda: 'BOB', lineas: [{ productoId: 'lapiz', cantidad: 16, precioUnitario: 500 }] })).rejects.toMatchObject({ codigo: 'sin-existencias' });
   });
 });

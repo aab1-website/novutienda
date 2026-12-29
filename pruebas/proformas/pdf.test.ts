@@ -243,3 +243,16 @@ describe('PDF de la cotización: páginas y desbordes', () => {
     for (const e of paginasDe(pdf).flat()) expect(e.y).toBeGreaterThan(20);
   });
 });
+
+describe('dólares y precio cambiado', () => {
+  it('muestra los importes en USD y la moneda de la cuenta, sin desbordes con el importe máximo', () => {
+    const pdf = generarPdfProforma(proforma({ moneda: 'USD', lineas: [lineaDe(1, { precioUnitario: MAXIMO, total: MAXIMO })], subtotal: MAXIMO, total: MAXIMO }), null);
+    expect(textos(pdf)).toEqual(expect.arrayContaining(['USD 1.000.000.000,00', 'Bolivianos (Bs)']));
+    sinDesbordes(pdf);
+    expect(textos(generarPdfProforma(proforma({ cuenta: { id: 'c', titular: 'T', banco: 'B', numero: '1', moneda: 'USD' } }), null))).toContain('Dólares (USD)');
+  });
+  it('el cliente ve solo el precio nuevo: el PDF es idéntico con o sin precio de lista', () => {
+    const con = generarPdfProforma(proforma({ lineas: [lineaDe(1, { precioLista: 99_999 })] }), null);
+    expect(latin(con)).toBe(latin(generarPdfProforma(proforma({ lineas: [lineaDe(1)] }), null)));
+  });
+});

@@ -1,7 +1,7 @@
 import { esFechaCivil, fechaEnZona, sumarDias } from '@novutienda/nucleo';
 import {
   MONEDAS_PROFORMA, type CalculoProforma, type CuentaCobro, type DescuentoAplicado, type LineaProforma, type MonedaProforma,
-  type PedidoCalculo, type PedidoProforma, type Proforma,
+  type PedidoCalculo, type PedidoProforma, type Proforma, type VarianteProforma,
 } from '../../api/tipos.js';
 import { precioDeVentaMercado } from '../../util/precio.js';
 import { auditar, exigirRol, fallo, type Contexto, type EstadoDoble } from '../estado.js';
@@ -43,12 +43,19 @@ export function estadoProformaDoble(e: EstadoDoble): EstadoProformaDoble {
 type Obj = Record<string, unknown>;
 const invalida = (m: string): Error => fallo('entrada-invalida', m);
 
-function monedasOfrecidas(c: Contexto): MonedaProforma[] {
-  return MONEDAS_PROFORMA.filter((m) => c.e.comercial.mercados.some((x) => x.monedaVenta === m));
+function variantes(c: Contexto): VarianteProforma[] {
+  return MONEDAS_PROFORMA.flatMap((moneda) => {
+    const ms = c.e.comercial.mercados;
+    return (moneda === 'USD' ? ms.filter((m) => m.monedaBase === 'USD') : ms.filter((m) => m.monedaVenta === moneda).slice(0, 1)).map((m) => ({
+      moneda, mercado: m.id, nombreMercado: m.nombre, monedasCuenta: [moneda, ...MONEDAS_PROFORMA.filter((x) => x !== moneda && x === m.monedaVenta)],
+    }));
+  });
 }
+const cuentaAdmitida = (c: Contexto, moneda: MonedaProforma): boolean => variantes(c).some((v) => v.monedasCuenta.includes(moneda));
 
-function mercadoDe(c: Contexto, moneda: unknown): Contexto['e']['comercial']['mercados'][number] {
-  const m = monedasOfrecidas(c).includes(moneda as MonedaProforma) ? c.e.comercial.mercados.find((x) => x.monedaVenta === moneda) : undefined;
+function mercadoDe(c: Contexto, moneda: unknown, id?: string): Contexto['e']['comercial']['mercados'][number] {
+  const v = variantes(c).find((x) => x.moneda === moneda && (id === undefined ? x.moneda !== 'USD' : x.mercado === id));
+  const m = v === undefined ? undefined : c.e.comercial.mercados.find((x) => x.id === v.mercado);
   if (m === undefined) throw fallo('moneda-no-ofrecida', 'El comercio no vende en esa moneda');
   return m;
 }
@@ -71,10 +78,11 @@ function descuentoDe(subtotal: number, p: PedidoCalculo, topeBp: number): Descue
 }
 
 function calcular(c: Contexto, p: PedidoCalculo): CalculoProforma {
-  const mercado = mercadoDe(c, p.moneda);
+  const mercado = mercadoDe(c, p.moneda, p.mercado);
+  if (c.rol !== 'adm' && p.lineas.some((l) => l.precioUnitario !== undefined)) throw fallo('no-autorizado', 'Solo el administrador puede cambiar los precios de una cotización');
   if (!Array.isArray(p.lineas) || p.lineas.length < 1 || p.lineas.length > MAX_LINEAS) throw invalida(`La cotización debe tener entre 1 y ${String(MAX_LINEAS)} productos`);
   if (new Set(p.lineas.map((l) => l.productoId)).size !== p.lineas.length) throw invalida('Hay un producto repetido: junte las cantidades en una sola línea');
-  const cot = mercado.tieneTipoCambio ? (c.e.cotizaciones[mercado.id] ?? null) : null;
+  const cot = p.moneda !== 'USD' && mercado.tieneTipoCambio ? (c.e.cotizaciones[mercado.id] ?? null) : null;
   let subtotal = 0;
   const lineas: LineaProforma[] = p.lineas.map((l) => {
     if (!Number.isInteger(l.cantidad) || l.cantidad < 1 || l.cantidad > MAX_CANTIDAD) throw invalida('La cantidad debe ser un número entero mayor que cero');
@@ -85,11 +93,15 @@ function calcular(c: Contexto, p: PedidoCalculo): CalculoProforma {
     // Como el servidor: cuenta lo que hay en todos los almacenes, aunque un conteo lo oculte en pantalla. Sin `stockTotal` no controla.
     const hay = Object.values(prod.existencias).reduce((a: number, x) => a + (x ?? 0), 0);
     if (prod.stockTotal !== undefined && l.cantidad > hay) throw fallo('sin-existencias', `No hay existencias suficientes de «${prod.nombre}» para cotizar esa cantidad`);
-    const precio = precioDeVentaMercado(prod.precioUSD[mercado.id.toLowerCase()] ?? 0, mercado, cot, c.e.redondeo);
-    if (precio.tipo !== 'precio') throw fallo('sin-precio', `El producto «${prod.nombre}» no tiene precio en ${mercado.nombre}`);
-    const total = precio.centavos * l.cantidad;
+    const base = prod.precioUSD[mercado.id.toLowerCase()] ?? 0;
+    const deVenta = p.moneda === 'USD' ? undefined : precioDeVentaMercado(base, mercado, cot, c.e.redondeo);
+    const lista = deVenta === undefined ? (base > 0 ? base : null) : deVenta.tipo === 'precio' ? deVenta.centavos : null;
+    if (l.precioUnitario !== undefined && (!Number.isSafeInteger(l.precioUnitario) || l.precioUnitario < 1)) throw invalida('El precio debe ser un monto mayor que cero');
+    const precioUnitario = l.precioUnitario ?? lista;
+    if (precioUnitario === null) throw fallo('sin-precio', `El producto «${prod.nombre}» no tiene precio en ${mercado.nombre}`);
+    const total = precioUnitario * l.cantidad;
     subtotal += total;
-    return { productoId: l.productoId, codigo: prod.sku, nombre: prod.nombre, unidad, cantidad: l.cantidad, precioUnitario: precio.centavos, total };
+    return { productoId: l.productoId, codigo: prod.sku, nombre: prod.nombre, unidad, cantidad: l.cantidad, precioUnitario, ...(precioUnitario !== lista ? { precioLista: lista } : {}), total };
   });
   const descuento = descuentoDe(subtotal, p, tope(c));
   if (p.envio !== undefined && (!Number.isSafeInteger(p.envio) || p.envio < 0)) throw invalida('El monto de envío no es válido');
@@ -117,14 +129,14 @@ function emitir(c: Contexto, p: PedidoProforma): { proforma: Proforma; repetida:
     if (previa.huella !== huella) throw fallo('request-en-uso', 'Ya existe otra cotización con ese identificador; vuelva a empezar');
     return { proforma: previa.proforma, repetida: true };
   }
-  const mercado = mercadoDe(c, p.moneda);
+  const mercado = mercadoDe(c, p.moneda, p.mercado);
   const fecha = fechaEnZona(c.ahora, mercado.zonaHoraria ?? 'America/La_Paz');
   if (!Number.isInteger(p.validezDias) || p.validezDias < 1 || p.validezDias > MAX_VALIDEZ_DIAS) throw invalida(`La validez debe ser de 1 a ${String(MAX_VALIDEZ_DIAS)} días`);
   if (p.cliente.nombre.trim() === '') throw invalida('Nombre del cliente: complete este dato');
   if (p.ejecutivo.nombre.trim() === '') throw invalida('Nombre del ejecutivo comercial: complete este dato');
   if (p.entrega?.fecha !== undefined && (!esFechaCivil(p.entrega.fecha) || p.entrega.fecha < fecha)) throw invalida('La fecha de entrega no puede ser anterior a hoy');
-  const cuenta = s.cuentas.find((x) => x.id === p.cuentaId && x.activa && x.moneda === p.moneda);
-  if (cuenta === undefined) throw fallo('cuenta-inexistente', 'Elija una cuenta de cobro activa en la moneda de la cotización');
+  const cuenta = s.cuentas.find((x) => x.id === p.cuentaId && x.activa && (x.moneda === p.moneda || x.moneda === mercado.monedaVenta));
+  if (cuenta === undefined) throw fallo('cuenta-inexistente', 'Elija una cuenta de cobro activa que sirva para esta cotización');
   const calculo = calcular(c, p);
   if (p.totalVisto !== calculo.total) throw fallo('importes-cambiaron', 'Los importes cambiaron desde que los vio. Revise el nuevo total y vuelva a emitir');
   const proforma: Proforma = {
@@ -175,11 +187,11 @@ function guardarCuentas(c: Contexto, entrada: unknown, version: unknown): Obj {
   cuentas.forEach((x, i) => {
     const n = `Cuenta ${String(i + 1)}`;
     if (!/^[A-Za-z0-9-]{1,40}$/.test(x.id)) throw invalida(`${n}: identificador inválido`);
-    if (!MONEDAS_PROFORMA.includes(x.moneda)) throw invalida(`${n}: elija bolivianos o pesos argentinos`);
+    if (!MONEDAS_PROFORMA.includes(x.moneda)) throw invalida(`${n}: elija bolivianos, pesos argentinos o dólares`);
     for (const [valor, max] of [[x.titular, 120], [x.banco, 80], [x.numero, 40]] as const) {
       if (typeof valor !== 'string' || valor.trim() === '' || valor.length > max) throw invalida(`${n}: complete los datos`);
     }
-    if (x.activa) mercadoDe(c, x.moneda);
+    if (x.activa && !cuentaAdmitida(c, x.moneda)) throw fallo('moneda-no-ofrecida', 'El comercio no vende en esa moneda');
   });
   if (new Set(cuentas.map((x) => x.id)).size !== cuentas.length) throw invalida('Hay dos cuentas con el mismo identificador');
   const s = estadoProformaDoble(c.e);
@@ -195,8 +207,8 @@ const pdfDe = (p: Proforma): Obj => ({ pdfBase64: btoa(`%PDF-1.4\n% cotizacion d
 
 export const accionesProforma: Readonly<Record<string, (c: Contexto, d: Obj) => unknown>> = {
   'proformas.leerOpciones': (c) => ({
-    monedas: monedasOfrecidas(c),
-    cuentas: estadoProformaDoble(c.e).cuentas.filter((x) => x.activa && monedasOfrecidas(c).includes(x.moneda)),
+    variantes: variantes(c),
+    cuentas: estadoProformaDoble(c.e).cuentas.filter((x) => x.activa && cuentaAdmitida(c, x.moneda)),
     topeDescuentoBp: tope(c),
     negocio: negocio(c),
   }),
