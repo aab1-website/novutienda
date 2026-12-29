@@ -268,6 +268,12 @@ describe('consola.conciliar (diagnóstico en vivo, PR-13)', () => {
     expect(r.diferencias[0]).toMatchObject({ invariante: 'I1', objeto: 'venta v1' });
     expect(r.revisados).toEqual({ ventas: 1, turnos: 0, movimientos: 0, productos: 1 });
   });
+  it('de las ventas lee también el origen y el pedido (una venta por WhatsApp se concilia por su pedido)', async () => {
+    const pedidos: string[][] = [];
+    const db = { collection: () => ({ select: (...campos: string[]) => { pedidos.push(campos); return { limit: () => ({ get: async () => ({ docs: [] }) }) }; } }) };
+    await llamar(ctx(db));
+    expect(pedidos[0]).toEqual(expect.arrayContaining(['estado', 'lineas', 'turnoId', 'origen', 'pedidoId']));
+  });
   it('si una colección pasa el tope, no concilia (datos cortados darían diferencias falsas)', async () => {
     const muchas = Array.from({ length: 5_001 }, (_, i) => ({ id: `m${i}`, datos: { operacionId: 'x', productoId: 'p', ubicacionId: 't', delta: 1 } }));
     const r = (await llamar(ctx(fs({ movimientos: muchas })))) as { completo: boolean; diferencias: unknown[] };
