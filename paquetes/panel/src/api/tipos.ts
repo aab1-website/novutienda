@@ -439,6 +439,8 @@ export interface ResumenInventarioVista {
     readonly unidadesNetas: number;
     /** «A precio de lista» (D1), por moneda: confirmados menos anulados del período. */
     readonly aPrecioLista: readonly { readonly moneda: string; readonly confirmadoCentavos: number; readonly anuladoCentavos: number; readonly netoCentavos: number }[];
+    /** Pedidos con recibo, fuera de `aPrecioLista`; ausente si no hay (o el servidor no lo informa). */
+    readonly conVenta?: number;
     readonly sinValor: number;
     readonly parciales: number;
   };
@@ -607,8 +609,11 @@ export interface ReportePedidosVista extends BaseReporteInventario {
     readonly montoCentavos: number | null;
     readonly moneda: string | null;
     readonly parcial: boolean;
+    /** 1 si el pedido tiene recibo: va sin monto. */
+    readonly conVenta?: number;
   }[];
-  readonly porEstado: readonly { readonly estado: EstadoPedidoVista; readonly pedidos: number; readonly unidades: number }[];
+  /** `conVenta`: cuántos pedidos del grupo tienen recibo. */
+  readonly porEstado: readonly { readonly estado: EstadoPedidoVista; readonly pedidos: number; readonly unidades: number; readonly conVenta?: number }[];
   readonly aPrecioLista: ResumenInventarioVista['pedidosWhatsapp']['aPrecioLista'];
   readonly sinValor: number;
   readonly parciales: number;

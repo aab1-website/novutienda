@@ -71,6 +71,8 @@ export interface ResumenInventario {
     readonly unidadesNetas: number;
     /** «A precio de lista» (D1): por moneda, confirmados del período menos anulados del período. */
     readonly aPrecioLista: readonly MontoPorMoneda[];
+    /** Confirmaciones y anulaciones con recibo, fuera de `aPrecioLista` y de `sinValor`; ausente si no hay ninguna. */
+    readonly conVenta?: number;
     /** Pedidos del período sin valor de lista (anteriores a D1 o sin cotización/configuración). */
     readonly sinValor: number;
     /** Pedidos del período con alguna línea sin precio en el mercado (su total no la incluye). */
@@ -141,12 +143,16 @@ export function resumirPeriodoInventario(e: EntradaResumenInventario): ResumenIn
   let anulados = 0;
   let sinValor = 0;
   let parciales = 0;
+  let conVenta = 0;
   for (const op of e.operacionesPedido) {
     const anula = esAnulacionPedido(op.id);
     if (!anula && !esConfirmacionPedido(op.id)) continue;
     if (anula) anulados += 1;
     else confirmados += 1;
-    if (op.conVenta === true) continue;
+    if (op.conVenta === true) {
+      conVenta += 1;
+      continue;
+    }
     const v = leerValorLista(op.valorLista);
     if (v === 'sin-valor') {
       sinValor += 1;
@@ -166,6 +172,7 @@ export function resumirPeriodoInventario(e: EntradaResumenInventario): ResumenIn
     pedidosWhatsapp: {
       confirmados, anulados, rechazados: e.rechazados, unidadesConfirmadas, unidadesAnuladas, unidadesNetas: unidadesConfirmadas - unidadesAnuladas,
       aPrecioLista, sinValor, parciales,
+      ...(conVenta > 0 ? { conVenta } : {}),
     },
     ingresosMercaderia: {
       ingresos: operacionesIngreso.size,
@@ -659,11 +666,14 @@ export interface FilaPedido {
   readonly moneda: string | null;
   /** El valor de lista no incluye alguna línea sin precio. */
   readonly parcial: boolean;
+  /** 1 si el pedido tiene recibo (su monto está en las ventas, por eso va sin monto); ausente si no. */
+  readonly conVenta?: number;
 }
 
 export interface PedidosPorEstado {
   readonly filas: readonly FilaPedido[];
-  readonly porEstado: readonly { readonly estado: EstadoPedido; readonly pedidos: number; readonly unidades: number }[];
+  /** `conVenta`: cuántos pedidos del grupo tienen recibo; ausente si ninguno. */
+  readonly porEstado: readonly { readonly estado: EstadoPedido; readonly pedidos: number; readonly unidades: number; readonly conVenta?: number }[];
   /** Mismos números que `pedidosWhatsapp.aPrecioLista` del resumen (I6). */
   readonly aPrecioLista: readonly MontoPorMoneda[];
   readonly sinValor: number;
@@ -679,6 +689,7 @@ export function pedidosPorEstado(e: { readonly operaciones: readonly OperacionPe
     return {
       pedidoId: pedidoDeOperacion(o.id), fechaMs: o.fechaMs, estado: esAnulacionPedido(o.id) ? 'anulado' : 'confirmado', unidades: o.unidades,
       montoCentavos: v === 'sin-valor' ? null : v.totalCentavos, moneda: v === 'sin-valor' ? null : v.moneda, parcial: v !== 'sin-valor' && v.parcial,
+      ...(o.conVenta === true ? { conVenta: 1 } : {}),
     };
   });
   const vistos = new Set<string>();
@@ -690,7 +701,8 @@ export function pedidosPorEstado(e: { readonly operaciones: readonly OperacionPe
   filas.sort((a, b) => a.fechaMs - b.fechaMs || a.pedidoId.localeCompare(b.pedidoId));
   const total = (s: EstadoPedido) => {
     const f = filas.filter((x) => x.estado === s);
-    return { estado: s, pedidos: f.length, unidades: f.reduce((n, x) => n + x.unidades, 0) };
+    const conVenta = f.filter((x) => x.conVenta !== undefined).length;
+    return { estado: s, pedidos: f.length, unidades: f.reduce((n, x) => n + x.unidades, 0), ...(conVenta > 0 ? { conVenta } : {}) };
   };
   return { filas, porEstado: [total('confirmado'), total('anulado'), total('rechazado')], aPrecioLista: resumen.aPrecioLista, sinValor: resumen.sinValor, parciales: resumen.parciales };
 }

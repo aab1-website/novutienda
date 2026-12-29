@@ -16,6 +16,8 @@ export interface TablaReporte {
 
 export const TEXTO_OCULTO = 'Oculto';
 const SIN_COSTO = 'Sin costo';
+/** Celda de monto de un pedido con recibo: su importe está en las ventas. */
+export const CON_RECIBO = 'Con recibo';
 const oculto = (v: number | null): CeldaReporte => (v === null ? TEXTO_OCULTO : v);
 const monto = (centavos: number | null | undefined, moneda: string): CeldaReporte => (centavos === null || centavos === undefined ? '' : formatearMonto(centavos, moneda));
 const fecha = (ms: number | null): string => (ms === null ? '' : fechaHoraLocal(ms));
@@ -103,7 +105,7 @@ export function tablaReporteInventario(v: ReporteInventarioVista): TablaReporte 
     case 'pedidos':
       return {
         encabezados: ['Pedido', 'Fecha', 'Estado', 'Unidades', 'Monto a precio de lista'],
-        filas: v.filas.map((f) => [f.pedidoId, fecha(f.fechaMs), NOMBRE_ESTADO_PEDIDO[f.estado], f.unidades, f.montoCentavos === null || f.moneda === null ? '' : `${formatearMonto(f.montoCentavos, f.moneda)}${f.parcial ? ' (parcial)' : ''}`]),
+        filas: v.filas.map((f) => [f.pedidoId, fecha(f.fechaMs), NOMBRE_ESTADO_PEDIDO[f.estado], f.unidades, f.montoCentavos === null || f.moneda === null ? ((f.conVenta ?? 0) > 0 ? CON_RECIBO : '') : `${formatearMonto(f.montoCentavos, f.moneda)}${f.parcial ? ' (parcial)' : ''}`]),
       };
     case 'garantias':
       return {
