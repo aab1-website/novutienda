@@ -26,8 +26,6 @@ export const MAX_PARECIDAS = 3;
 /** Ítems por candidata y largo de cada nombre: quien consume la respuesta lee un cuerpo acotado. */
 const MAX_ITEMS_PARECIDA = 10;
 const MAX_NOMBRE_PARECIDA = 80;
-/** `vistasHasta` retrocede este margen: una venta de caja fija su hora antes de guardarse y puede aparecer después de la búsqueda. */
-export const MARGEN_VISTAS_HASTA_MS = 60_000;
 /** Largo máximo del nombre del cliente, en puntos de código (el mismo que admite el pedido). */
 const MAX_NOMBRE_CLIENTE = 80;
 /** Diferencia máxima, en puntos básicos sobre el precio de lista, que no exige que una persona acepte el precio. */
@@ -88,11 +86,24 @@ export interface ResultadoParecidas {
   readonly parecidas: readonly VentaParecida[];
 }
 
+export interface VentaReciente {
+  /** El documento de la venta. */
+  readonly datos: Readonly<Record<string, unknown>>;
+  /** Cuándo la guardó la base (marca del servidor); sin ella se usa `creadoEnMs`. */
+  readonly guardadoEnMs?: number;
+}
+
+export interface LecturaVentasRecientes {
+  /** Hora de la lectura según la base: la consulta contiene todo lo guardado hasta ese instante. */
+  readonly leidoEnMs: number;
+  readonly ventas: readonly VentaReciente[];
+}
+
 /**
- * Consulta fuera de la transacción (las transacciones no admiten consultas): los documentos de `ventas` con
- * `creadoEnMs >= desdeMs`, del más reciente al más antiguo, a lo sumo `maximo`. La implementa el coordinador.
+ * Consulta fuera de la transacción (las transacciones no admiten consultas): las ventas con `creadoEnMs >= desdeMs`,
+ * de la más reciente a la más antigua, a lo sumo `maximo`. La implementa el coordinador.
  */
-export type LectorVentasRecientes = (tenantId: string, desdeMs: number, maximo: number) => Promise<readonly Readonly<Record<string, unknown>>[]>;
+export type LectorVentasRecientes = (tenantId: string, desdeMs: number, maximo: number) => Promise<LecturaVentasRecientes>;
 
 /** Avisos de la búsqueda para el registro del servidor: solo identificadores, nunca datos de clientes. */
 export type AvisoParecidas =
@@ -187,6 +198,8 @@ function leerCandidata(d: Datos): VentaPos {
   }
   numeroDe(v);
   new Date(v.creadoEnMs).toISOString();
+  const telefono = (v.cliente as { readonly telefono?: unknown } | undefined)?.telefono;
+  if (telefono !== undefined && typeof telefono !== 'string') throw new ErrorPos('dato-corrupto', 'Documento inválido: venta');
   return v;
 }
 
@@ -199,24 +212,26 @@ export async function buscarVentasParecidas(
 ): Promise<ResultadoParecidas> {
   exigirTenant(tenantId);
   const pedido = validarItems(entrada.items);
-  // Antes de leer: la hora de la búsqueda.
   const ahora = (deps.ahora ?? Date.now)();
   const despuesMs = entrada.despuesDe === undefined ? undefined : Date.parse(entrada.despuesDe);
-  if (despuesMs !== undefined && (!Number.isFinite(despuesMs) || despuesMs > ahora)) throw new ErrorPos('entrada-invalida', 'despuesDe inválido');
-  const docs = await leerVentasRecientes(tenantId, ahora - DIAS_PARECIDA * 86_400_000, MAX_VENTAS_PARECIDAS_LEIDAS);
+  // Lo futuro lo rechaza quien recibe el cuerpo: aquí el reloj propio no es el de la base que fechó la lectura.
+  if (despuesMs !== undefined && !Number.isFinite(despuesMs)) throw new ErrorPos('entrada-invalida', 'despuesDe inválido');
+  const { leidoEnMs, ventas: docs } = await leerVentasRecientes(tenantId, ahora - DIAS_PARECIDA * 86_400_000, MAX_VENTAS_PARECIDAS_LEIDAS);
   if (docs.length >= MAX_VENTAS_PARECIDAS_LEIDAS) deps.avisar?.({ codigo: 'tope-de-ventas-leidas', tenantId, maximo: MAX_VENTAS_PARECIDAS_LEIDAS });
   const candidatas = docs
-    .flatMap((d) => {
+    .flatMap(({ datos: d, guardadoEnMs }) => {
       // Un documento dañado no frena el pedido; al unir o cobrar, el mismo documento sí falla.
       try {
-        return [leerCandidata(d)];
+        const v = leerCandidata(d);
+        // Ya vista: estaba guardada cuando se hizo la búsqueda anterior.
+        return despuesMs === undefined || (guardadoEnMs ?? v.creadoEnMs) > despuesMs ? [v] : [];
       } catch (e) {
         if (!(e instanceof ErrorPos || e instanceof RangeError)) throw e;
         deps.avisar?.({ codigo: 'venta-invalida', tenantId, ventaId: esUuid(d['ventaId']) ? d['ventaId'] : null });
         return [];
       }
     })
-    .filter((v) => (despuesMs === undefined || v.creadoEnMs > despuesMs) && esParecida(v, pedido, ahora))
+    .filter((v) => esParecida(v, pedido, ahora))
     .map((v) => {
       const vendido = cantidades(v.lineas);
       return {
@@ -246,7 +261,7 @@ export async function buscarVentasParecidas(
       })),
     totalItems: vendido.size,
   }));
-  return { vistasHasta: new Date(ahora - MARGEN_VISTAS_HASTA_MS).toISOString(), total: candidatas.length, parecidas };
+  return { vistasHasta: new Date(leidoEnMs).toISOString(), total: candidatas.length, parecidas };
 }
 
 // ---- Venta con recibo propio -----------------------------------------------------------------------------------

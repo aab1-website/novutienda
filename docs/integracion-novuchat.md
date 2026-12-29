@@ -55,7 +55,8 @@ venta?: {
 6. Sin unión: moneda (400), cotización (503), precio (409) y stock (409), en ese orden.
 
 **Venta parecida y `vistasHasta`.** Es parecida una venta de caja confirmada en los últimos 7 días, sin pedido unido ni anulación solicitada, que contiene todos los productos del pedido en cantidad igual o mayor (sumando almacenes); la moneda no importa. Una venta nacida de un pedido no cuenta. Se leen como máximo las 500 ventas más recientes. Orden: mismo teléfono, coincidencia exacta, más reciente. El teléfono solo ordena y marca (`mismoTelefono`), nunca une por sí solo; se compara solo en dígitos, sin 591 (si quedan 8) ni 549 o 54 (si quedan 10).
-`vistasHasta` es la hora del servidor tomada antes de buscar, menos 60 segundos (las candidatas se muestran hasta el momento de la búsqueda): así una venta de caja que estaba guardándose se vuelve a preguntar en vez de perderse. NovuChat pregunta a la persona y repite la llamada con `parecidas: { unirA }` o con `{ ninguna: true, vistasHasta }` usando ese mismo valor; con `ninguna` solo se vuelve a preguntar por ventas posteriores. Un `vistasHasta` futuro se rechaza con 400.
+`vistasHasta` es la hora en que la base leyó las ventas: con `ninguna` solo se vuelve a preguntar por ventas guardadas después, así que una venta de caja que estaba guardándose se ofrece y una ya mostrada no se repite. NovuChat pregunta a la persona y repite la llamada con `parecidas: { unirA }` o con `{ ninguna: true, vistasHasta }`; cada 409 trae un `vistasHasta` nuevo y se devuelve el último recibido. Un `vistasHasta` adelantado en más de 60 segundos al reloj del servidor se rechaza con 400.
+Límite conocido: una venta con anulación solicitada no se ofrece; si luego se rechaza la anulación, pueden quedar dos recibos de la misma compra.
 
 **Unión.** El pedido queda ligado a la venta de caja: no crea venta, no descuenta stock ni cambia precios, totales, turno o recibo. Una venta admite un solo pedido.
 

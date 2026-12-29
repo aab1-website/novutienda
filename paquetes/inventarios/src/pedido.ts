@@ -364,6 +364,8 @@ export interface RespuestaHttp {
 }
 
 const MAX_CUERPO = 64 * 1024;
+/** Holgura entre el reloj de la función y el de la base, que es el que fecha `vistasHasta`. */
+const HOLGURA_RELOJ_MS = 60_000;
 const ISO_UTC = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?Z$/;
 
 function leerObjeto(cuerpo: string): Record<string, unknown> {
@@ -441,7 +443,7 @@ function leerParecidas(x: unknown, ahora: number): NonNullable<VentaCuerpo['pare
   }
   const p = exigirClaves(x, 'venta.parecidas', ['ninguna', 'vistasHasta']);
   const vistasHasta = p['vistasHasta'];
-  if (p['ninguna'] !== true || !esIsoUtc(vistasHasta) || Date.parse(vistasHasta) > ahora) {
+  if (p['ninguna'] !== true || !esIsoUtc(vistasHasta) || Date.parse(vistasHasta) > ahora + HOLGURA_RELOJ_MS) {
     throw new EntradaInvalida('venta.parecidas requiere ninguna: true y vistasHasta en ISO 8601 UTC, no futuro');
   }
   return { ninguna: true, vistasHasta };

@@ -56,13 +56,19 @@ const anular = (e: Entorno, ref: { pedidoId: string; ventaId: string; ventaUnida
   });
 
 const ventaDe = (e: Entorno, id: string): VentaPos => leerVenta(e.db.dato(`tenants/${T}/ventas/${id}`));
-const lector = (e: Entorno): LectorVentasRecientes => (_t, desde, maximo) =>
-  Promise.resolve(
-    e.db.coleccion(`tenants/${T}/ventas`)
+/** La base fecha la lectura con el reloj de la prueba; `guardados` simula cuándo se guardó cada venta. */
+const lector = (e: Entorno, guardados: ReadonlyMap<string, number> = new Map()): LectorVentasRecientes => (_t, desde, maximo) =>
+  Promise.resolve({
+    leidoEnMs: e.reloj.ahora,
+    ventas: e.db.coleccion(`tenants/${T}/ventas`)
       .filter((v) => (v['creadoEnMs'] as number) >= desde)
       .sort((a, b) => (b['creadoEnMs'] as number) - (a['creadoEnMs'] as number))
-      .slice(0, maximo),
-  );
+      .slice(0, maximo)
+      .map((v) => {
+        const guardado = guardados.get(v['ventaId'] as string);
+        return { datos: v, ...(guardado !== undefined ? { guardadoEnMs: guardado } : {}) };
+      }),
+  });
 const buscar = (e: Entorno, extra: { items?: { productoId: string; cantidad: number }[]; celular?: string; despuesDe?: string } = {}) =>
   buscarVentasParecidas(e.deps, lector(e), T, { items: [{ productoId: 'p1', cantidad: 1 }], ...extra });
 
@@ -241,7 +247,7 @@ describe('venta parecida', () => {
     expect(r.total).toBe(4);
     expect(r.parecidas.map((p) => p.ventaId)).toEqual([UUID(4), UUID(2), UUID(5)]);
     expect(r.parecidas[0]).toMatchObject({ mismoTelefono: true, exacta: false, numero: 'A-000004', totalItems: 1 });
-    expect(r.vistasHasta).toBe(new Date(AHORA - 60_000).toISOString());
+    expect(r.vistasHasta).toBe(new Date(AHORA).toISOString());
     expect(JSON.stringify(r)).not.toMatch(/Persona de Prueba|70000000/);
 
     // Cantidades sumadas por almacén: pedir 2 alcanza a la venta partida en dos, y es exacta.
@@ -251,23 +257,40 @@ describe('venta parecida', () => {
 
     const despues = await buscar(e, { despuesDe: new Date(AHORA - 2 * DIA).toISOString() });
     expect(despues.parecidas.map((p) => p.ventaId)).toEqual([UUID(5)]);
-    expect(await codigo(buscar(e, { despuesDe: new Date(AHORA + 1).toISOString() }))).toBe('entrada-invalida');
+    expect(await codigo(buscar(e, { despuesDe: 'ayer' }))).toBe('entrada-invalida');
   });
 
-  it('una venta en curso que aparece después de buscar se ofrece al responder «ninguna»; una de hace horas no se repite', async () => {
+  it('una venta ya mostrada no se repite; una empezada antes de buscar y guardada después sí se ofrece', async () => {
     const e = crearEntorno();
     await abrir(e);
-    e.reloj.ahora = AHORA - 3 * 3_600_000;
+    e.reloj.ahora = AHORA - 5_000;
     await venderP1(e, 1);
     e.reloj.ahora = AHORA;
     const primera = await buscar(e);
     expect(primera.parecidas.map((p) => p.ventaId)).toEqual([UUID(1)]);
-    // Fijó su hora 5 s antes de la búsqueda y se guardó después.
-    e.reloj.ahora = AHORA - 5_000;
+    for (const despues of [20_000, 600_000]) {
+      e.reloj.ahora = AHORA + despues;
+      expect((await buscar(e, { despuesDe: primera.vistasHasta })).total).toBe(0);
+    }
+    // Fijó su hora 2 s antes de la búsqueda y se guardó 1 s después.
+    e.reloj.ahora = AHORA - 2_000;
     await venderP1(e, 2);
     e.reloj.ahora = AHORA + 20_000;
-    const segunda = await buscar(e, { despuesDe: primera.vistasHasta });
+    const guardados = new Map([[UUID(2), AHORA + 1_000]]);
+    const segunda = await buscarVentasParecidas(e.deps, lector(e, guardados), T, { items: [{ productoId: 'p1', cantidad: 1 }], despuesDe: primera.vistasHasta });
     expect(segunda.parecidas.map((p) => p.ventaId)).toEqual([UUID(2)]);
+  });
+
+  it('un teléfono que no es texto deja la venta como dañada, no como error', async () => {
+    const e = crearEntorno();
+    await abrir(e);
+    await venderP1(e, 1);
+    const ruta = `tenants/${T}/ventas/${UUID(1)}`;
+    e.db.poner(ruta, { ...e.db.dato(ruta), cliente: { nombre: 'Persona de Prueba', telefono: 70000000 } });
+    const avisos: AvisoParecidas[] = [];
+    const r = await buscarVentasParecidas({ ...e.deps, avisar: (a) => avisos.push(a) }, lector(e), T, { items: [{ productoId: 'p1', cantidad: 1 }], celular: '70000000' });
+    expect(r.total).toBe(0);
+    expect(avisos).toEqual([{ codigo: 'venta-invalida', tenantId: T, ventaId: UUID(1) }]);
   });
 
   it('una venta con anulación pedida no es parecida ni unible', async () => {
@@ -299,7 +322,7 @@ describe('venta parecida', () => {
     await venderP1(e, 1);
     const doc = e.db.dato(`tenants/${T}/ventas/${UUID(1)}`) as Record<string, unknown>;
     const avisos: AvisoParecidas[] = [];
-    const lleno: LectorVentasRecientes = (_t, _d, maximo) => Promise.resolve(Array.from({ length: maximo }, () => doc));
+    const lleno: LectorVentasRecientes = (_t, _d, maximo) => Promise.resolve({ leidoEnMs: AHORA, ventas: Array.from({ length: maximo }, () => ({ datos: doc })) });
     await buscarVentasParecidas({ ...e.deps, avisar: (a) => avisos.push(a) }, lleno, T, { items: [{ productoId: 'p1', cantidad: 1 }] });
     expect(avisos).toEqual([{ codigo: 'tope-de-ventas-leidas', tenantId: T, maximo: 500 }]);
   });

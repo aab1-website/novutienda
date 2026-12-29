@@ -125,4 +125,36 @@ describe.skipIf(!hayEmulador)('pedido de WhatsApp con recibo (emulador)', () => 
     expect([await stock(cable), (await leer(`turnos/${turnoId}`))?.['totales']]).toEqual([0, totales]);
     await accion('pos', 'cerrarTurno', { turnoId, contado: { BOB: precio } }, caj.token, casa);
   });
+
+  it('con las marcas reales de Firestore, «ninguna» inmediata no repite la pregunta y ofrece solo lo vendido entre ambas llamadas', async () => {
+    const turnoId = uuid();
+    expect((await accion('pos', 'abrirTurno', { turnoId, apertura: { BOB: 0 } }, caj.token, casa)).status).toBe(200);
+    const precio = await precioDeCatalogo(lapiz);
+    const venderEnCaja = async (): Promise<string> => {
+      const ventaId = uuid();
+      const v = await accion('pos', 'confirmarVenta', {
+        requestId: ventaId, carrito: { mercado: 'BO', moneda: 'BOB', lineas: [{ productoId: lapiz, cantidad: 1 }] }, pagos: [{ medio: 'efectivo', moneda: 'BOB', monto: precio }],
+      }, caj.token, casa);
+      expect(v.status, JSON.stringify(v.error)).toBe(200);
+      return ventaId;
+    };
+    const ninguna = (q: { cuerpo: unknown }) => ({ ninguna: true, vistasHasta: (q.cuerpo as { vistasHasta: string }).vistasHasta });
+
+    const primera = await venderEnCaja();
+    const id = unico('PED');
+    const q = await confirmar(id, lapiz, 1, precio);
+    expect(q.cuerpo, q.texto).toMatchObject({ error: 'venta-parecida', parecidas: [{ ventaId: primera }] });
+    const r = await confirmar(id, lapiz, 1, precio, ninguna(q));
+    expect(r.cuerpo, r.texto).toMatchObject({ ok: true, recibo: { unido: false } });
+
+    const otroId = unico('PED');
+    const q2 = await confirmar(otroId, lapiz, 1, precio);
+    expect(q2.status, q2.texto).toBe(409);
+    const entremedio = await venderEnCaja();
+    const q3 = await confirmar(otroId, lapiz, 1, precio, ninguna(q2));
+    expect(q3.cuerpo, q3.texto).toMatchObject({ error: 'venta-parecida', totalParecidas: 1, parecidas: [{ ventaId: entremedio }] });
+    const r2 = await confirmar(otroId, lapiz, 1, precio, ninguna(q3));
+    expect(r2.cuerpo, r2.texto).toMatchObject({ ok: true, recibo: { unido: false } });
+    await accion('pos', 'cerrarTurno', { turnoId, contado: { BOB: 2 * precio } }, caj.token, casa);
+  });
 });

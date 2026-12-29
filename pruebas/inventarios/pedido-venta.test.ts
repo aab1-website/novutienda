@@ -178,7 +178,7 @@ describe('validación de venta', () => {
     ['ninguna false', nuevo({ parecidas: { ninguna: false, vistasHasta: ANTES } })],
     ['sin vistasHasta', nuevo({ parecidas: { ninguna: true } })],
     ['vistasHasta mal formado', nuevo({ parecidas: { ninguna: true, vistasHasta: '2026-11-04 11:00' } })],
-    ['vistasHasta futuro', nuevo({ parecidas: { ninguna: true, vistasHasta: '2026-11-04T12:00:01Z' } })],
+    ['vistasHasta futuro', nuevo({ parecidas: { ninguna: true, vistasHasta: '2026-11-04T12:01:01Z' } })],
   ];
   it.each(malos)('400: %s', async (_n, cuerpo) => {
     const antes = foto();
@@ -187,8 +187,8 @@ describe('validación de venta', () => {
     expect(puerto.llamadas).toEqual([]);
   });
 
-  it('acepta los límites justos (nombre de 80, celular de 8 y 15, vistasHasta igual a ahora)', () => {
-    for (const v of [{ cliente: { nombre: 'ñ'.repeat(80), celular: '12345678' } }, { cliente: { celular: '1'.repeat(15) } }, { cliente: {} }, { parecidas: { ninguna: true, vistasHasta: '2026-11-04T12:00:00Z' } }]) {
+  it('acepta los límites justos (nombre de 80, celular de 8 y 15, vistasHasta hasta 60 s adelantado)', () => {
+    for (const v of [{ cliente: { nombre: 'ñ'.repeat(80), celular: '12345678' } }, { cliente: { celular: '1'.repeat(15) } }, { cliente: {} }, { parecidas: { ninguna: true, vistasHasta: '2026-11-04T12:00:00Z' } }, { parecidas: { ninguna: true, vistasHasta: '2026-11-04T12:01:00Z' } }]) {
       expect(() => leerCuerpoPedido(JSON.stringify(nuevo(v)), ahora)).not.toThrow();
     }
   });

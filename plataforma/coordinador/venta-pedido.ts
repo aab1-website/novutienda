@@ -19,12 +19,24 @@ export function idVentaDePedido(tenantId: string, pedidoId: string): string {
   return `${h.slice(0, 8)}-${h.slice(8, 12)}-8${h.slice(13, 16)}-${variante}${h.slice(17, 20)}-${h.slice(20, 32)}`;
 }
 
+/** La forma de un `Timestamp` de Firestore que se usa aquí. */
+export interface MarcaFirestore {
+  readonly seconds: number;
+  readonly nanoseconds: number;
+}
+
+/** `creadoEn` de la venta, redondeado hacia arriba: en la duda dentro del mismo milisegundo se vuelve a preguntar, no se pierde. */
+function guardadoEnMs(marca: unknown): number | undefined {
+  const m = marca as Partial<MarcaFirestore> | null | undefined;
+  return typeof m?.seconds === 'number' && typeof m.nanoseconds === 'number' ? m.seconds * 1000 + Math.ceil(m.nanoseconds / 1e6) : undefined;
+}
+
 /** Lo mínimo de Firestore que usa el lector de ventas recientes (Admin SDK o un doble). */
 export interface FirestoreVentas {
   collection(ruta: string): {
     where(campo: string, op: '>=', valor: number): {
       orderBy(campo: string, sentido: 'desc'): {
-        limit(maximo: number): { get(): Promise<{ readonly docs: readonly { data(): Record<string, unknown> }[] }> };
+        limit(maximo: number): { get(): Promise<{ readonly docs: readonly { data(): Record<string, unknown> }[]; readonly readTime: MarcaFirestore }> };
       };
     };
   };
@@ -34,7 +46,15 @@ export interface FirestoreVentas {
 export function crearLectorVentasRecientes(db: FirestoreVentas): LectorVentasRecientes {
   return async (tenantId, desdeMs, maximo) => {
     const snap = await db.collection(`tenants/${tenantId}/ventas`).where('creadoEnMs', '>=', desdeMs).orderBy('creadoEnMs', 'desc').limit(maximo).get();
-    return snap.docs.map((d) => d.data());
+    return {
+      // Hacia abajo, por la misma razón que arriba.
+      leidoEnMs: snap.readTime.seconds * 1000 + Math.floor(snap.readTime.nanoseconds / 1e6),
+      ventas: snap.docs.map((d) => {
+        const datos = d.data();
+        const guardado = guardadoEnMs(datos['creadoEn']);
+        return { datos, ...(guardado !== undefined ? { guardadoEnMs: guardado } : {}) };
+      }),
+    };
   };
 }
 

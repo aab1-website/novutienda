@@ -22,6 +22,10 @@ const LAPIZ_BOB = 7_000; // 10 USD x 7
 let e: Entorno;
 let apagados: Set<IdModulo>;
 
+/** Cuánto adelanta el reloj de la base respecto del de la función. */
+let desfaseBaseMs = 0;
+const marca = (ms: number) => ({ seconds: Math.floor(ms / 1000), nanoseconds: (ms % 1000) * 1_000_000 });
+
 /** Lo mínimo de Firestore que usa el lector real de ventas recientes, sobre el doble de base. */
 const firestoreVentas = (): FirestoreVentas => ({
   collection: (ruta) => ({
@@ -29,6 +33,7 @@ const firestoreVentas = (): FirestoreVentas => ({
       orderBy: () => ({
         limit: (max) => ({
           get: async () => ({
+            readTime: marca(e.reloj.ahora + desfaseBaseMs),
             docs: e.db.coleccion(ruta)
               .filter((x) => (x.datos[campo] as number) >= desde)
               .sort((a, b) => (b.datos[campo] as number) - (a.datos[campo] as number))
@@ -120,6 +125,7 @@ async function entregar(tenantId = T): Promise<void> {
 beforeEach(async () => {
   e = await entornoListo();
   apagados = new Set();
+  desfaseBaseMs = 0;
 });
 
 describe('identificador de la venta del pedido', () => {
@@ -273,19 +279,41 @@ describe('unión con una venta de caja', () => {
     expect(conciliacion()).toEqual([]);
   });
 
-  it('«ninguna» crea el recibo propio si no hubo ventas posteriores a las vistas', async () => {
-    await venderEnCaja(CAJA_1, [{ productoId: 'lapiz', cantidad: 1 }], LAPIZ_BOB);
-    e.reloj.ahora += 1_000;
-    // Una venta de hace menos de 60 s se vuelve a ofrecer: podría haber otra en curso, aún sin guardar.
-    const reciente = await confirmar('pd-n', [{ productoId: 'lapiz', cantidad: 1 }]);
-    const otra = await confirmar('pd-n', [{ productoId: 'lapiz', cantidad: 1 }], { parecidas: { ninguna: true, vistasHasta: reciente.cuerpo['vistasHasta'] as string } });
-    expect(otra.cuerpo).toMatchObject({ ok: false, error: 'venta-parecida' });
-    expect(stock('lapiz')).toBe(9);
-    e.reloj.ahora += 60_000;
-    const q = await confirmar('pd-n', [{ productoId: 'lapiz', cantidad: 1 }]);
-    const r = await confirmar('pd-n', [{ productoId: 'lapiz', cantidad: 1 }], { parecidas: { ninguna: true, vistasHasta: q.cuerpo['vistasHasta'] as string } });
+  const uno = [{ productoId: 'lapiz', cantidad: 1 }];
+  const ninguna = (q: RespuestaHttp): OpcionesVenta => ({ parecidas: { ninguna: true, vistasHasta: q.cuerpo['vistasHasta'] as string } });
+
+  it.each([['a los 20 segundos', 20_000], ['10 minutos después', 600_000]])('«ninguna» %s confirma a la primera una venta mostrada a los 5 segundos', async (_n, espera) => {
+    await venderEnCaja(CAJA_1, uno, LAPIZ_BOB);
+    e.reloj.ahora += 5_000;
+    const q = await confirmar('pd-n', uno);
+    expect(q.cuerpo).toMatchObject({ error: 'venta-parecida', vistasHasta: new Date(e.reloj.ahora).toISOString() });
+    e.reloj.ahora += espera;
+    const r = await confirmar('pd-n', uno, ninguna(q));
     expect(reciboDe(r)).toMatchObject({ unido: false, numero: 'A-000002' });
     expect(stock('lapiz')).toBe(8);
+  });
+
+  it('una venta empezada antes de la búsqueda y guardada después sí se ofrece', async () => {
+    await venderEnCaja(CAJA_1, uno, LAPIZ_BOB);
+    e.reloj.ahora += 10_000;
+    const q = await confirmar('pd-n', uno);
+    e.reloj.ahora -= 2_000;
+    await venderEnCaja(UUID(2), uno, LAPIZ_BOB);
+    const ruta = `tenants/${T}/ventas/${UUID(2)}`;
+    e.db.poner(ruta, { ...e.db.dato(ruta), creadoEn: marca(e.reloj.ahora + 3_000) });
+    e.reloj.ahora += 20_000;
+    const otra = await confirmar('pd-n', uno, ninguna(q));
+    expect(otra.cuerpo).toMatchObject({ error: 'venta-parecida', totalParecidas: 1, parecidas: [{ ventaId: UUID(2) }] });
+    expect(reciboDe(await confirmar('pd-n', uno, ninguna(otra)))).toMatchObject({ unido: false, numero: 'A-000003' });
+  });
+
+  it('con el reloj de la base adelantado, el `vistasHasta` propio se acepta; más de 60 s, 400', async () => {
+    await venderEnCaja(CAJA_1, uno, LAPIZ_BOB);
+    desfaseBaseMs = 30_000;
+    const q = await confirmar('pd-n', uno);
+    const lejos = await confirmar('pd-n', uno, { parecidas: { ninguna: true, vistasHasta: new Date(e.reloj.ahora + 61_000).toISOString() } });
+    expect(lejos.estado).toBe(400);
+    expect(reciboDe(await confirmar('pd-n', uno, ninguna(q)))).toMatchObject({ unido: false });
   });
 
   it('anular en caja una venta unida devuelve su stock una sola vez; anular después el pedido no lo repite', async () => {
@@ -356,7 +384,7 @@ describe('avisos de la búsqueda de ventas parecidas', () => {
     const avisos: unknown[] = [];
     const puerto = crearVentaPedido({
       modulosDelTenant: async () => ['pos'], depsPos: async () => e.deps, ahora: () => e.reloj.ahora,
-      ventasRecientes: async () => [{ ventaId: CAJA_1, cliente: { nombre: 'Persona de prueba' } }],
+      ventasRecientes: async () => ({ leidoEnMs: e.reloj.ahora, ventas: [{ datos: { ventaId: CAJA_1, cliente: { nombre: 'Persona de prueba' } } }] }),
       avisar: (mensaje, detalle) => void avisos.push([mensaje, detalle]),
     });
     expect(await puerto.buscarParecidas(T, { items: [{ productoId: 'lapiz', cantidad: 1 }] })).toMatchObject({ total: 0, parecidas: [] });
