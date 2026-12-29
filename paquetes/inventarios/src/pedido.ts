@@ -547,10 +547,14 @@ async function antesDeConfirmar(
     return ops.some((o) => o !== undefined);
   });
   if (registrado) return { venta: enCurso };
-  if (puerto === undefined) return { venta: { ...enCurso, motivoSinRecibo: 'modulo-apagado' } };
-  const d = await puerto.disponible(tenantId);
-  if (!d.ok) return { venta: { ...enCurso, motivoSinRecibo: d.motivo } };
-  if (datos.parecidas !== undefined && 'unirA' in datos.parecidas) return { venta: enCurso };
+  const une = datos.parecidas !== undefined && 'unirA' in datos.parecidas;
+  const d = puerto === undefined ? ({ ok: false, motivo: 'modulo-apagado' } as const) : await puerto.disponible(tenantId);
+  if (puerto === undefined || !d.ok) {
+    // Quien pide unir ya dijo que la compra está en caja: descontar aquí la contaría dos veces.
+    if (une) return { respuesta: respuestaConfirmacion({ ok: false, error: 'venta-no-unible', motivo: 'inexistente' }) };
+    return { venta: { ...enCurso, motivoSinRecibo: d.ok ? 'modulo-apagado' : d.motivo } };
+  }
+  if (une) return { venta: enCurso };
   const b = await puerto.buscarParecidas(tenantId, {
     items,
     ...(datos.cliente?.celular !== undefined ? { celular: datos.cliente.celular } : {}),

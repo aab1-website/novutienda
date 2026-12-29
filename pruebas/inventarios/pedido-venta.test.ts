@@ -305,6 +305,26 @@ describe('sin recibo', () => {
     expect(r.cuerpo).toMatchObject({ recibo: null, motivoSinRecibo: 'modulo-apagado' });
   });
 
+  it.each(['sin puerto', 'modulo-apagado', 'configuracion-no-soportada'] as const)('%s con unirA: 409 venta-no-unible sin escribir ni descontar', async (caso) => {
+    if (caso !== 'sin puerto') puerto.estado = { ok: false, motivo: caso };
+    const antes = foto();
+    const d = caso === 'sin puerto' ? { db, secreto, ahora: () => ahora } : deps();
+    expect(await confirmarPedidoFirmado(d, solicitud(JSON.stringify(unir())))).toEqual({ estado: 409, cuerpo: { ok: false, error: 'venta-no-unible', motivo: 'inexistente' } });
+    expect(foto()).toBe(antes);
+  });
+
+  it('un pedido ya unido sigue respondiendo repetida aunque el módulo se apague', async () => {
+    const primero = await confirmar(unir());
+    puerto.estado = { ok: false, motivo: 'modulo-apagado' };
+    expect(await confirmar(unir())).toEqual({ estado: 200, cuerpo: { ...primero.cuerpo, repetida: true } });
+  });
+
+  it('un pedido ya confirmado sin venta responde repetida aunque pida unir sin puerto', async () => {
+    await confirmar(viejo());
+    const r = await confirmarPedidoFirmado({ db, secreto, ahora: () => ahora }, solicitud(JSON.stringify(unir())));
+    expect(r).toMatchObject({ estado: 200, cuerpo: { repetida: true, motivoSinRecibo: 'confirmado-sin-venta' } });
+  });
+
   it('confirmado-sin-venta: ya lo confirmó un cuerpo sin venta', async () => {
     await confirmar(viejo());
     expect((await confirmar(nuevo())).cuerpo).toEqual({ ok: true, operacionId: 'nc-p1', repetida: true, recibo: null, motivoSinRecibo: 'confirmado-sin-venta' });

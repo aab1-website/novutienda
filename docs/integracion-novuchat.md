@@ -49,7 +49,7 @@ venta?: {
 
 1. Firma, ventana y encendido del módulo (401); forma y claves del cuerpo, incluido `venta` (400).
 2. Si el pedido ya está anulado: 409 `pedido-anulado`. Si ya está confirmado: responde `repetida` sin buscar parecidas ni revisar precio o stock (otro contenido en `items`: 409).
-3. Si el comercio no puede tener recibo (ver `motivoSinRecibo`), se ignora `venta`, incluido `unirA`, y el pedido descuenta stock como siempre.
+3. Si el comercio no puede tener recibo (ver `motivoSinRecibo`), se ignora `venta` y el pedido descuenta stock como siempre; la excepción es `unirA`, que responde 409 `venta-no-unible` con motivo `inexistente` y no escribe nada (la compra ya está en caja: descontar la contaría dos veces).
 4. Sin `unirA`, se buscan ventas parecidas. Si hay, 409 `venta-parecida` y no se escribe nada. Va antes de revisar moneda, cotización, precio y stock.
 5. Con `unirA`, se revisa la venta elegida (409 `venta-no-unible`) y no se revisan precio ni stock; `formaPago`, `precios` y `cliente` deben venir bien formados pero se ignoran: valen los del recibo de caja.
 6. Sin unión: moneda (400), cotización (503), precio (409) y stock (409), en ese orden.
