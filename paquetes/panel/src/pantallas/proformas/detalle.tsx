@@ -2,11 +2,12 @@ import type { JSX } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
 import type { Proforma } from '../../api/tipos.js';
 import { Alerta, Boton, Dato } from '../../ui/comun.js';
+import { useConfiguracionComercial } from '../../ui/comercial.js';
 import { useApp } from '../../ui/contexto.js';
 import { useAccion } from '../../ui/hooks.js';
 import { formatearMonto } from '../../util/dinero.js';
 import { descargarBytes } from '../../util/xlsx.js';
-import { AVISO_NO_RESERVA, estaVencida, fechaCorta, porcentajeDe } from './comun.js';
+import { AVISO_NO_RESERVA, NOMBRE_MONEDA, estaVencida, fechaCorta, nombreVariante, porcentajeDe, textoPrecioLista } from './comun.js';
 
 const TIPO_PDF = 'application/pdf';
 /** Tiempo que la dirección temporal del PDF sigue viva después de abrirlo en otra pestaña. */
@@ -63,12 +64,15 @@ export function AccionesPdf({ proforma }: { proforma: Proforma }): JSX.Element {
 /** Todo lo que muestra una cotización emitida (es una copia fija: no cambia si cambian los precios o las cuentas). */
 export function DetalleProforma({ proforma: p }: { proforma: Proforma }): JSX.Element {
   const m = p.moneda;
+  const comercial = useConfiguracionComercial();
+  const nombreMercado = (comercial.estado === 'lista' ? comercial.comercial.mercados.find((x) => x.id === p.mercado)?.nombre : undefined) ?? p.mercado;
   return (
     <article class="detalle-proforma" aria-label={`Cotización ${String(p.numero)}`}>
       <dl class="datos">
         <Dato etiqueta="Negocio">{p.negocio.nombre}</Dato>
         <Dato etiqueta="Fecha">{fechaCorta(p.fecha)}</Dato>
         <Dato etiqueta="Válida hasta">{fechaCorta(p.validaHasta)}{estaVencida(p.validaHasta) && <strong> · Vencida</strong>}</Dato>
+        <Dato etiqueta="Moneda">{nombreVariante({ moneda: m, nombreMercado })}</Dato>
         <Dato etiqueta="Cliente">{p.cliente.nombre}</Dato>
         {p.cliente.telefono && <Dato etiqueta="Teléfono del cliente">{p.cliente.telefono}</Dato>}
         {p.cliente.correo && <Dato etiqueta="Correo del cliente">{p.cliente.correo}</Dato>}
@@ -96,7 +100,7 @@ export function DetalleProforma({ proforma: p }: { proforma: Proforma }): JSX.El
                 <td>{l.nombre}{l.codigo && <div class="texto-suave">{l.codigo}</div>}</td>
                 <td>{l.unidad}</td>
                 <td class="num">{l.cantidad}</td>
-                <td class="num">{formatearMonto(l.precioUnitario, m)}</td>
+                <td class="num">{formatearMonto(l.precioUnitario, m)}{l.precioLista !== undefined && <div class="texto-suave">{textoPrecioLista(l.precioLista, m)}</div>}</td>
                 <td class="num">{formatearMonto(l.total, m)}</td>
               </tr>
             ))}
@@ -109,7 +113,7 @@ export function DetalleProforma({ proforma: p }: { proforma: Proforma }): JSX.El
       <p class="recibo-total">Total: {formatearMonto(p.total, m)}</p>
       {p.cotizacion && <p class="texto-suave">Tipo de cambio usado: {p.cotizacion.par} {p.cotizacion.valor} ({p.cotizacion.fuente}, {fechaCorta(p.cotizacion.fecha)})</p>}
       <h3>Cuenta de cobro</h3>
-      <p>{p.cuenta.titular} · {p.cuenta.banco} · {p.cuenta.numero}</p>
+      <p>{p.cuenta.titular} · {p.cuenta.banco} · {p.cuenta.numero}{p.cuenta.moneda !== m && ` · Cuenta en ${NOMBRE_MONEDA[p.cuenta.moneda].toLowerCase()}`}</p>
       <p class="texto-suave">{AVISO_NO_RESERVA}</p>
     </article>
   );

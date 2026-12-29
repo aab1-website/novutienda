@@ -1,7 +1,7 @@
 import type { JSX } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { ErrorApi, mensajeDeError } from '../../api/errores.js';
-import type { CalculoProforma, DescuentoPedido, MonedaProforma, OpcionesProforma, PedidoCalculo, PedidoProforma, Proforma, ProductoPanel } from '../../api/tipos.js';
+import type { CalculoProforma, DescuentoPedido, OpcionesProforma, PedidoCalculo, PedidoProforma, Proforma, ProductoPanel, VarianteProforma } from '../../api/tipos.js';
 import { Alerta, Boton, Campo, ConCarga, Seccion, Selector } from '../../ui/comun.js';
 import { useApp } from '../../ui/contexto.js';
 import { useCambiosSinGuardar } from '../../ui/guardia.js';
@@ -9,7 +9,7 @@ import { useAccion, useCarga } from '../../ui/hooks.js';
 import { SelectorBuscable } from '../../ui/selector-buscable.js';
 import { formatearMonto, textoACentavos } from '../../util/dinero.js';
 import { guardarPreferencia, leerPreferencia } from '../../util/preferencias.js';
-import { AVISO_NO_RESERVA, NOMBRE_MONEDA, porcentajeDe, textoCuenta } from './comun.js';
+import { AVISO_NO_RESERVA, NOMBRE_MONEDA, nombreVariante, porcentajeDe, textoCuenta, textoPrecioLista } from './comun.js';
 import { AccionesPdf, DetalleProforma } from './detalle.js';
 
 /** Espera tras el último cambio antes de pedir los importes. */
@@ -27,7 +27,7 @@ const PREFERENCIA_EJECUTIVO = 'proformas.ejecutivo';
 const CORREO = /^[^\s@]{1,64}@[^\s@]{1,185}\.[^\s@]{2,}$/;
 const TELEFONO = /^\+?[\d\s\-()]{6,30}$/;
 
-interface Linea { readonly productoId: string; readonly nombre: string; readonly cantidad: string; readonly unidad: string }
+interface Linea { readonly productoId: string; readonly nombre: string; readonly cantidad: string; readonly unidad: string; readonly precio: string }
 interface EjecutivoRecordado { readonly nombre: string }
 type TipoDescuento = 'ninguno' | 'porcentaje' | 'monto';
 
@@ -38,6 +38,14 @@ const cantidadDe = (t: string): number | null => {
   const n = /^\d+$/.test(t.trim()) ? Number(t.trim()) : 0;
   return n >= 1 && n <= MAX_CANTIDAD ? n : null;
 };
+
+/** Precio escrito por el administrador: vacío usa el de lista; `null` si lo escrito no es un monto mayor que cero. */
+const precioDe = (t: string): number | undefined | null => {
+  if (t.trim() === '') return undefined;
+  const c = textoACentavos(t);
+  return c === null || c < 1 ? null : c;
+};
+const claveVariante = (v: VarianteProforma): string => `${v.moneda}-${v.mercado}`;
 
 const errorCorreo = (t: string): string | undefined => (t.trim() !== '' && !CORREO.test(t.trim()) ? 'Escriba un correo como nombre@dominio.com.' : undefined);
 const errorTelefono = (t: string): string | undefined => (t.trim() !== '' && !TELEFONO.test(t.trim()) ? 'Use solo números, espacios, guiones, paréntesis y un «+» al inicio (mínimo 6).' : undefined);
@@ -76,7 +84,7 @@ function Formulario({ opciones, productos, alEmitir, recargarOpciones }: {
   const { api, usuario } = useApp();
   const accion = useAccion();
   const [recordado] = useState(() => leerPreferencia(usuario.tenantId, usuario.uid, PREFERENCIA_EJECUTIVO, esEjecutivo));
-  const [monedaElegida, setMoneda] = useState<MonedaProforma | null>(null);
+  const [varianteElegida, setVariante] = useState('');
   const [lineas, setLineas] = useState<readonly Linea[]>([]);
   const [tipoDescuento, setTipoDescuento] = useState<TipoDescuento>('ninguno');
   const [descuentoTexto, setDescuentoTexto] = useState('');
@@ -93,9 +101,11 @@ function Formulario({ opciones, productos, alEmitir, recargarOpciones }: {
   const sucio = lineas.length > 0 || cliente.nombre !== '' || cliente.telefono !== '' || cliente.correo !== '';
   const { marcarGuardado } = useCambiosSinGuardar(sucio);
 
-  // `NuevaCotizacion` solo dibuja el formulario si hay al menos una moneda.
-  const m: MonedaProforma = monedaElegida ?? (opciones.monedas[0] as MonedaProforma);
-  const cuentas = opciones.cuentas.filter((c) => c.moneda === m);
+  // `NuevaCotizacion` solo dibuja el formulario si hay al menos una variante.
+  const variante = opciones.variantes.find((v) => claveVariante(v) === varianteElegida) ?? (opciones.variantes[0] as VarianteProforma);
+  const m = variante.moneda;
+  const cuentas = variante.monedasCuenta.flatMap((x) => opciones.cuentas.filter((c) => c.moneda === x));
+  const cambiaPrecios = usuario.rol === 'adm';
   const cuentaId = cuentas.some((c) => c.id === cuentaElegida) ? cuentaElegida : cuentas.length === 1 ? (cuentas[0]?.id ?? '') : '';
 
   const tope = opciones.topeDescuentoBp;
@@ -111,9 +121,17 @@ function Formulario({ opciones, productos, alEmitir, recargarOpciones }: {
   const faltaDescuento = tipoDescuento !== 'ninguno' && descuento === undefined;
   const valorEnvio = envioTexto.trim() === '' ? 0 : textoACentavos(envioTexto);
   const cantidadesBien = lineas.every((l) => cantidadDe(l.cantidad) !== null);
-  const pedidoCalculo: PedidoCalculo | null = lineas.length === 0 || !cantidadesBien || faltaDescuento || valorEnvio === null ? null : {
+  const preciosBien = lineas.every((l) => precioDe(l.precio) !== null);
+  const pedidoCalculo: PedidoCalculo | null = lineas.length === 0 || !cantidadesBien || !preciosBien || faltaDescuento || valorEnvio === null ? null : {
     moneda: m,
-    lineas: lineas.map((l) => ({ productoId: l.productoId, cantidad: cantidadDe(l.cantidad) as number, ...(l.unidad.trim() !== '' ? { unidad: l.unidad.trim() } : {}) })),
+    mercado: variante.mercado,
+    lineas: lineas.map((l) => {
+      const precioUnitario = precioDe(l.precio);
+      return {
+        productoId: l.productoId, cantidad: cantidadDe(l.cantidad) as number, ...(l.unidad.trim() !== '' ? { unidad: l.unidad.trim() } : {}),
+        ...(typeof precioUnitario === 'number' ? { precioUnitario } : {}),
+      };
+    }),
     ...(descuento !== undefined ? { descuento } : {}),
     ...(valorEnvio > 0 ? { envio: valorEnvio } : {}),
   };
@@ -127,6 +145,7 @@ function Formulario({ opciones, productos, alEmitir, recargarOpciones }: {
   const eCorreoEjecutivo = errorCorreo(ejecutivo.correo);
   const motivo = lineas.length === 0 ? 'Agregue al menos un producto'
     : !cantidadesBien ? 'Revise las cantidades'
+    : !preciosBien ? 'Revise los precios que escribió'
     : faltaDescuento ? 'Complete el descuento o elija «Sin descuento»'
     : valorEnvio === null ? 'Revise el monto de envío'
     : error !== null ? 'Corrija el problema de los importes'
@@ -180,7 +199,7 @@ function Formulario({ opciones, productos, alEmitir, recargarOpciones }: {
     } else if (lineas.length >= MAX_LINEAS) {
       setAviso(`Una cotización admite hasta ${String(MAX_LINEAS)} productos.`);
     } else {
-      setLineas([...lineas, { productoId: id, nombre: p.nombre, cantidad: '1', unidad: UNIDAD }]);
+      setLineas([...lineas, { productoId: id, nombre: p.nombre, cantidad: '1', unidad: UNIDAD, precio: '' }]);
       setAviso(`Se agregó ${p.nombre}.`);
     }
   };
@@ -191,9 +210,10 @@ function Formulario({ opciones, productos, alEmitir, recargarOpciones }: {
     buscador.current?.querySelector('input')?.focus();
   };
   const cambiarMoneda = (v: string): void => {
-    setMoneda(v as MonedaProforma);
+    setVariante(v);
     setCuenta('');
     // Los montos escritos estaban en la moneda anterior.
+    setLineas(lineas.map((l) => ({ ...l, precio: '' })));
     setEnvioTexto('');
     if (tipoDescuento === 'monto') setDescuentoTexto('');
   };
@@ -202,8 +222,8 @@ function Formulario({ opciones, productos, alEmitir, recargarOpciones }: {
     <form class="formulario" onSubmit={emitir} noValidate>
       <Alerta tipo="info">{AVISO_NO_RESERVA}</Alerta>
       <Seccion titulo="Productos">
-        {opciones.monedas.length > 1 && (
-          <Selector etiqueta="Moneda de la cotización" valor={m} onCambio={cambiarMoneda} opciones={opciones.monedas.map((x) => ({ valor: x, texto: NOMBRE_MONEDA[x] }))} />
+        {opciones.variantes.length > 1 && (
+          <Selector etiqueta="Moneda de la cotización" valor={claveVariante(variante)} onCambio={cambiarMoneda} opciones={opciones.variantes.map((v) => ({ valor: claveVariante(v), texto: nombreVariante(v) }))} />
         )}
         <div ref={buscador}>
           <SelectorBuscable
@@ -225,9 +245,12 @@ function Formulario({ opciones, productos, alEmitir, recargarOpciones }: {
                 <div class="fila fila-alinear">
                   <Campo etiqueta={`Cantidad de ${l.nombre}`} valor={l.cantidad} onInput={(v) => cambiar(l.productoId, { cantidad: v })} inputMode="numeric" maxLength={6} error={cantidadDe(l.cantidad) === null ? 'Escriba un número entero mayor que cero.' : undefined} />
                   <Campo etiqueta={`Unidad de ${l.nombre}`} valor={l.unidad} onInput={(v) => cambiar(l.productoId, { unidad: v })} maxLength={20} />
+                  {cambiaPrecios && (
+                    <Campo etiqueta={`Otro precio para ${l.nombre} (${m}, opcional)`} valor={l.precio} onInput={(v) => cambiar(l.productoId, { precio: v })} inputMode="decimal" error={precioDe(l.precio) === null ? 'Escriba un monto mayor que cero.' : undefined} />
+                  )}
                   <Boton variante="secundario" chico onClick={() => quitar(l)} etiqueta={`Quitar ${l.nombre}`}>Quitar</Boton>
                 </div>
-                {calc && <p class="texto-suave">{`${formatearMonto(calc.precioUnitario, m)} por ${calc.unidad} · Total ${formatearMonto(calc.total, m)}`}</p>}
+                {calc && <p class="texto-suave">{`${formatearMonto(calc.precioUnitario, m)} por ${calc.unidad} · Total ${formatearMonto(calc.total, m)}`}{calc.precioLista !== undefined && ` · ${textoPrecioLista(calc.precioLista, m)}`}</p>}
               </li>
             );
           })}
@@ -268,7 +291,7 @@ function Formulario({ opciones, productos, alEmitir, recargarOpciones }: {
       <Seccion titulo="Cuenta de cobro y validez">
         {cuentas.length === 0 ? (
           <Alerta tipo="info">
-            <span>{`No hay una cuenta de cobro en ${NOMBRE_MONEDA[m].toLowerCase()}. `}</span>
+            <span>{`No hay una cuenta de cobro en ${variante.monedasCuenta.map((x) => NOMBRE_MONEDA[x].toLowerCase()).join(' ni en ')}. `}</span>
             {usuario.rol === 'adm' ? <a href="#/configuracion/cobro">Cargar una cuenta en Configuración</a> : <span>Pida al administrador que la cargue en Configuración.</span>}
           </Alerta>
         ) : (
@@ -329,8 +352,8 @@ export function NuevaCotizacion(): JSX.Element {
   }
   return (
     <ConCarga carga={opciones}>
-      {(o) => (o.monedas.length === 0 ? (
-        <Alerta tipo="info">Su comercio no vende en bolivianos ni en pesos argentinos: no se pueden hacer cotizaciones.</Alerta>
+      {(o) => (o.variantes.length === 0 ? (
+        <Alerta tipo="info">Su comercio no tiene precios en bolivianos, pesos argentinos ni dólares: no se pueden hacer cotizaciones.</Alerta>
       ) : (
         <ConCarga carga={productos}>
           {(ps) => <Formulario opciones={o} productos={ps.filter((p) => p.activo)} alEmitir={setEmitida} recargarOpciones={opciones.recargar} />}

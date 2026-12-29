@@ -20,7 +20,7 @@ describe('cuentas de cobro', () => {
   });
   it('al cotizar solo se ofrecen las activas', async () => {
     const o = await leerOpciones(x.deps, T, sup);
-    expect(o.cuentas.map((c) => c.id)).toEqual(['cta-bob', 'cta-ars']);
+    expect(o.cuentas.map((c) => c.id)).toEqual(['cta-bob', 'cta-ars', 'cta-usd']);
     expect(o).toMatchObject({ monedas: ['BOB', 'ARS'], topeDescuentoBp: 10_000 });
   });
   it('la auditoría guarda cantidades, nunca datos bancarios', async () => {
@@ -33,7 +33,7 @@ describe('cuentas de cobro', () => {
   it('la auditoría distingue un cambio de número, sin contener el número', async () => {
     await guardarCuentas(x.deps, T, adm, [{ ...una, numero: 'numero-cambiado' }, CUENTAS[1], { ...una, id: 'nueva' }], 0);
     const aud = x.e.db.coleccion(`tenants/${T}/auditoria`).filter((a) => a.datos['accion'] === 'proformas.cuentas.guardar');
-    expect(aud[0]?.datos['resumenDespues']).toEqual({ cantidad: 3, activas: 3, agregadas: ['nueva'], quitadas: ['cta-baja'], modificadas: [{ id: 'cta-bob', campos: ['numero'] }] });
+    expect(aud[0]?.datos['resumenDespues']).toEqual({ cantidad: 3, activas: 3, agregadas: ['nueva'], quitadas: ['cta-usd', 'cta-baja'], modificadas: [{ id: 'cta-bob', campos: ['numero'] }] });
     expect(JSON.stringify(aud)).not.toContain('numero-cambiado');
   });
   it('dos administradores a la vez: el segundo no pisa lo del primero', async () => {
@@ -44,7 +44,7 @@ describe('cuentas de cobro', () => {
   });
   it('los errores nombran el campo y nunca repiten el dato', () => {
     const secreto = 'dato-reservado-'.repeat(10);
-    for (const mala of [{ ...una, numero: secreto }, { ...una, titular: secreto }, { ...una, banco: '' }, { ...una, id: 'a/b' }, { ...una, moneda: 'USD' }, { ...una, activa: 'si' }, { ...una, extra: 1 }, { ...una, numero: '12\n34' }, null]) {
+    for (const mala of [{ ...una, numero: secreto }, { ...una, titular: secreto }, { ...una, banco: '' }, { ...una, id: 'a/b' }, { ...una, moneda: 'EUR' }, { ...una, activa: 'si' }, { ...una, extra: 1 }, { ...una, numero: '12\n34' }, null]) {
       let mensaje = '';
       try { validarCuentas([mala]); } catch (e) { mensaje = (e as Error).message; }
       expect(mensaje).toMatch(/^Cuenta 1/);

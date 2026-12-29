@@ -1673,8 +1673,17 @@ export interface ReporteMargenVista extends BaseReportePeriodoVista {
 }
 
 // ---- Cotizaciones (módulo proformas; en el código «proforma», porque «cotización» ya es el tipo de cambio) ----
-export const MONEDAS_PROFORMA = ['BOB', 'ARS'] as const;
+export const MONEDAS_PROFORMA = ['BOB', 'ARS', 'USD'] as const;
 export type MonedaProforma = (typeof MONEDAS_PROFORMA)[number];
+
+/** Moneda y mercado que se eligen juntos: hay un precio en dólares por país. */
+export interface VarianteProforma {
+  readonly moneda: MonedaProforma;
+  readonly mercado: string;
+  readonly nombreMercado: string;
+  /** Monedas de las cuentas que sirven para cobrarla: la suya primero y, en USD, también la del país. */
+  readonly monedasCuenta: readonly MonedaProforma[];
+}
 
 export interface CuentaCobro {
   readonly id: string;
@@ -1692,10 +1701,14 @@ export interface LineaPedida {
   readonly productoId: string;
   readonly cantidad: number;
   readonly unidad?: string;
+  /** Precio escrito por el administrador en lugar del de lista (centavos). */
+  readonly precioUnitario?: number;
 }
 
 export interface PedidoCalculo {
   readonly moneda: MonedaProforma;
+  /** Obligatorio en USD. */
+  readonly mercado?: string;
   readonly lineas: readonly LineaPedida[];
   readonly descuento?: DescuentoPedido;
   readonly envio?: number;
@@ -1742,6 +1755,8 @@ export interface LineaProforma {
   readonly unidad: string;
   readonly cantidad: number;
   readonly precioUnitario: number;
+  /** Solo si el administrador cambió el precio: el de lista, o `null` si el producto no tenía. */
+  readonly precioLista?: number | null;
   readonly total: number;
 }
 
@@ -1812,7 +1827,7 @@ export interface PaginaProformas {
 }
 
 export interface OpcionesProforma {
-  readonly monedas: readonly MonedaProforma[];
+  readonly variantes: readonly VarianteProforma[];
   readonly cuentas: readonly CuentaCobro[];
   readonly topeDescuentoBp: number;
   readonly negocio: NegocioProforma;

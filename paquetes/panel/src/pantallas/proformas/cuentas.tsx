@@ -55,7 +55,7 @@ export function PestanaCuentasCobro(): JSX.Element {
   const comercial = useConfiguracionComercial();
   const accion = useAccion();
   const [editando, setEditando] = useState<{ cuenta: CuentaCobro | null; vista: CuentasCobro } | null>(null);
-  const monedas = comercial.estado === 'lista' ? MONEDAS_PROFORMA.filter((m) => comercial.comercial.mercados.some((x) => x.monedaVenta === m)) : [];
+  const monedas = comercial.estado === 'lista' ? MONEDAS_PROFORMA.filter((m) => comercial.comercial.mercados.some((x) => (m === 'USD' ? x.monedaBase : x.monedaVenta) === m)) : [];
 
   const guardar: Guardar = async (vista, cambio, exito) => {
     const bien = await accion.ejecutar(async () => {
@@ -83,7 +83,7 @@ export function PestanaCuentasCobro(): JSX.Element {
         {(vista) => {
           const { cuentas } = vista;
           const motivo = comercial.estado !== 'lista' ? 'Espere a que carguen las monedas de su comercio'
-            : monedas.length === 0 ? 'Su comercio no vende en bolivianos ni en pesos argentinos'
+            : monedas.length === 0 ? 'Su comercio no tiene precios en bolivianos, pesos argentinos ni dólares'
             : cuentas.length >= MAX_CUENTAS ? `Se admiten hasta ${String(MAX_CUENTAS)} cuentas`
             : undefined;
           return (

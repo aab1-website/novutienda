@@ -1,15 +1,16 @@
 import { createHash } from 'node:crypto';
 import { esFechaCivil, fechaEnZona, registrarAuditoria, sumarDias } from '@novutienda/nucleo';
-import { calcularEn, mercadoDeMoneda, monedasOfrecidas } from './calculo.js';
+import { calcularEn, mercadoDeMoneda, monedaDeCuentaAdmitida, variantesOfrecidas } from './calculo.js';
 import { leerCuentasEn } from './cuentas.js';
 import { ErrorProforma } from './errores.js';
 import type { DepsProformas } from './puertos.js';
 import { exigirProformaId, rutaContador, rutaProforma } from './rutas.js';
-import type { ActorProforma, CalculoProforma, ClienteProforma, CuentaCobro, EjecutivoProforma, EntregaProforma, MonedaProforma, NegocioProforma, PedidoCalculo, PedidoProforma, Proforma } from './tipos.js';
+import type { ActorProforma, CalculoProforma, ClienteProforma, CuentaCobro, EjecutivoProforma, EntregaProforma, MonedaProforma, NegocioProforma, PedidoCalculo, PedidoProforma, Proforma, VarianteProforma } from './tipos.js';
 import { correoOpcional, exigirRol, invalida, telefonoOpcional, textoObligatorio, textoOpcional } from './validar.js';
 
 export const MAX_VALIDEZ_DIAS = 365;
 const ROLES = ['sup', 'adm'] as const;
+const puedeCambiarPrecios = (actor: ActorProforma): boolean => actor.rol === 'adm';
 
 function canonico(x: unknown): unknown {
   if (Array.isArray(x)) return x.map(canonico);
@@ -53,6 +54,9 @@ export function proformaDesdeDocumento(tenantId: string, datos: Readonly<Record<
 }
 
 export interface OpcionesProforma {
+  /** Lo que se puede elegir: moneda y mercado. */
+  readonly variantes: readonly VarianteProforma[];
+  /** Sin USD: lo lee un panel abierto desde antes del 29/12/2026, que no sabe pedir el mercado. */
   readonly monedas: readonly MonedaProforma[];
   readonly cuentas: readonly CuentaCobro[];
   readonly topeDescuentoBp: number;
@@ -65,8 +69,9 @@ export function leerOpciones(deps: DepsProformas, tenantId: string, actor: Actor
   return deps.db.runTransaction(async (tx) => {
     const { cuentas } = await leerCuentasEn(tx, tenantId);
     const n = await deps.negocio.leer(tx, tenantId, deps.comercial);
-    const monedas = monedasOfrecidas(deps.comercial);
-    return { monedas, cuentas: cuentas.filter((c) => c.activa && monedas.includes(c.moneda)), topeDescuentoBp: n.topesDescuentoBp[actor.rol], negocio: n.negocio };
+    const variantes = variantesOfrecidas(deps.comercial);
+    const monedas = variantes.map((v) => v.moneda).filter((m) => m !== 'USD');
+    return { variantes, monedas, cuentas: cuentas.filter((c) => c.activa && monedaDeCuentaAdmitida(deps.comercial, c.moneda)), topeDescuentoBp: n.topesDescuentoBp[actor.rol], negocio: n.negocio };
   });
 }
 
@@ -75,7 +80,7 @@ export function calcular(deps: DepsProformas, tenantId: string, actor: ActorProf
   exigirRol(actor, ROLES);
   return deps.db.runTransaction(async (tx) => {
     const n = await deps.negocio.leer(tx, tenantId, deps.comercial);
-    return calcularEn(tx, deps, tenantId, p, n.topesDescuentoBp[actor.rol]);
+    return calcularEn(tx, deps, tenantId, p, n.topesDescuentoBp[actor.rol], puedeCambiarPrecios(actor));
   });
 }
 
@@ -94,7 +99,7 @@ export async function emitirProforma(deps: DepsProformas, tenantId: string, acto
       if (previa.data()?.['huella'] !== huella) throw new ErrorProforma('request-en-uso', 'Ya existe otra cotización con ese identificador; vuelva a empezar');
       return { proforma: proformaDesdeDocumento(tenantId, previa.data()), repetida: true };
     }
-    const { mercado } = mercadoDeMoneda(deps.comercial, p.moneda);
+    const { mercado, monedasCuenta } = mercadoDeMoneda(deps.comercial, p.moneda, p.mercado);
     const ahora = deps.ahora();
     const fecha = fechaEnZona(ahora, mercado.zonaHoraria);
     if (!Number.isInteger(p.validezDias) || p.validezDias < 1 || p.validezDias > MAX_VALIDEZ_DIAS) throw invalida(`La validez debe ser de 1 a ${String(MAX_VALIDEZ_DIAS)} días`);
@@ -102,10 +107,10 @@ export async function emitirProforma(deps: DepsProformas, tenantId: string, acto
     const ejecutivo = datosEjecutivo(p.ejecutivo);
     const entrega = datosEntrega(p.entrega, fecha);
 
-    const cuenta = (await leerCuentasEn(tx, tenantId)).cuentas.find((c) => c.id === p.cuentaId && c.activa && c.moneda === p.moneda);
-    if (cuenta === undefined) throw new ErrorProforma('cuenta-inexistente', 'Elija una cuenta de cobro activa en la moneda de la cotización');
+    const cuenta = (await leerCuentasEn(tx, tenantId)).cuentas.find((c) => c.id === p.cuentaId && c.activa && monedasCuenta.includes(c.moneda));
+    if (cuenta === undefined) throw new ErrorProforma('cuenta-inexistente', 'Elija una cuenta de cobro activa que sirva para esta cotización');
     const n = await deps.negocio.leer(tx, tenantId, deps.comercial);
-    const calculo = await calcularEn(tx, deps, tenantId, p, n.topesDescuentoBp[actor.rol]);
+    const calculo = await calcularEn(tx, deps, tenantId, p, n.topesDescuentoBp[actor.rol], puedeCambiarPrecios(actor));
     if (p.totalVisto !== undefined && p.totalVisto !== calculo.total) throw new ErrorProforma('importes-cambiaron', 'Los importes cambiaron desde que los vio. Revise el nuevo total y vuelva a emitir');
     const contador = await tx.get(rutaContador(tenantId));
     const ultimo = contador.existe ? contador.data()?.['ultimo'] : 0;
@@ -121,9 +126,13 @@ export async function emitirProforma(deps: DepsProformas, tenantId: string, acto
     };
     tx.create(ruta, { ...proforma, huella });
     tx.set(rutaContador(tenantId), { ultimo: proforma.numero });
+    const preciosCambiados = proforma.lineas.flatMap((l) => (l.precioLista === undefined ? [] : [{ productoId: l.productoId, lista: l.precioLista, cotizado: l.precioUnitario }]));
     registrarAuditoria(tx, {
       tenantId, uid: actor.uid, rol: actor.rol, accion: 'proformas.emitir', ruta,
-      resumenDespues: { numero: proforma.numero, moneda: proforma.moneda, total: proforma.total, lineas: proforma.lineas.length },
+      resumenDespues: {
+        numero: proforma.numero, moneda: proforma.moneda, mercado: proforma.mercado, total: proforma.total, lineas: proforma.lineas.length,
+        ...(preciosCambiados.length > 0 ? { preciosCambiados } : {}),
+      },
     });
     return { proforma, repetida: false };
   });

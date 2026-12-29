@@ -10,6 +10,7 @@ const B = 'cotiza-b';
 const CUENTAS = [
   { id: 'c-bob', titular: 'Titular Ficticio', banco: 'Banco de Prueba', numero: '0000-1111', moneda: 'BOB', activa: true },
   { id: 'c-ars', titular: 'Otra Titular', banco: 'Banco Inventado', numero: 'alias.prueba', moneda: 'ARS', activa: true },
+  { id: 'c-usd', titular: 'Titular Dólar', banco: 'Banco de Prueba', numero: '2222-3333', moneda: 'USD', activa: true },
 ];
 interface Emitida { readonly proforma: { proformaId: string; numero: number; total: number; fecha: string; moneda: string }; readonly repetida: boolean }
 
@@ -31,8 +32,8 @@ describe.skipIf(!hayEmulador)('cotizaciones (emulador)', () => {
   });
   /** Como el panel: calcula primero y manda el total que vio (0 si el cálculo se rechaza). */
   const emitir = async (u: Usuario, p: object): Promise<RespuestaLlamada> => {
-    const { moneda, lineas, descuento, envio } = p as Record<string, unknown>;
-    const r = await llamar(u, 'calcular', { moneda, lineas, ...(descuento !== undefined ? { descuento } : {}), ...(envio !== undefined ? { envio } : {}) });
+    const { moneda, mercado, lineas, descuento, envio } = p as Record<string, unknown>;
+    const r = await llamar(u, 'calcular', { moneda, lineas, ...(mercado !== undefined ? { mercado } : {}), ...(descuento !== undefined ? { descuento } : {}), ...(envio !== undefined ? { envio } : {}) });
     return llamar(u, 'emitir', { totalVisto: (r.resultado as { total?: number } | undefined)?.total ?? 0, ...p });
   };
   const foto = async (): Promise<Record<string, unknown>> => {
@@ -119,13 +120,22 @@ describe.skipIf(!hayEmulador)('cotizaciones (emulador)', () => {
     expect(await bien(llamar(admB, 'leerCuentas', {}, B))).toEqual({ cuentas: [], version: 0 });
   });
 
-  it('rechaza precios enviados por el navegador, campos de más y descuentos sobre el tope', async () => {
+  it('en dólares usa el precio de cada país, y solo el administrador cambia un precio', async () => {
+    type Total = { proforma: { total: number; mercado: string; lineas: { precioLista?: number }[] } };
+    const usd = (mercado: string, linea: object = {}): object => pedido({ moneda: 'USD', mercado, cuentaId: 'c-usd', lineas: [{ productoId: 'taza', cantidad: 2, ...linea }] });
+    for (const m of ['BO', 'AR']) expect((await bien<Total>(emitir(sup, usd(m)))).proforma).toMatchObject({ total: 2000, mercado: m });
+    expect((await bien<Total>(emitir(adm, usd('BO', { precioUnitario: 850 })))).proforma).toMatchObject({ total: 1700, lineas: [{ precioLista: 1000 }] });
+    expect((await emitir(sup, usd('BO', { precioUnitario: 850 }))).status).toBe(403);
+    expect((await emitir(adm, usd('BO', { precioUnitario: 0 }))).status).toBe(400);
+  });
+
+  it('rechaza precios enviados por el supervisor, campos de más y descuentos sobre el tope', async () => {
     const viejo = await emitir(sup, pedido({ totalVisto: 1 }));
     expect(viejo.status).toBe(400);
     expect(viejo.error?.details).toMatchObject({ codigo: 'importes-cambiaron' });
     expect((await llamar(sup, 'emitir', pedido())).status).toBe(400);
     expect((await emitir(sup, pedido({ total: 1 }))).status).toBe(400);
-    expect((await emitir(sup, pedido({ lineas: [{ productoId: 'taza', cantidad: 1, precioUnitario: 1 }] }))).status).toBe(400);
+    expect((await emitir(sup, pedido({ lineas: [{ productoId: 'taza', cantidad: 1, precioUnitario: 1 }] }))).status).toBe(403);
     await h.firestore.doc(`tenants/${A}/pos_config/main`).set({ config: {
       negocio: { nombre: 'Comercio Ficticio' }, colores: { primario: '#000000', secundario: '#ffffff' }, mediosHabilitados: ['efectivo'], monedaPorDefecto: 'BOB',
       topesDescuentoBp: { caj: 0, sup: 1000, adm: 10_000 }, textoRecibo: '', serieRecibo: 'A',

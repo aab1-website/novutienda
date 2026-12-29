@@ -1,8 +1,20 @@
 import type { CopiaCotizacion, Rol } from '@novutienda/nucleo';
 
-/** Monedas en que se cotiza (pedido de Andres del 23/12/2026). De ellas se ofrecen las que el comercio vende en algún mercado. */
-export const MONEDAS_PROFORMA = ['BOB', 'ARS'] as const;
+/**
+ * Monedas en que se cotiza (pedidos de Andres del 23 y del 29/12/2026). BOB y ARS se ofrecen si el comercio vende en ellas; USD, en
+ * cada mercado que guarda su precio base en dólares, y usa ese precio sin tipo de cambio.
+ */
+export const MONEDAS_PROFORMA = ['BOB', 'ARS', 'USD'] as const;
 export type MonedaProforma = (typeof MONEDAS_PROFORMA)[number];
+
+/** Moneda y mercado que se pueden elegir juntos: el dólar de Bolivia y el de Argentina son precios distintos. */
+export interface VarianteProforma {
+  readonly moneda: MonedaProforma;
+  readonly mercado: string;
+  readonly nombreMercado: string;
+  /** Monedas de las cuentas que sirven para cobrarla: la suya primero y, en USD, también la del país. */
+  readonly monedasCuenta: readonly MonedaProforma[];
+}
 
 /** Cuenta de cobro que el administrador carga en Configuración y se muestra en la cotización. */
 export interface CuentaCobro {
@@ -25,11 +37,15 @@ export interface LineaPedida {
   readonly cantidad: number;
   /** Texto libre; sin él, «Unidad» (el producto no guarda unidad de medida). */
   readonly unidad?: string;
+  /** Precio que el administrador escribe en lugar del de lista (centavos de la moneda). Otro rol no puede mandarlo. */
+  readonly precioUnitario?: number;
 }
 
-/** Lo que hace falta para calcular los importes. Nunca trae precios: los pone el servidor. */
+/** Lo que hace falta para calcular los importes. Los precios los pone el servidor, salvo los que cambie el administrador. */
 export interface PedidoCalculo {
   readonly moneda: MonedaProforma;
+  /** Obligatorio en USD. Ausente en BOB o ARS: el primer mercado que vende en esa moneda. */
+  readonly mercado?: string;
   readonly lineas: readonly LineaPedida[];
   readonly descuento?: DescuentoPedido;
   /** Centavos; ausente = sin envío. */
@@ -74,6 +90,8 @@ export interface LineaProforma {
   readonly unidad: string;
   readonly cantidad: number;
   readonly precioUnitario: number;
+  /** Solo si el administrador cambió el precio: el que correspondía, o `null` si el producto no tenía. No sale en el PDF. */
+  readonly precioLista?: number | null;
   readonly total: number;
 }
 

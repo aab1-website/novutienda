@@ -117,8 +117,8 @@ interface Bloque {
 
 // ---- Formatos ----
 
-const PREFIJO: Readonly<Record<MonedaProforma, string>> = { BOB: 'Bs', ARS: 'ARS' };
-const NOMBRE_MONEDA: Readonly<Record<MonedaProforma, string>> = { BOB: 'Bolivianos (Bs)', ARS: 'Pesos argentinos (ARS)' };
+const PREFIJO: Readonly<Record<MonedaProforma, string>> = { BOB: 'Bs', ARS: 'ARS', USD: 'USD' };
+const NOMBRE_MONEDA: Readonly<Record<MonedaProforma, string>> = { BOB: 'Bolivianos (Bs)', ARS: 'Pesos argentinos (ARS)', USD: 'Dólares (USD)' };
 
 const miles = (n: number): string => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, '.');
 

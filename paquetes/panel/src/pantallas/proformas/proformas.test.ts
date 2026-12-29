@@ -96,7 +96,7 @@ describe('nueva cotización', () => {
 
   it('la cuenta se elige por titular, banco y terminación del número', async () => {
     montar();
-    expect(await screen.findByRole('option', { name: 'Titular de Ejemplo · Banco Ficticio · terminada en 1111' })).toBeTruthy();
+    expect(await screen.findByRole('option', { name: 'Titular de Ejemplo · Banco Ficticio · Bolivianos · terminada en 1111' })).toBeTruthy();
     expect(screen.queryByRole('option', { name: /2222/ })).toBeNull();
   });
 
@@ -239,7 +239,7 @@ describe('nueva cotización', () => {
     await completar(u);
     expect(await screen.findByText('Total: Bs 55,68')).toBeTruthy();
     await u.type(screen.getByLabelText('Envío (BOB, opcional)'), '10');
-    await u.selectOptions(screen.getByLabelText('Moneda de la cotización'), 'ARS');
+    await u.selectOptions(screen.getByLabelText('Moneda de la cotización'), 'Pesos argentinos');
     expect(await screen.findByText('Total: ARS 9.000,00')).toBeTruthy();
     expect((screen.getByLabelText('Envío (ARS, opcional)') as HTMLInputElement).value).toBe('');
     expect(screen.getByRole('option', { name: /terminada en 2222/ })).toBeTruthy();
@@ -260,6 +260,76 @@ describe('nueva cotización', () => {
     render(e.envolver(h(PantallaProformas, { sub: '' })));
     expect(await screen.findByText('Pida al administrador que la cargue en Configuración.')).toBeTruthy();
     expect(screen.queryByRole('link', { name: /Configuración/ })).toBeNull();
+  });
+});
+
+describe('dólares y precio del administrador', () => {
+  const elegirDolares = async (u: Usuario, pais: string): Promise<void> => { await u.selectOptions(await screen.findByLabelText('Moneda de la cotización'), `Dólares (${pais})`); };
+
+  it('en dólares usa el precio del país elegido y ofrece cuentas en dólares o en la moneda del país', async () => {
+    const e = crearEntorno('sup');
+    estadoProformaDoble(e.api.estado).cuentas.push({ id: 'cuenta-usd', titular: 'Titular Dólar', banco: 'Banco Ficticio', numero: '000-3333', moneda: 'USD', activa: true });
+    const p = e.api.estado.productos.get('cable-hdmi');
+    if (p) p.precioUSD = { bo: 1050, ar: 1275 };
+    const llamadas = espiar(e);
+    render(e.envolver(h(PantallaProformas, { sub: '' })));
+    const u = userEvent.setup();
+    await elegirDolares(u, 'Bolivia');
+    await completar(u);
+    expect(await screen.findByText('Total: USD 10,50')).toBeTruthy();
+    expect(screen.getByRole('option', { name: /Dólares · terminada en 3333/ })).toBeTruthy();
+    expect(screen.getByRole('option', { name: /Bolivianos · terminada en 1111/ })).toBeTruthy();
+    expect(screen.queryByRole('option', { name: /terminada en 2222/ })).toBeNull();
+    await elegirDolares(u, 'Argentina');
+    expect(await screen.findByText('Total: USD 12,75')).toBeTruthy();
+    expect(screen.queryByRole('option', { name: /terminada en 1111/ })).toBeNull();
+    await u.selectOptions(screen.getByLabelText('Cuenta de cobro'), 'cuenta-ars');
+    await listoParaEmitir();
+    await u.click(boton());
+    await screen.findByRole('heading', { name: 'Cotización N.º 1' });
+    expect(emisiones(llamadas)[0]).toMatchObject({ moneda: 'USD', mercado: 'AR', cuentaId: 'cuenta-ars' });
+    expect(await screen.findByText('Dólares (Argentina)')).toBeTruthy();
+    expect(screen.getByText(/Cuenta en pesos argentinos/)).toBeTruthy();
+  });
+
+  it('el administrador cambia el precio de un producto, ve el de lista y vuelve a él al borrarlo', async () => {
+    const { e, u } = montar('adm');
+    const llamadas = espiar(e);
+    await completar(u);
+    expect(await screen.findByText('Total: Bs 55,68')).toBeTruthy();
+    const precio = screen.getByLabelText('Otro precio para Cable HDMI 2 m (BOB, opcional)');
+    await u.type(precio, '0');
+    expect(screen.getByText('Error: Escriba un monto mayor que cero.')).toBeTruthy();
+    expect(boton().getAttribute('aria-disabled')).toBe('true');
+    await u.clear(precio);
+    await u.type(precio, '40,5');
+    expect(await screen.findByText('Total: Bs 40,50')).toBeTruthy();
+    expect(screen.getByText(/Precio cambiado por el administrador · Lista: Bs 55,68/)).toBeTruthy();
+    await u.clear(precio);
+    expect(await screen.findByText('Total: Bs 55,68')).toBeTruthy();
+    await u.type(precio, '60');
+    expect(await screen.findByText('Total: Bs 60,00')).toBeTruthy();
+    await listoParaEmitir();
+    await u.click(boton());
+    await screen.findByRole('heading', { name: 'Cotización N.º 1' });
+    expect(emisiones(llamadas)[0]?.lineas).toEqual([{ productoId: 'cable-hdmi', cantidad: 1, unidad: 'Unidad', precioUnitario: 6000 }]);
+    expect(screen.getByText('Precio cambiado por el administrador · Lista: Bs 55,68')).toBeTruthy();
+  });
+
+  it('al cambiar de moneda se borra el precio escrito', async () => {
+    const { u } = montar('adm');
+    await completar(u);
+    await u.type(screen.getByLabelText('Otro precio para Cable HDMI 2 m (BOB, opcional)'), '40');
+    await elegirDolares(u, 'Bolivia');
+    expect((screen.getByLabelText('Otro precio para Cable HDMI 2 m (USD, opcional)') as HTMLInputElement).value).toBe('');
+  });
+
+  it('el supervisor no ve el cuadro de precio y el servidor lo rechaza si lo manda', async () => {
+    const { e, u } = montar('sup');
+    await completar(u);
+    expect(await screen.findByText('Total: Bs 55,68')).toBeTruthy();
+    expect(screen.queryByLabelText(/Otro precio/)).toBeNull();
+    await expect(e.api.llamar('calcularProforma', { moneda: 'BOB', lineas: [{ productoId: 'cable-hdmi', cantidad: 1, precioUnitario: 100 }] })).rejects.toMatchObject({ codigoHttps: 'permission-denied' });
   });
 });
 

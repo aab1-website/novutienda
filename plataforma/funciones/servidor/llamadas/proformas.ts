@@ -1,5 +1,6 @@
 // Callable `proformas` (en pantalla, «Cotizaciones»): calcular y emitir cotizaciones, histórico, PDF y cuentas de cobro. Emitir no toca
-// existencias, ventas ni caja. Los importes los calcula siempre el servidor: la petición no lleva precios.
+// existencias, ventas ni caja. Los importes los calcula siempre el servidor;
+// la petición solo puede llevar un precio si es del administrador (lo comprueba el módulo).
 import { z } from 'zod';
 import {
   calcular, emitirProforma, generarPdfProforma, guardarCuentas, leerCuentas, leerOpciones, leerProforma, listarProformas, MAX_CUENTAS, MAX_LINEAS, MAX_VALIDEZ_DIAS, MONEDAS_PROFORMA,
@@ -16,7 +17,8 @@ const OPCIONAL = (max: number) => z.string().max(max).optional();
 
 const CALCULO = {
   moneda: MONEDA,
-  lineas: z.array(objeto({ productoId: ID_PRODUCTO, cantidad: z.number().int().positive(), unidad: OPCIONAL(20) })).min(1).max(MAX_LINEAS),
+  mercado: z.string().regex(/^[A-Z]{2}$/).optional(),
+  lineas: z.array(objeto({ productoId: ID_PRODUCTO, cantidad: z.number().int().positive(), unidad: OPCIONAL(20), precioUnitario: CENTAVOS.positive().optional() })).min(1).max(MAX_LINEAS),
   descuento: z.discriminatedUnion('tipo', [
     objeto({ tipo: z.literal('porcentaje'), bp: z.number().int().positive().max(10_000) }),
     objeto({ tipo: z.literal('monto'), monto: CENTAVOS }),
