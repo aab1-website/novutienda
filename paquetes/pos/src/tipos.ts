@@ -25,6 +25,9 @@ export const CAJA_UNICA = 'caja-1';
 /** Quien opera: su rol sale del claim ya verificado por el borde (callable). El tipo es del núcleo (`ActorConRol`, T1); aquí conserva su nombre. */
 export type { ActorConRol as ActorPos } from '@novutienda/nucleo';
 
+/** Origen de una venta que no salió de la caja; también es su `turnoId`, `cajaId` y `cajeroUid`: ningún turno ni usuario real usa ese id. */
+export const ORIGEN_WHATSAPP = 'whatsapp';
+
 /** Montos en centavos enteros. */
 export interface TotalesMoneda {
   /** Efectivo neto de cambio de ventas y cobros de crédito, menos reembolsos en efectivo. */
@@ -67,6 +70,8 @@ export interface LineaVenta {
   readonly almacenId: string;
   readonly series: readonly string[];
   readonly garantiaMeses?: number;
+  /** Solo en ventas de WhatsApp: precio de lista al vender, si lo había. */
+  readonly precioLista?: number;
 }
 
 export interface PagoVentaPos {
@@ -101,6 +106,11 @@ export interface VentaPos {
   readonly total: number;
   readonly pagos: readonly PagoVentaPos[];
   readonly cliente?: { readonly nombre: string; readonly telefono?: string };
+  /** Venta nacida de un pedido de WhatsApp (van juntos): sin turno ni caja. */
+  readonly origen?: typeof ORIGEN_WHATSAPP;
+  readonly pedidoId?: string;
+  /** Venta de caja a la que se unió un pedido de WhatsApp. */
+  readonly pedidoUnido?: { readonly pedidoId: string; readonly enMs: number };
   /** Solo si la venta salió de un carrito guardado. */
   readonly carritoId?: string;
   readonly serie: string;

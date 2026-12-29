@@ -5,7 +5,7 @@ import {
 } from './contexto.js';
 import { ErrorPos } from './errores.js';
 import { enteroDe, leerVenta } from './lectura.js';
-import type { ActorPos, MedioPago, TotalesTurno, VentaPos } from './tipos.js';
+import { ORIGEN_WHATSAPP, type ActorPos, type MedioPago, type TotalesTurno, type VentaPos } from './tipos.js';
 import { leerTurnoAbierto } from './turno.js';
 
 /** Copia del objeto sin un campo (para quitar la solicitud o el rechazo al guardar). */
@@ -14,6 +14,11 @@ const sin = <T extends object>(o: T, campo: string): T => {
   delete copia[campo];
   return copia as T;
 };
+
+/** La venta de un pedido de WhatsApp se anula anulando el pedido, no desde el panel. */
+function exigirAnulableEnCaja(venta: VentaPos): void {
+  if (venta.origen === ORIGEN_WHATSAPP) throw new ErrorPos('anulacion-en-novuchat', 'Esta venta es de un pedido de WhatsApp: anule el pedido en NovuChat');
+}
 
 /**
  * El vendedor solicita la anulación de una venta confirmada (con motivo). No cambia nada más:
@@ -35,6 +40,7 @@ export async function solicitarAnulacion(
     const raw = await leerObligatorio(tx, rutaVenta(tenantId, ventaId));
     if (raw === undefined) throw new ErrorPos('venta-inexistente', 'La venta no existe');
     const venta = leerVenta(raw);
+    exigirAnulableEnCaja(venta);
     if (venta.estado === 'anulada') throw new ErrorPos('venta-ya-anulada', 'La venta ya está anulada');
     if (actor.rol === 'caj' && venta.cajeroUid !== actor.uid) throw new ErrorPos('no-autorizado', 'Solo puede solicitar la anulación de sus propias ventas');
     if (venta.solicitudAnulacion !== undefined) return venta;
@@ -161,6 +167,7 @@ export async function aprobarAnulacion(
     const raw = await leerObligatorio(tx, rutaVenta(tenantId, ventaId));
     if (raw === undefined) throw new ErrorPos('venta-inexistente', 'La venta no existe');
     const venta = leerVenta(raw);
+    exigirAnulableEnCaja(venta);
     // Una venta no se anula dos veces: el estado lo impide y `create` de la anulación es el respaldo.
     if (venta.estado === 'anulada' || (await tx.get(rutaAnulacion(tenantId, ventaId))).existe) {
       throw new ErrorPos('venta-ya-anulada', 'La venta ya está anulada');
