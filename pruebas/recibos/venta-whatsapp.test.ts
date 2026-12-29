@@ -3,7 +3,7 @@
 import { describe, expect, it } from 'vitest';
 import { validarEvento, type SobreEvento } from '@novutienda/nucleo';
 import {
-  armarRespaldoRecibos, EnviadorWaMe, generarPdfRecibo, lineasDeTexto, manejarVentaAnulada, manejarVentaConfirmada,
+  armarRespaldoRecibos, enviarRecibo, EnviadorWaMe, generarPdfRecibo, lineasDeTexto, manejarVentaAnulada, manejarVentaConfirmada,
   renderizarReciboHtml, rutaRecibo, type Recibo,
 } from '@novutienda/recibos';
 import { DobleDb } from './doble-db.js';
@@ -122,15 +122,79 @@ describe('recibo de un pedido de WhatsApp', () => {
     expect(con[2]).toEqual([...sin[1]!, ROTULO]);
     expect(con.flat()).not.toContain(PEDIDO);
   });
+});
+
+type Telefonos = { venta?: string | undefined; escrito?: string | undefined; moneda?: string; caja?: boolean };
+
+/** Emite el recibo y prepara el enlace con el enviador real de `wa.me`; devuelve el número al que abre, o el estado. */
+async function preparar({ venta, escrito, moneda = 'BOB', caja = false }: Telefonos): Promise<string> {
+  const db = new DobleDb();
+  await manejarVentaConfirmada(db, confirmada({
+    moneda,
+    pagos: [{ medio: 'transferencia', moneda, monto: 5000 }],
+    cotizacion: moneda === 'USD' ? null : { cotizacionId: 'C-1', par: `${moneda}/USD`, valor: 7, fecha: '2026-11-04', fuente: 'manual', estado: 'vigente' },
+    cliente: { nombre: 'Ana', ...(venta !== undefined && { telefono: venta }) },
+    ...(caja && { origen: undefined, pedidoId: undefined }),
+  }), AHORA);
+  const r = await enviarRecibo(db, new EnviadorWaMe('591'), {
+    tenantId: 't1', reciboId: 'recibo-v1', actor: { uid: 'u-sup', rol: 'sup' }, enlacePdf: 'https://archivos.test/r.pdf',
+    ...(escrito !== undefined && { telefono: escrito }),
+  });
+  expect(leer(db).envioWhatsapp.estado).toBe(r.estado);
+  return 'enlace' in r && r.enlace !== undefined ? (/^https:\/\/wa\.me\/(\d+)\?/.exec(r.enlace)?.[1] ?? '') : r.estado;
+}
+
+describe('celular del recibo de un pedido de WhatsApp', () => {
+  it.each([
+    ['ARS', '1100000000', '5491100000000'],
+    ['ARS', '91100000000', '5491100000000'],
+    ['ARS', '5491100000000', '5491100000000'],
+    ['ARS', '541100000000', '5491100000000'],
+    ['ARS', '59170000000', '59170000000'],
+    ['ARS', '+54 9 11 0000-0000', '5491100000000'],
+    ['ARS', '00541100000000', '5491100000000'],
+    ['BOB', '70000000', '59170000000'],
+    ['BOB', '59170000000', '59170000000'],
+    ['BOB', '0059170000000', '59170000000'],
+    ['BOB', '5491100000000', '5491100000000'],
+    ['USD', '59170000000', '59170000000'],
+    ['USD', '5491100000000', '5491100000000'],
+  ])('%s con %s abre %s, venga de la venta o escrito a mano', async (moneda, telefono, numero) => {
+    expect(await preparar({ moneda, venta: telefono })).toBe(numero);
+    expect(await preparar({ moneda, escrito: telefono })).toBe(numero);
+  });
 
   it.each([
+    ['BOB', '1100000000'],
+    ['BOB', '91100000000'],
+    ['BOB', '541100000000'],
+    ['BOB', '7000000'],
+    ['BOB', '700000000'],
+    ['ARS', '70000000'],
+    ['ARS', '110000000'],
+    ['ARS', '81100000000'],
+    ['ARS', '549110000000'],
+    ['ARS', '54911000000000'],
+    ['USD', '70000000'],
+    ['USD', '1100000000'],
+  ])('%s con %s no genera enlace: queda sin_telefono', async (moneda, telefono) => {
+    expect(await preparar({ moneda, venta: telefono })).toBe('sin_telefono');
+    expect(await preparar({ moneda, escrito: telefono })).toBe('sin_telefono');
+  });
+
+  it('si el celular de la venta no sirve, vale el escrito a mano; si sirve, manda el de la venta', async () => {
+    expect(await preparar({ venta: '7000000', escrito: '70000001' })).toBe('59170000001');
+    expect(await preparar({ venta: '70000000', escrito: '70000001' })).toBe('59170000000');
+  });
+
+  it.each([
+    ['1100000000', '1100000000'],
+    ['91100000000', '91100000000'],
+    ['0059170000000', '0059170000000'],
+    ['7000000', '5917000000'],
     ['70000000', '59170000000'],
-    ['59170000000', '59170000000'],
-    ['5491100000000', '5491100000000'],
-  ])('wa.me con el celular %s abre el número %s', async (telefono, numero) => {
-    const r = await new EnviadorWaMe('591').enviar({
-      tenantId: 't1', reciboId: 'recibo-v1', numero: 'A-000009', nombreNegocio: '', total: '50.00 BOB', telefono, enlacePdf: 'https://archivos.test/r.pdf',
-    });
-    expect(r.enlace?.startsWith(`https://wa.me/${numero}?text=`)).toBe(true);
+  ])('el recibo de caja conserva la regla anterior: %s abre %s', async (telefono, numero) => {
+    expect(await preparar({ caja: true, moneda: 'ARS', venta: telefono, escrito: '70000001' })).toBe(numero);
+    expect(await preparar({ caja: true, moneda: 'ARS', escrito: telefono })).toBe(numero);
   });
 });

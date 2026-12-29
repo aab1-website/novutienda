@@ -44,6 +44,26 @@ export function textoMensaje(s: SolicitudEnvio): string {
 }
 
 /**
+ * Celular completo (con código de país) para el recibo de un pedido de WhatsApp, cuyo número llega de fuera con o sin código.
+ * La moneda de la venta indica cómo leer un número local. Solo se admiten formas conocidas: `undefined` para cualquier otra,
+ * porque adivinar abriría el chat de otra persona. No rige para los recibos de caja.
+ */
+function celularDePedido(telefono: string | undefined, moneda: string): string | undefined {
+  if (telefono === undefined) return undefined;
+  const d = telefono.replace(/\D/g, '').replace(/^00/, '');
+  // Con código de país: celular boliviano o argentino completo; vale en cualquier moneda.
+  if (/^591\d{8}$/.test(d) || /^549\d{10}$/.test(d)) return d;
+  if (moneda === 'BOB') return /^\d{8}$/.test(d) ? `591${d}` : undefined;
+  if (moneda === 'ARS') {
+    if (/^\d{10}$/.test(d)) return `549${d}`;
+    if (/^9\d{10}$/.test(d)) return `54${d}`;
+    // Con código de país pero sin el 9 de los celulares.
+    if (/^54(?!9)\d{10}$/.test(d)) return `549${d.slice(2)}`;
+  }
+  return undefined;
+}
+
+/**
  * Enlace `wa.me` con el texto y el enlace al PDF; sin costo. Abre el chat con el
  * mensaje preparado: lo envía la persona, por eso el estado es `enlace_generado`, nunca `enviado`.
  */
@@ -76,7 +96,8 @@ export class EnviadorSimulado implements EnviadorRecibo {
 
 /**
  * Envía el comprobante por el puerto y registra `envioWhatsapp.estado` con lo que ocurrió de verdad:
- * `sin_telefono` si la venta no trajo teléfono (no se llama al puerto), `fallido` si el puerto falla.
+ * `sin_telefono` si la venta no trajo teléfono (no se llama al puerto), `fallido` si el puerto falla. En un pedido de WhatsApp,
+ * `sin_telefono` cubre además un celular que no se puede completar sin adivinar (ver `celularDePedido`).
  * No se envían comprobantes anulados. Devuelve el resultado, con el enlace si lo hay.
  */
 export async function enviarRecibo(
@@ -93,7 +114,11 @@ export async function enviarRecibo(
 
   let resultado: ResultadoEnvio | { estado: 'sin_telefono' };
   // El teléfono de la venta manda; si no hay, se usa el que la persona escribió al preparar el mensaje (no se guarda).
-  const telefono = r.cliente?.telefono ?? (p.telefono !== undefined && p.telefono.trim() !== '' ? p.telefono : undefined);
+  const escrito = p.telefono !== undefined && p.telefono.trim() !== '' ? p.telefono : undefined;
+  // En un pedido de WhatsApp, un celular de la venta que no se puede completar tampoco vale y se usa el escrito.
+  const telefono = r.origen === 'whatsapp'
+    ? celularDePedido(r.cliente?.telefono, r.moneda) ?? celularDePedido(escrito, r.moneda)
+    : r.cliente?.telefono ?? escrito;
   if (telefono === undefined) {
     resultado = { estado: 'sin_telefono' };
   } else if (p.fallaPrevia !== undefined || p.enlacePdf === undefined) {
