@@ -26,6 +26,7 @@ Esto rige cuando su comercio tiene encendida la venta por WhatsApp.
 
 - En las ventas por vendedor, por caja y por turno, las de WhatsApp van juntas en una fila llamada «WhatsApp».
 - En «Cobrado por medio de pago» tienen filas propias, por ejemplo «QR (WhatsApp)», y el total dice «Cobrado en caja y por WhatsApp».
+- En las ventas por moneda, producto, categoría y marca van sumadas con las de caja, y si en el período hubo alguna, el reporte dice «Incluye las ventas de caja y las de WhatsApp.»
 - Ese dinero no entra en la caja de nadie.
 - Un pedido unido a una compra de la caja cuenta una sola vez, como venta de caja.
 
@@ -57,7 +58,7 @@ Por ejemplo, si Luis mira las ventas por vendedor de ayer, ve una fila con Ana y
 
 **«Conteos con diferencias».** Responde: ¿cuánto faltaba o sobraba al contar? Por cada conteo cerrado muestra «Productos con diferencia», «Sobraban» y «Faltaban».
 
-**«Pedidos de WhatsApp por estado».** Responde: ¿cuántos pedidos llegaron por WhatsApp y qué pasó con ellos? Muestra cuántos están «Confirmado», «Anulado» y «Rechazado por falta de existencia», con sus unidades. Se ve también el monto a precio de lista, tanto el supervisor como el administrador. Ese monto puede ser distinto de lo cobrado; lo cobrado está en los reportes de ventas. Cuando su comercio tiene encendida la venta por WhatsApp, los pedidos con recibo se cuentan en pedidos y unidades, pero no suman en ese monto; los unidos a una compra de la caja no aparecen en este reporte.
+**«Pedidos de WhatsApp por estado».** Responde: ¿cuántos pedidos llegaron por WhatsApp y qué pasó con ellos? Muestra cuántos están «Confirmado», «Anulado» y «Rechazado por falta de existencia», con sus unidades. Se ve también el monto a precio de lista, tanto el supervisor como el administrador. Ese monto puede ser distinto de lo cobrado; lo cobrado está en los reportes de ventas. Cuando su comercio tiene encendida la venta por WhatsApp, los pedidos con recibo se cuentan en pedidos y unidades, pero no suman en ese monto: junto a las cifras verá, por ejemplo, «· 1 con recibo», en la fila del pedido el monto dice «Con recibo», y un aviso explica «2 pedidos con recibo: su monto está en los reportes de ventas y no entra en «A precio de lista».» Un pedido unido a una compra de la caja también tiene recibo (el de la caja), pero la mercadería salió con esa venta: no aparece en este reporte ni en esas cuentas.
 
 **«Series y garantías».** Responde: ¿qué garantías están por vencer? No depende del período. Muestra cuántas unidades con número de serie hay «En existencia», «Vendidas» y «Dadas de baja por merma», y la tabla de garantías de las vendidas con «Garantía hasta», «Estado» («Vigente», «Por vencer» o «Vencida») y «Días que faltan».
 
