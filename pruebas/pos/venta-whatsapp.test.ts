@@ -1,9 +1,9 @@
 import { validarEvento } from '@novutienda/nucleo';
 import {
-  aplicarAnulacionPedido, aplicarUnionPedido, aplicarVentaPedido, aprobarAnulacion, armarRespaldoPos, buscarVentasParecidas, cerrarTurno, confirmarVenta, csvReporteMedios,
+  aplicarAnulacionPedido, aplicarUnionPedido, aplicarVentaPedido, aprobarAnulacion, armarRespaldoPos, buscarVentasParecidas, cerrarTurno, confirmarVenta, crearCarrito, csvReporteMedios,
   csvVentas, ErrorPos, leerAnulacionPeriodo, leerReciboPedido, leerVenta, mismoTelefono, prepararAnulacionPedido, prepararUnionPedido, prepararVentaPedido, reconstruirTotales,
   reporteMedios, resumirPeriodo, solicitarAnulacion,
-  type EntradaResumenPeriodo, type LectorVentasRecientes, type LineaStockPedido, type VentaPedido, type VentaPos,
+  type AvisoParecidas, type EntradaResumenPeriodo, type LectorVentasRecientes, type LineaStockPedido, type VentaPedido, type VentaPos,
 } from '@novutienda/pos';
 import { describe, expect, it } from 'vitest';
 import {
@@ -182,6 +182,30 @@ describe('venta de un pedido de WhatsApp', () => {
   });
 });
 
+describe('nombre del cliente', () => {
+  it.each([41, 80])('admite %i emojis (cuenta puntos de código)', async (n) => {
+    const e = crearEntorno();
+    expect((await vender(e, pedido({ cliente: { nombre: '😀'.repeat(n) } }))).ok).toBe(true);
+    expect(ventaDe(e, ID).cliente?.nombre).toBe('😀'.repeat(n));
+  });
+
+  it('rechaza 81', async () => {
+    const e = crearEntorno();
+    expect(await codigo(vender(e, pedido({ cliente: { nombre: '😀'.repeat(81) } })))).toBe('entrada-invalida');
+  });
+});
+
+describe('ids reservados', () => {
+  it('la caja no admite un requestId ni un carritoId de versión 8', async () => {
+    const e = crearEntorno();
+    await abrir(e);
+    const v8 = '00000000-0000-8000-8000-000000000001';
+    expect(await codigo(confirmarVenta(e.deps, T, caj, v8, carritoP1(), [efectivo(7000)]))).toBe('entrada-invalida');
+    expect(await codigo(crearCarrito(e.deps, T, caj, v8))).toBe('entrada-invalida');
+    expect(e.db.dato(`tenants/${T}/ventas/${v8}`)).toBeUndefined();
+  });
+});
+
 describe('venta parecida', () => {
   it('suma almacenes, ignora lo que no cumple y ordena: teléfono, exacta, reciente', async () => {
     const e = crearEntorno();
@@ -217,7 +241,7 @@ describe('venta parecida', () => {
     expect(r.total).toBe(4);
     expect(r.parecidas.map((p) => p.ventaId)).toEqual([UUID(4), UUID(2), UUID(5)]);
     expect(r.parecidas[0]).toMatchObject({ mismoTelefono: true, exacta: false, numero: 'A-000004', totalItems: 1 });
-    expect(r.vistasHasta).toBe(new Date(AHORA).toISOString());
+    expect(r.vistasHasta).toBe(new Date(AHORA - 60_000).toISOString());
     expect(JSON.stringify(r)).not.toMatch(/Persona de Prueba|70000000/);
 
     // Cantidades sumadas por almacén: pedir 2 alcanza a la venta partida en dos, y es exacta.
@@ -228,6 +252,56 @@ describe('venta parecida', () => {
     const despues = await buscar(e, { despuesDe: new Date(AHORA - 2 * DIA).toISOString() });
     expect(despues.parecidas.map((p) => p.ventaId)).toEqual([UUID(5)]);
     expect(await codigo(buscar(e, { despuesDe: new Date(AHORA + 1).toISOString() }))).toBe('entrada-invalida');
+  });
+
+  it('una venta en curso que aparece después de buscar se ofrece al responder «ninguna»; una de hace horas no se repite', async () => {
+    const e = crearEntorno();
+    await abrir(e);
+    e.reloj.ahora = AHORA - 3 * 3_600_000;
+    await venderP1(e, 1);
+    e.reloj.ahora = AHORA;
+    const primera = await buscar(e);
+    expect(primera.parecidas.map((p) => p.ventaId)).toEqual([UUID(1)]);
+    // Fijó su hora 5 s antes de la búsqueda y se guardó después.
+    e.reloj.ahora = AHORA - 5_000;
+    await venderP1(e, 2);
+    e.reloj.ahora = AHORA + 20_000;
+    const segunda = await buscar(e, { despuesDe: primera.vistasHasta });
+    expect(segunda.parecidas.map((p) => p.ventaId)).toEqual([UUID(2)]);
+  });
+
+  it('una venta con anulación pedida no es parecida ni unible', async () => {
+    const e = crearEntorno();
+    await abrir(e);
+    await venderP1(e, 1);
+    await solicitarAnulacion(e.deps, T, caj, UUID(1), 'error');
+    expect((await buscar(e)).total).toBe(0);
+    expect(await unir(e, UUID(1))).toEqual({ ok: false, error: 'venta-no-unible', motivo: 'no-coincide' });
+  });
+
+  it('omite un documento dañado y avisa solo con su id; al unirlo sigue fallando', async () => {
+    const e = crearEntorno();
+    await abrir(e);
+    await venderP1(e, 1);
+    await venderP1(e, 2);
+    const ruta = `tenants/${T}/ventas/${UUID(2)}`;
+    e.db.poner(ruta, { ...e.db.dato(ruta), total: 'roto', cliente: { nombre: 'Persona de Prueba' } });
+    const avisos: AvisoParecidas[] = [];
+    const r = await buscarVentasParecidas({ ...e.deps, avisar: (a) => avisos.push(a) }, lector(e), T, { items: [{ productoId: 'p1', cantidad: 1 }] });
+    expect(r.parecidas.map((p) => p.ventaId)).toEqual([UUID(1)]);
+    expect(avisos).toEqual([{ codigo: 'venta-invalida', tenantId: T, ventaId: UUID(2) }]);
+    expect(await codigo(unir(e, UUID(2)))).toBe('dato-corrupto');
+  });
+
+  it('avisa si la lectura llega al tope', async () => {
+    const e = crearEntorno();
+    await abrir(e);
+    await venderP1(e, 1);
+    const doc = e.db.dato(`tenants/${T}/ventas/${UUID(1)}`) as Record<string, unknown>;
+    const avisos: AvisoParecidas[] = [];
+    const lleno: LectorVentasRecientes = (_t, _d, maximo) => Promise.resolve(Array.from({ length: maximo }, () => doc));
+    await buscarVentasParecidas({ ...e.deps, avisar: (a) => avisos.push(a) }, lleno, T, { items: [{ productoId: 'p1', cantidad: 1 }] });
+    expect(avisos).toEqual([{ codigo: 'tope-de-ventas-leidas', tenantId: T, maximo: 500 }]);
   });
 
   it.each([

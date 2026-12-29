@@ -71,6 +71,16 @@ export function exigirUuid(x: unknown, nombre: string): string {
   return x.toLowerCase();
 }
 
+/**
+ * Id de una venta de caja elegido por el cliente (`requestId` de la venta y del carrito). La versión 8 queda reservada
+ * para las ventas de pedidos de WhatsApp, cuyo id deriva el servidor del pedido: un cliente no puede ocuparlo.
+ */
+export function exigirIdDeCaja(x: unknown, nombre: string): string {
+  const id = exigirUuid(x, nombre);
+  if (id[14] === '8') throw new ErrorPos('entrada-invalida', `${nombre}: la versión 8 de UUID está reservada`);
+  return id;
+}
+
 export function exigirTenant(tenantId: unknown): string {
   if (!esTenantIdValido(tenantId)) throw new ErrorPos('entrada-invalida', 'tenantId inválido');
   return tenantId;

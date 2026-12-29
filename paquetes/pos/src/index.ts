@@ -19,10 +19,10 @@ export { centavosDeLinea } from './precio.js';
 export type { EntradaPrecioLinea } from './precio.js';
 export {
   aplicarAnulacionPedido, aplicarUnionPedido, aplicarVentaPedido, buscarVentasParecidas, CLIENTE_SIN_NOMBRE, configuracionSoportaVentaPedido, DIAS_PARECIDA, leerReciboPedido,
-  MAX_PARECIDAS, MAX_VENTAS_PARECIDAS_LEIDAS, mismoTelefono, prepararAnulacionPedido, prepararUnionPedido, prepararVentaPedido, TOLERANCIA_PRECIO_BP,
+  MARGEN_VISTAS_HASTA_MS, MAX_PARECIDAS, MAX_VENTAS_PARECIDAS_LEIDAS, mismoTelefono, prepararAnulacionPedido, prepararUnionPedido, prepararVentaPedido, TOLERANCIA_PRECIO_BP,
 } from './venta-whatsapp.js';
 export type {
-  EntradaParecidas, FormaPagoPedido, ItemPedido, LectorVentasRecientes, LineaStockPedido, MotivoNoUnible, ReciboDePedido, ReferenciaReciboPedido, ResultadoParecidas,
+  AvisoParecidas, EntradaParecidas, FormaPagoPedido, ItemPedido, LectorVentasRecientes, LineaStockPedido, MotivoNoUnible, ReciboDePedido, ReferenciaReciboPedido, ResultadoParecidas,
   ResultadoPrepararUnion, ResultadoPrepararVenta, VentaParecida, VentaPedido,
 } from './venta-whatsapp.js';
 export { confirmarVenta } from './venta.js';

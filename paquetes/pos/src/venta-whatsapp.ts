@@ -26,6 +26,10 @@ export const MAX_PARECIDAS = 3;
 /** Ítems por candidata y largo de cada nombre: quien consume la respuesta lee un cuerpo acotado. */
 const MAX_ITEMS_PARECIDA = 10;
 const MAX_NOMBRE_PARECIDA = 80;
+/** `vistasHasta` retrocede este margen: una venta de caja fija su hora antes de guardarse y puede aparecer después de la búsqueda. */
+export const MARGEN_VISTAS_HASTA_MS = 60_000;
+/** Largo máximo del nombre del cliente, en puntos de código (el mismo que admite el pedido). */
+const MAX_NOMBRE_CLIENTE = 80;
 /** Diferencia máxima, en puntos básicos sobre el precio de lista, que no exige que una persona acepte el precio. */
 export const TOLERANCIA_PRECIO_BP = 2_000;
 export const CLIENTE_SIN_NOMBRE = 'Cliente de WhatsApp';
@@ -89,6 +93,11 @@ export interface ResultadoParecidas {
  * `creadoEnMs >= desdeMs`, del más reciente al más antiguo, a lo sumo `maximo`. La implementa el coordinador.
  */
 export type LectorVentasRecientes = (tenantId: string, desdeMs: number, maximo: number) => Promise<readonly Readonly<Record<string, unknown>>[]>;
+
+/** Avisos de la búsqueda para el registro del servidor: solo identificadores, nunca datos de clientes. */
+export type AvisoParecidas =
+  | { readonly codigo: 'venta-invalida'; readonly tenantId: string; readonly ventaId: string | null }
+  | { readonly codigo: 'tope-de-ventas-leidas'; readonly tenantId: string; readonly maximo: number };
 
 /** Línea de stock asignada por quien lleva el pedido (almacén y series ya elegidos). */
 export interface LineaStockPedido {
@@ -156,9 +165,9 @@ export function mismoTelefono(a: string | undefined, b: string | undefined): boo
   return x !== '' && x === telefonoComparable(b);
 }
 
-/** Venta de caja confirmada, sin pedido unido, de los últimos días y con todo lo pedido en cantidad igual o mayor. */
+/** Venta de caja confirmada, sin anulación pedida ni pedido unido, de los últimos días y con todo lo pedido en cantidad igual o mayor. */
 function esParecida(v: VentaPos, pedido: ReadonlyMap<string, number>, ahora: number): boolean {
-  if (v.estado !== 'confirmada' || v.origen !== undefined || v.pedidoUnido !== undefined) return false;
+  if (v.estado !== 'confirmada' || v.origen !== undefined || v.pedidoUnido !== undefined || v.solicitudAnulacion !== undefined) return false;
   if (v.creadoEnMs < ahora - DIAS_PARECIDA * 86_400_000) return false;
   const vendido = cantidades(v.lineas);
   return [...pedido].every(([p, n]) => (vendido.get(p) ?? 0) >= n);
@@ -166,22 +175,47 @@ function esParecida(v: VentaPos, pedido: ReadonlyMap<string, number>, ahora: num
 
 const numeroDe = (v: VentaPos): string => formatearNumeroRecibo(v.serie, v.receiptNo);
 
+/** Un documento que no alcanza para compararlo y mostrarlo. */
+function leerCandidata(d: Datos): VentaPos {
+  const v = leerVenta(d);
+  const lineaValida = (l: unknown): boolean => {
+    const x = l as Partial<LineaVenta> | null;
+    return typeof x?.productoId === 'string' && typeof x.nombre === 'string' && Number.isSafeInteger(x.cantidad);
+  };
+  if (!v.lineas.every(lineaValida) || !Number.isSafeInteger(v.creadoEnMs) || typeof v.serie !== 'string' || !Number.isSafeInteger(v.receiptNo)) {
+    throw new ErrorPos('dato-corrupto', 'Documento inválido: venta');
+  }
+  numeroDe(v);
+  new Date(v.creadoEnMs).toISOString();
+  return v;
+}
+
 /** Ventas de caja que podrían ser la misma compra: primero mismo teléfono, luego coincidencia exacta, luego la más reciente. */
 export async function buscarVentasParecidas(
-  deps: Pick<DepsPos, 'ahora'>,
+  deps: Pick<DepsPos, 'ahora'> & { readonly avisar?: (aviso: AvisoParecidas) => void },
   leerVentasRecientes: LectorVentasRecientes,
   tenantId: string,
   entrada: EntradaParecidas,
 ): Promise<ResultadoParecidas> {
   exigirTenant(tenantId);
   const pedido = validarItems(entrada.items);
-  // Antes de leer: lo que se venda desde aquí queda «posterior» a lo visto.
+  // Antes de leer: la hora de la búsqueda.
   const ahora = (deps.ahora ?? Date.now)();
   const despuesMs = entrada.despuesDe === undefined ? undefined : Date.parse(entrada.despuesDe);
   if (despuesMs !== undefined && (!Number.isFinite(despuesMs) || despuesMs > ahora)) throw new ErrorPos('entrada-invalida', 'despuesDe inválido');
   const docs = await leerVentasRecientes(tenantId, ahora - DIAS_PARECIDA * 86_400_000, MAX_VENTAS_PARECIDAS_LEIDAS);
+  if (docs.length >= MAX_VENTAS_PARECIDAS_LEIDAS) deps.avisar?.({ codigo: 'tope-de-ventas-leidas', tenantId, maximo: MAX_VENTAS_PARECIDAS_LEIDAS });
   const candidatas = docs
-    .map((d) => leerVenta(d))
+    .flatMap((d) => {
+      // Un documento dañado no frena el pedido; al unir o cobrar, el mismo documento sí falla.
+      try {
+        return [leerCandidata(d)];
+      } catch (e) {
+        if (!(e instanceof ErrorPos || e instanceof RangeError)) throw e;
+        deps.avisar?.({ codigo: 'venta-invalida', tenantId, ventaId: esUuid(d['ventaId']) ? d['ventaId'] : null });
+        return [];
+      }
+    })
     .filter((v) => (despuesMs === undefined || v.creadoEnMs > despuesMs) && esParecida(v, pedido, ahora))
     .map((v) => {
       const vendido = cantidades(v.lineas);
@@ -207,12 +241,12 @@ export async function buscarVentasParecidas(
       .slice(0, MAX_ITEMS_PARECIDA)
       .map(([productoId, cantidad]) => ({
         productoId,
-        nombre: (v.lineas.find((l) => l.productoId === productoId)?.nombre ?? '').slice(0, MAX_NOMBRE_PARECIDA),
+        nombre: Array.from(v.lineas.find((l) => l.productoId === productoId)?.nombre ?? '').slice(0, MAX_NOMBRE_PARECIDA).join(''),
         cantidad,
       })),
     totalItems: vendido.size,
   }));
-  return { vistasHasta: new Date(ahora).toISOString(), total: candidatas.length, parecidas };
+  return { vistasHasta: new Date(ahora - MARGEN_VISTAS_HASTA_MS).toISOString(), total: candidatas.length, parecidas };
 }
 
 // ---- Venta con recibo propio -----------------------------------------------------------------------------------
@@ -234,7 +268,11 @@ interface PlanVenta {
 function clienteDe(c: VentaPedido['cliente']): PlanVenta['cliente'] {
   const celular = c?.celular;
   if (celular !== undefined && (typeof celular !== 'string' || !/^\d{8,15}$/.test(celular))) throw new ErrorPos('entrada-invalida', 'El celular debe tener de 8 a 15 dígitos');
-  const nombre = c?.nombre === undefined ? undefined : exigirTexto(c.nombre, 'cliente.nombre', 80);
+  const crudo = c?.nombre;
+  if (crudo !== undefined && (typeof crudo !== 'string' || crudo.trim() === '' || Array.from(crudo).length > MAX_NOMBRE_CLIENTE)) {
+    throw new ErrorPos('entrada-invalida', `cliente.nombre es obligatorio (texto de hasta ${MAX_NOMBRE_CLIENTE} caracteres)`);
+  }
+  const nombre = crudo?.trim();
   if (nombre === undefined && celular === undefined) return undefined;
   return { nombre: nombre ?? CLIENTE_SIN_NOMBRE, ...(celular !== undefined ? { telefono: celular } : {}) };
 }

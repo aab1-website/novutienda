@@ -5,7 +5,7 @@ import { TOTAL_MAXIMO, descuentoExcedeTope, validarPagos } from './calculo.js';
 import { conflictoDeVersion, escribirCerrado, exigirCarritoAbiertoDe } from './carritos.js';
 import { leerConfigPos } from './config.js';
 import {
-  ahoraDe, auditar, formatearNumeroRecibo, cotizacionVigente, exigirActor, exigirCentavos, exigirTenant, exigirTexto, exigirUuid, exigirConfiguracionSoportada, leerObligatorio, publicar,
+  ahoraDe, auditar, formatearNumeroRecibo, cotizacionVigente, exigirActor, exigirCentavos, exigirTenant, exigirTexto, exigirUuid, exigirIdDeCaja, exigirConfiguracionSoportada, leerObligatorio, publicar,
   rutaCarrito, rutaContadorRecibo, rutaCredito, rutaTurno, rutaVenta, type DepsPos,
 } from './contexto.js';
 import { ErrorPos } from './errores.js';
@@ -155,7 +155,7 @@ export async function confirmarVenta(
 ): Promise<ResultadoVenta> {
   exigirTenant(tenantId);
   exigirActor(actor);
-  const ventaId = exigirUuid(requestId, 'requestId');
+  const ventaId = exigirIdDeCaja(requestId, 'requestId');
   exigirConfiguracionSoportada(deps);
   validarCarrito(deps, carrito);
   const carritoId = vinculo === undefined ? undefined : exigirUuid(vinculo.carritoId, 'carritoId');
