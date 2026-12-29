@@ -11,7 +11,7 @@ import { ErrorPos } from './errores.js';
 import { enteroDe, leerTurno, ordenarMonedas, textoDe } from './lectura.js';
 import { resumirPeriodo, type AnulacionPeriodo, type EntradaResumenPeriodo } from './resumen-periodo.js';
 import { leerAnulacion } from './reporte.js';
-import { MEDIOS_PAGO, MONEDA_ISO, ORDEN_MONEDAS_POR_OMISION, type MedioPago, type MontosPorMoneda, type TurnoPos, type VentaPos } from './tipos.js';
+import { MEDIOS_PAGO, MONEDA_ISO, ORDEN_MONEDAS_POR_OMISION, ORIGEN_WHATSAPP, type MedioPago, type MontosPorMoneda, type TurnoPos, type VentaPos } from './tipos.js';
 
 type Datos = Readonly<Record<string, unknown>>;
 const corrupto = (que: string): ErrorPos => new ErrorPos('dato-corrupto', `Documento inválido: ${que}`);
@@ -113,6 +113,8 @@ export interface FilaMedio {
   readonly clave: MedioPago;
   readonly moneda: string;
   readonly cobrado: number;
+  /** Presente en las filas de pedidos de WhatsApp; sin él, la fila es de caja. */
+  readonly origen?: typeof ORIGEN_WHATSAPP;
 }
 
 export interface ReporteMedios {
@@ -135,13 +137,20 @@ export function reporteMedios(entrada: EntradaResumenPeriodo): ReporteMedios {
       filas.push({ clave: medio, moneda: m, cobrado });
       suma += cobrado;
     }
+    const w = resumen.porMoneda[m]?.whatsapp;
+    if (w !== undefined) {
+      for (const medio of ['efectivo', 'qr', 'transferencia'] as const) {
+        filas.push({ clave: medio, moneda: m, cobrado: w[medio], origen: ORIGEN_WHATSAPP });
+        suma += w[medio];
+      }
+    }
     totales[m] = { cobrado: suma };
   }
   return { agrupacion: 'medio', monedas: resumen.monedas, filas, totales };
 }
 
 export function csvReporteMedios(r: ReporteMedios): string {
-  return aCsv(['Medio de pago', 'Moneda', 'Cobrado'], r.filas.map((f) => [f.clave, f.moneda, monto(f.cobrado)]));
+  return aCsv(['Medio de pago', 'Moneda', 'Cobrado'], r.filas.map((f) => [f.origen === undefined ? f.clave : `${f.clave} (WhatsApp)`, f.moneda, monto(f.cobrado)]));
 }
 
 // ================================================================================================================

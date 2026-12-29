@@ -5,7 +5,7 @@ import type { CobroCredito } from './creditos.js';
 import { ErrorPos } from './errores.js';
 import { enteroDe, ordenarMonedas, textoDe } from './lectura.js';
 import { leerAnulacion, type AnulacionReporte } from './reporte.js';
-import { MEDIOS_PAGO, MONEDA_ISO, ORDEN_MONEDAS_POR_OMISION, type MedioPago, type VentaPos } from './tipos.js';
+import { MEDIOS_PAGO, MONEDA_ISO, ORDEN_MONEDAS_POR_OMISION, ORIGEN_WHATSAPP, type MedioPago, type VentaPos } from './tipos.js';
 import type { AnulacionDeposito, MovimientoCaja } from './caja.js';
 import { resumirDepositos, sumarPorTipo, type MontoPorTipo, type ResumenDepositos } from './tipos-caja.js';
 
@@ -106,7 +106,10 @@ export interface ResumenPeriodoMoneda {
   readonly neto: number;
   /** De lo creado en el período, lo que hoy está anulado (informativo). */
   readonly luegoAnuladas: CantidadMonto;
+  /** Solo lo cobrado en caja. */
   readonly cobradoPorMedio: { readonly efectivo: number; readonly qr: number; readonly transferencia: number; readonly credito: number };
+  /** Lo cobrado por pedidos de WhatsApp, neto de anulaciones; ausente si no hubo ninguno. */
+  readonly whatsapp?: { readonly efectivo: number; readonly qr: number; readonly transferencia: number };
   readonly cobrosCredito: CantidadMonto;
   readonly ingresos: CantidadMontoPorTipo;
   readonly egresos: CantidadMontoPorTipo;
@@ -219,25 +222,33 @@ export function resumirPeriodo(entrada: EntradaResumenPeriodo): ResumenPeriodo {
   for (const a of entrada.anulaciones) de(a.moneda);
 
   // Mismo núcleo que los totales de turno: todas las operaciones del período pertenecen.
+  // WhatsApp cuenta como venta, pero no es dinero de ninguna caja: se suma aparte.
+  const deWhatsapp = (x: { readonly origen?: string }): boolean => x.origen === ORIGEN_WHATSAPP;
   const ops: OperacionesTurno = {
-    ventas: entrada.ventasCreadas,
+    ventas: entrada.ventasCreadas.filter((v) => !deWhatsapp(v)),
     cobrosCredito: entrada.cobros,
     movimientos: entrada.movimientos,
-    anulaciones: entrada.anulaciones,
+    anulaciones: entrada.anulaciones.filter((a) => !deWhatsapp(a)),
   };
   const totales = acumularTotales(ops, () => true);
+  const whatsapp = acumularTotales(
+    { ventas: entrada.ventasCreadas.filter(deWhatsapp), cobrosCredito: [], movimientos: [], anulaciones: entrada.anulaciones.filter(deWhatsapp) },
+    () => true,
+  );
 
   const monedas = ordenarMonedas(Object.keys(acc), entrada.declaradas ?? ORDEN_MONEDAS_POR_OMISION);
   const porMoneda: Record<string, ResumenPeriodoMoneda> = {};
   for (const m of monedas) {
     const a = de(m);
     const t = totales[m] ?? TOTALES_VACIOS;
+    const w = whatsapp[m];
     porMoneda[m] = {
       vendido: { cantidad: a.cantidad, bruto: a.bruto, descuentos: { cantidad: a.conDescuento, monto: a.bruto - a.total }, total: a.total },
       anulado: { cantidad: a.anuladoN, monto: a.anuladoMonto },
       neto: a.total - a.anuladoMonto,
       luegoAnuladas: { cantidad: a.luegoN, monto: a.luegoMonto },
       cobradoPorMedio: { efectivo: t.efectivo, qr: t.qr, transferencia: t.transferencia, credito: t.credito },
+      ...(w !== undefined ? { whatsapp: { efectivo: w.efectivo, qr: w.qr, transferencia: w.transferencia } } : {}),
       cobrosCredito: { cantidad: a.cobrosN, monto: a.cobrosMonto },
       ingresos: { cantidad: a.ingN, monto: a.ingMonto, porTipo: a.ingTipos },
       egresos: { cantidad: a.egrN, monto: a.egrMonto, porTipo: a.egrTipos },

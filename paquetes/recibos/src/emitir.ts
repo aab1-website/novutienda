@@ -99,6 +99,7 @@ async function emitirDesdeEvento(tx: TransaccionRecibos, evento: SobreEvento, op
     plantilla,
     envioWhatsapp: { estado: 'no_enviado' },
     ...(anulacion !== undefined && { anulacion }),
+    ...(d.origen !== undefined && { origen: d.origen, pedidoId: d.pedidoId }),
   };
   tx.create(ruta, { ...recibo, creadoEn: tx.marcaTiempoServidor() });
 

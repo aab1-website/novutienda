@@ -1,7 +1,7 @@
 // «Mi reporte»: resumen del turno y paginación por cursor. Funciones puras: el borde lee los documentos y las llama.
 import { ErrorPos } from './errores.js';
 import { ordenarMonedas } from './lectura.js';
-import { MEDIOS_PAGO, MONEDA_ISO, ORDEN_MONEDAS_POR_OMISION, type EstadoTurno, type MedioPago, type MontosPorMoneda, type TotalesTurno, type TurnoPos, type VentaPos } from './tipos.js';
+import { MEDIOS_PAGO, ORIGEN_WHATSAPP, MONEDA_ISO, ORDEN_MONEDAS_POR_OMISION, type EstadoTurno, type MedioPago, type MontosPorMoneda, type TotalesTurno, type TurnoPos, type VentaPos } from './tipos.js';
 
 /** Anulaciones que `resumenTurno` lee como máximo; si hay más, el resumen avisa con `truncado` (los reembolsos son parciales). */
 export const MAX_DOCS_RESUMEN = 2000;
@@ -22,6 +22,8 @@ export interface AnulacionReporte {
   readonly moneda: string;
   readonly reembolsos: readonly { readonly medio: MedioPago; readonly monto: number }[];
   readonly creditoCancelado: number;
+  /** Anulación de una venta de WhatsApp: no toca ninguna caja. */
+  readonly origen?: typeof ORIGEN_WHATSAPP;
 }
 
 export function leerAnulacion(d: Datos | undefined): AnulacionReporte {
@@ -36,7 +38,10 @@ export function leerAnulacion(d: Datos | undefined): AnulacionReporte {
     if (!esObjeto(r) || !MEDIOS_PAGO.includes(r['medio'] as MedioPago)) throw corrupto('reembolso');
     return { medio: r['medio'] as MedioPago, monto: entero(r['monto'], 'monto del reembolso') };
   });
-  return { turnoIdReembolso, moneda, reembolsos, creditoCancelado: entero(d['creditoCancelado'], 'creditoCancelado') };
+  return {
+    turnoIdReembolso, moneda, reembolsos, creditoCancelado: entero(d['creditoCancelado'], 'creditoCancelado'),
+    ...(d['origen'] === ORIGEN_WHATSAPP ? { origen: ORIGEN_WHATSAPP } : {}),
+  };
 }
 
 export interface MontosPorMedio {

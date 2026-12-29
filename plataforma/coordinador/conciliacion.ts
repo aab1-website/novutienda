@@ -9,6 +9,8 @@
 //  I1 ventas ↔ inventario: cada venta tiene su operación `venta-{id}` y, por producto y almacén, la salida de sus movimientos
 //     es la cantidad de sus líneas; una venta anulada tiene además `venta-anula-{id}` que devuelve exactamente lo mismo. Las
 //     líneas de productos que no controlan stock (sin `stockTotal`, `controlaStock: false`) no mueven inventario y no cuentan.
+//     La venta de un pedido de WhatsApp (`origen`, `pedidoId`) no tiene operación propia: su salida es `nc-{pedidoId}` y su
+//     devolución `nc-anula-{pedidoId}`. Un pedido unido a una venta de caja (`nc-` sin líneas) no suma nada a la venta.
 //  I2 pedidos de WhatsApp ↔ inventario: cada `nc-anula-{id}` tiene su `nc-{id}` y devuelve exactamente lo que salió.
 //  I3 kardex: por producto y almacén, la suma de todos los movimientos es la existencia (y no hay movimientos sin
 //     existencia); el stock total del producto es la suma de sus existencias. Necesita el kardex completo del tenant.
@@ -101,14 +103,15 @@ export function conciliar(d: DatosConciliacion): Diferencia[] {
       const k = `${txt(l['productoId'])}__${txt(l['almacenId'])}`;
       esperado.set(k, (esperado.get(k) ?? 0) + num(l['cantidad']));
     }
-    const salida = `venta-${v.id}`;
+    const pedidoId = v.datos['origen'] === 'whatsapp' ? txt(v.datos['pedidoId']) : '';
+    const salida = pedidoId === '' ? `venta-${v.id}` : `nc-${pedidoId}`;
     const salio = new Map([...(deltas.get(salida) ?? new Map<string, number>())].map(([k, x]) => [k, -x] as const));
     if (!ops.has(salida)) dif.push({ invariante: 'I1', objeto: `venta ${v.id}`, detalle: 'La venta no tiene su salida de inventario.' });
     else {
       const k = primeraDiferencia(esperado, salio);
       if (k !== undefined) dif.push({ invariante: 'I1', objeto: `venta ${v.id}`, detalle: `En ${k} la venta tiene ${esperado.get(k) ?? 0} unidades y el inventario descontó ${salio.get(k) ?? 0}.` });
     }
-    const vuelta = `venta-anula-${v.id}`;
+    const vuelta = pedidoId === '' ? `venta-anula-${v.id}` : `nc-anula-${pedidoId}`;
     if (v.datos['estado'] === 'anulada') {
       if (!ops.has(vuelta)) dif.push({ invariante: 'I1', objeto: `venta ${v.id}`, detalle: 'La venta está anulada y el inventario no devolvió la mercadería.' });
       else {

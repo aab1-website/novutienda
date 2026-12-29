@@ -1,6 +1,6 @@
 import { esMercadoDe, monedaBaseDe, monedaDe, type TransaccionIdentidad } from '@novutienda/nucleo';
 import {
-  ahoraDe, auditar, exigirActor, exigirCentavos, exigirConfiguracionSoportada, exigirTenant, exigirTexto, exigirUuid, leerObligatorio, rutaCarrito, rutaTurno, rutaVenta,
+  ahoraDe, auditar, exigirActor, exigirCentavos, exigirConfiguracionSoportada, exigirTenant, exigirTexto, exigirUuid, exigirIdDeCaja, leerObligatorio, rutaCarrito, rutaTurno, rutaVenta,
   type DepsPos,
 } from './contexto.js';
 import { ErrorPos } from './errores.js';
@@ -133,7 +133,7 @@ export async function crearCarrito(deps: DepsPos, tenantId: string, actor: Actor
   exigirTenant(tenantId);
   exigirActor(actor);
   exigirConfiguracionSoportada(deps);
-  const carritoId = exigirUuid(carritoIdEntrada, 'carritoId');
+  const carritoId = exigirIdDeCaja(carritoIdEntrada, 'carritoId');
   const etiqueta = etiquetaEntrada === undefined ? undefined : exigirTexto(etiquetaEntrada, 'etiqueta', MAX_ETIQUETA);
   const ahora = ahoraDe(deps);
   return deps.db.runTransaction(async (tx) => {

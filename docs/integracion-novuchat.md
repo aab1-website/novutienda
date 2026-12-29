@@ -11,16 +11,78 @@ Además de `items`, la respuesta trae `tienda` (aditivo, 25/11/2026), con los da
 Errores: 401 `sin_credencial`/`credencial_invalida`, 400 `mercado_invalido`, 429 `limite`, 503 `sin_cotizacion` (el flujo pasa la conversación al vendedor), 500 `interno`. Caché: `ETag` y `Cache-Control: private, max-age=60`.
 
 ## 2. Pedidos (de servidor a servidor, Functions de NovuChat hacia la plataforma)
-Confirmar: `POST /api/novuchat/v1/pedidos/confirmar` con cuerpo `{ pedidoId, items: [{ productoId, cantidad }], confirmadoEn, nota? }`. Firma: `X-Marca-Tiempo` (milisegundos Unix) y `X-Firma` = HMAC-SHA256 hexadecimal de `"{marca}.{cuerpo exacto}"` con la clave de firma de ESE tenant (ver «Clave de firma por tienda»), ventana de 5 minutos.
-`nota` es OPCIONAL y sigue siendo v1: texto plano de 1 a 500 caracteres (se cuentan caracteres, no bytes), sin caracteres de control (tampoco salto de línea ni tabulación: el carrito del sitio los convierte en espacio). Ausente o `""` = sin nota; otro tipo, más de 500 caracteres o un control = 400. Cualquier otra clave sigue rechazada con 400. La firma cubre el cuerpo crudo y no cambia. La plataforma guarda la nota en la operación `nc-{pedidoId}` y en sus movimientos, y el panel la muestra como «Nota escrita por el cliente» (texto, nunca como estado del pedido). Un reintento con otra nota (o sin ella) responde `repetida` y conserva la primera. Orden de despliegue: NovuTienda primero; hasta que esté publicada, un cuerpo con `nota` recibe 400, así que NovuChat solo la envía después.
+Confirmar: `POST /api/novuchat/v1/pedidos/confirmar` con cuerpo `{ pedidoId, items: [{ productoId, cantidad }], confirmadoEn, nota?, venta? }` (`venta`: ver «Recibo por pedido confirmado»). Firma: `X-Marca-Tiempo` (milisegundos Unix) y `X-Firma` = HMAC-SHA256 hexadecimal de `"{marca}.{cuerpo exacto}"` con la clave de firma de ESE tenant (ver «Clave de firma por tienda»), ventana de 5 minutos.
+`nota` es OPCIONAL y sigue siendo v1: texto plano de 1 a 500 caracteres (se cuentan caracteres, no bytes), sin caracteres de control (tampoco salto de línea ni tabulación: el carrito del sitio los convierte en espacio). Ausente o `""` = sin nota; otro tipo, más de 500 caracteres o un control = 400. Cualquier otra clave (salvo `venta`) sigue rechazada con 400. La firma cubre el cuerpo crudo y no cambia. La plataforma guarda la nota en la operación `nc-{pedidoId}` y en sus movimientos, y el panel la muestra como «Nota escrita por el cliente» (texto, nunca como estado del pedido). Un reintento con otra nota (o sin ella) responde `repetida` y conserva la primera. Orden de despliegue: NovuTienda primero; hasta que esté publicada, un cuerpo con `nota` recibe 400, así que NovuChat solo la envía después.
 Respuestas: 200 aplicada o ya aplicada (idempotente por `pedidoId`: operación `nc-{pedidoId}`), 400, 401, 409 (stock insuficiente: devuelve `faltantes`; no escribe nada y se puede reintentar al reponer).
 Regla de negocio decidida: se descuenta SIEMPRE del almacén `tienda`; en productos con serie se asigna la unidad más antigua. Anular: `POST /api/novuchat/v1/pedidos/anular` con cuerpo `{ pedidoId, anuladoEn, tenantId }` (`anuladoEn` en ISO 8601 UTC). `tenantId` debe ser el del comercio del host; si no coincide, la respuesta es 400 `tenant-distinto` y no se escribe nada (la firma no liga el tenant). Usa la misma firma, la misma clave de la tienda, la misma ventana y el mismo destino por host que confirmar. Devuelve al almacén `tienda` todo lo que descontó el pedido (las series vuelven a quedar disponibles) con la operación `nc-anula-{pedidoId}`, y queda trazado como anulación del pedido. Respuestas:
 
-- 200: anulado o ya anulado (`repetida`, idempotente por `pedidoId`).
+- 200: anulado o ya anulado (`repetida`, idempotente por `pedidoId`). Si el pedido tiene recibo, agrega `recibo: { numero, unido }`, también en la repetición.
 - 409 `pedido-no-encontrado`: no hay confirmación registrada (incluye un pedido rechazado por stock).
 - 409 con un código de estado: las series ya no están en el pedido.
 - 409 por producto borrado: un producto del pedido ya no existe y no se puede devolver su stock.
 - 400 y 401.
+
+### Recibo por pedido confirmado: clave opcional `venta` (v1 aditiva, 28/12/2026)
+
+Implementada del lado de la plataforma; las pantallas y los avisos de NovuChat aún no existen. No cambian rutas, firma, ventana ni host.
+
+```
+venta?: {
+  formaPago: "qr" | "transferencia" | "efectivo",
+  moneda: "BOB" | "ARS",                          // la de venta de un mercado declarado por el comercio
+  precios: [{ productoId, precioCentavos }],      // los mismos productos que items, uno por producto
+  totalCentavos,                                  // = suma de cantidad x precioCentavos
+  cliente?: { nombre?, celular? },
+  preciosAceptados?: true,
+  parecidas?: { unirA: ventaId } | { ninguna: true, vistasHasta: "ISO 8601 UTC" }
+}
+```
+
+- Claves exactas en todos los niveles. `items` no cambia de forma; con `venta` no admite productos repetidos (400).
+- `precioCentavos`: entero mayor que 0, hasta 10.000.000.000. `totalCentavos`: entero igual a la suma; el POS rechaza con 400 un total mayor que 100.000.000.000.
+- `moneda`: tres letras mayúsculas. La plataforma no fija una lista: admite la moneda de venta de cualquier mercado declarado por el comercio y rechaza otra con 400 `moneda-no-admitida`.
+- `cliente.nombre`: 1 a 80 caracteres, no en blanco y sin caracteres de control. `cliente.celular`: solo dígitos, 8 a 15, con o sin código de país; se guarda como llega. Celular sin nombre: el cliente figura como «Cliente de WhatsApp».
+- El total es solo de productos: el envío no está incluido, el recibo no lo muestra y no se compara con lo cobrado.
+- **Sin `venta`** (NovuChat anterior): mismo comportamiento y misma respuesta que antes, sin recibo.
+
+**Orden de revisión.**
+
+1. Firma, ventana y encendido del módulo (401); forma y claves del cuerpo, incluido `venta` (400).
+2. Si el pedido ya está anulado: 409 `pedido-anulado`. Si ya está confirmado: responde `repetida` sin buscar parecidas ni revisar precio o stock (otro contenido en `items`: 409).
+3. Si el comercio no puede tener recibo (ver `motivoSinRecibo`), se ignora `venta` y el pedido descuenta stock como siempre; la excepción es `unirA`, que responde 409 `venta-no-unible` con motivo `inexistente` y no escribe nada (la compra ya está en caja: descontar la contaría dos veces).
+4. Sin `unirA`, se buscan ventas parecidas. Si hay, 409 `venta-parecida` y no se escribe nada. Va antes de revisar moneda, cotización, precio y stock.
+5. Con `unirA`, se revisa la venta elegida (409 `venta-no-unible`) y no se revisan precio ni stock; `formaPago`, `precios` y `cliente` deben venir bien formados pero se ignoran: valen los del recibo de caja.
+6. Sin unión: moneda (400), cotización (503), precio (409) y stock (409), en ese orden.
+
+**Venta parecida y `vistasHasta`.** Es parecida una venta de caja confirmada en los últimos 7 días, sin pedido unido ni anulación solicitada, que contiene todos los productos del pedido en cantidad igual o mayor (sumando almacenes); la moneda no importa. Una venta nacida de un pedido no cuenta. Se leen como máximo las 500 ventas más recientes. Orden: mismo teléfono, coincidencia exacta, más reciente. El teléfono solo ordena y marca (`mismoTelefono`), nunca une por sí solo; se compara solo en dígitos, sin 591 (si quedan 8) ni 549 o 54 (si quedan 10).
+`vistasHasta` es la hora en que la base leyó las ventas: con `ninguna` solo se vuelve a preguntar por ventas guardadas después, así que una venta de caja que estaba guardándose se ofrece y una ya mostrada no se repite. NovuChat pregunta a la persona y repite la llamada con `parecidas: { unirA }` o con `{ ninguna: true, vistasHasta }`; cada 409 trae un `vistasHasta` nuevo y se devuelve el último recibido. Un `vistasHasta` adelantado en más de 60 segundos al reloj del servidor se rechaza con 400.
+Límite conocido: una venta con anulación solicitada no se ofrece; si luego se rechaza la anulación, pueden quedar dos recibos de la misma compra.
+
+**Unión.** El pedido queda ligado a la venta de caja: no crea venta, no descuenta stock ni cambia precios, totales, turno o recibo. Una venta admite un solo pedido.
+
+**Precio.** El recibo lleva el precio del pedido. El servidor calcula el de lista en el mercado de la moneda del pedido. Una diferencia de hasta 20 % por línea (incluido el 20 % exacto) pasa; si es mayor, o el producto no tiene precio de lista, responde 409 `precio-fuera-de-rango` hasta que llegue `preciosAceptados: true`. Toda diferencia queda en la auditoría.
+
+**Respuestas a `confirmar` con `venta`.**
+
+| Estado | Cuerpo |
+|---|---|
+| 200 | `{ ok, operacionId, repetida, recibo: { numero, ventaId, unido, formaPago, moneda, totalCentavos } \| null, motivoSinRecibo? }` |
+| 409 `venta-parecida` | `{ ok: false, error, vistasHasta, totalParecidas, parecidas: [{ ventaId, numero, fecha, moneda, totalCentavos, exacta, mismoTelefono, items: [{ productoId, nombre, cantidad }], totalItems }] }` |
+| 409 `precio-fuera-de-rango` | `{ ok: false, error, lineas: [{ productoId, enviadoCentavos, listaCentavos \| null }] }` (solo las líneas fuera de rango) |
+| 409 `venta-no-unible` | `{ ok: false, error, motivo }`; `motivo`: `inexistente`, `anulada`, `ya-unida` o `no-coincide` |
+| 503 `sin_cotizacion` | `{ ok: false, error }`; no escribe nada y se reintenta |
+| 400 `moneda-no-admitida` | `{ ok: false, error }` |
+| Resto | 400, 401, `stock-insuficiente` y `pedido-anulado`, como sin `venta` |
+
+- `recibo` y `motivoSinRecibo` solo existen si llegó `venta`. `recibo` trae lo **registrado**, también con `repetida: true` y en pedidos unidos; en un recibo de caja, `formaPago` puede ser además `credito` o `mixto`.
+- `motivoSinRecibo` (con `recibo: null`): `modulo-apagado` (POS apagado), `configuracion-no-soportada` (comercio que exige eventos v2) o `confirmado-sin-venta` (ya estaba confirmado sin `venta`).
+- En `parecidas` viajan hasta 3 candidatas (`totalParecidas` cuenta todas), hasta 10 ítems por candidata (`totalItems` cuenta todos) y nombres de hasta 80 caracteres: NovuChat lee solo 16 KB de un 409. Nunca viajan nombre ni teléfono del cliente.
+
+**Anular un pedido con recibo.** El cuerpo no cambia. Con recibo propio, devuelve el stock, marca la venta anulada y el recibo sale ANULADO, sin turno ni caja. Si el pedido estaba unido, solo quita la unión: no devuelve stock ni anula la venta de caja. Desde el panel de la plataforma no se anula una venta de WhatsApp. Si se anula en caja una venta unida, NovuChat no se entera y sigue mostrando ese número (límite conocido).
+
+**Idempotencia.** La clave es `pedidoId`: un reintento devuelve el primer resultado aunque cambien pago, precios o cliente.
+
+**Orden de despliegue.** (1) NovuTienda en staging y luego en las dos producciones, probando con un cuerpo sin `venta`. (2) NovuChat envía `venta` solo con su bandera por comercio, `config/pedidos.ventaANovuTienda === true`, apagada al inicio. (3) Se enciende comercio por comercio. Para volver atrás se apaga primero la bandera.
 
 **Clave de firma por tienda (PR B1, 09/12/2026).** El formato en la red no cambia (`X-Marca-Tiempo`, `X-Firma`, cuerpo exacto, ventana de 5 minutos); cambia la clave con la que se firma. El host del pedido fija el tenant y cada tenant tiene la suya, de modo que una firma válida de la tienda A da 401 (`firma-invalida`) en el host de la tienda B. El campo `tenants/{t}.firmaPedidos` dice cómo se obtiene:
 - `derivada` (todo tenant nuevo): clave = HKDF-SHA256 (RFC 5869) con IKM = el secreto maestro `NOVUCHAT_PEDIDOS_SECRETO` en UTF-8, sal vacía, `info` = `novutienda/pedidos/v1/` + el id del tenant, 32 bytes de salida. La clave es esa salida en **hexadecimal minúscula (64 caracteres), y el secreto HMAC es ese texto tal cual (su UTF-8), no los 32 bytes**. `X-Firma` sigue siendo `HMAC-SHA256(clave, "{marca}.{cuerpo}")` en hexadecimal.

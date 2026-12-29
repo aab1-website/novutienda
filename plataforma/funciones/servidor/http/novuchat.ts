@@ -380,7 +380,7 @@ export async function manejarPedido(e: Entorno, req: PeticionHttp, cfg: ConfigNo
   if (secreto === undefined) return json(503, { error: 'no_configurado' });
   // D1: el valor a precio de lista del pedido usa la MISMA política de redondeo efectiva que el catálogo (incluye `config/redondeo`).
   const r = await confirmarPedidoFirmado(
-    { db: e.db, secreto, ahora: e.ahora, autorizado, redondeo: () => e.redondeoDelTenant(tenantId) },
+    { db: e.db, secreto, ahora: e.ahora, autorizado, redondeo: () => e.redondeoDelTenant(tenantId), ventaPedido: e.ventaPedido },
     { tenantId, marcaTiempo: req.cabeceras['x-marca-tiempo'] ?? '', firma: req.cabeceras['x-firma'] ?? '', cuerpo: req.cuerpoCrudo },
   );
   return json(r.estado, r.cuerpo as Datos);
@@ -392,7 +392,7 @@ export async function manejarAnulacion(e: Entorno, req: PeticionHttp, cfg: Confi
   const secreto = await secretoDePedidosDe(e, cfg, tenantId);
   if (secreto === undefined) return json(503, { error: 'no_configurado' });
   const r = await anularPedidoFirmado(
-    { db: e.db, secreto, ahora: e.ahora, autorizado },
+    { db: e.db, secreto, ahora: e.ahora, autorizado, ventaPedido: e.ventaPedido },
     { tenantId, marcaTiempo: req.cabeceras['x-marca-tiempo'] ?? '', firma: req.cabeceras['x-firma'] ?? '', cuerpo: req.cuerpoCrudo },
   );
   return json(r.estado, r.cuerpo as Datos);

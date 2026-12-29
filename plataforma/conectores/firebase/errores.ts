@@ -56,6 +56,7 @@ const POS: Readonly<Record<CodigoErrorPos, CodigoHttps>> = {
   'movimiento-inexistente': 'not-found',
   'movimiento-ya-anulado': 'failed-precondition',
   'anulacion-sin-solicitud': 'failed-precondition',
+  'anulacion-en-novuchat': 'failed-precondition',
   'credito-saldo-insuficiente': 'failed-precondition',
   'carritos-abiertos': 'failed-precondition',
   'carrito-cerrado': 'failed-precondition',

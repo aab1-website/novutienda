@@ -10,6 +10,7 @@ export interface AnulacionPeriodoDoble {
   readonly reembolsos: readonly { readonly medio: 'efectivo' | 'qr' | 'transferencia'; readonly monto: number }[];
   readonly creditoCancelado: number;
   readonly creadoEnMs: number;
+  readonly origen?: 'whatsapp';
 }
 
 export interface EntradaResumenPeriodoDoble {
@@ -61,8 +62,11 @@ export function resumirPeriodoDoble(e: EntradaResumenPeriodoDoble): ResumenPerio
   const cajas: Agrupado = {};
   const cajeros: Agrupado = {};
   let t: TotalesTurno = {};
-  const sumar = (moneda: string, d: Partial<Record<Medio | 'ingresos' | 'egresos', number>>): void => {
-    t = sumarTotales(t, moneda, d);
+  // WhatsApp cuenta como venta, pero no es dinero de ninguna caja: se suma aparte.
+  let w: TotalesTurno = {};
+  const sumar = (moneda: string, d: Partial<Record<Medio | 'ingresos' | 'egresos', number>>, origen?: string): void => {
+    if (origen === 'whatsapp') w = sumarTotales(w, moneda, d);
+    else t = sumarTotales(t, moneda, d);
   };
 
   for (const v of e.ventasCreadas) {
@@ -77,7 +81,7 @@ export function resumirPeriodoDoble(e: EntradaResumenPeriodoDoble): ResumenPerio
     }
     sumarGrupo(cajas, v.cajaId, v.moneda, { ventas: 1, total: v.total });
     sumarGrupo(cajeros, v.cajeroUid, v.moneda, { ventas: 1, total: v.total });
-    for (const p of v.pagos) sumar(v.moneda, delta(p.medio, p.monto - (p.cambio ?? 0)));
+    for (const p of v.pagos) sumar(v.moneda, delta(p.medio, p.monto - (p.cambio ?? 0)), v.origen);
   }
   for (const v of e.ventasAnuladas) {
     const a = de(v.moneda);
@@ -116,8 +120,8 @@ export function resumirPeriodoDoble(e: EntradaResumenPeriodoDoble): ResumenPerio
   }
   for (const a of e.anulaciones) {
     de(a.moneda);
-    for (const r of a.reembolsos) if (r.monto > 0) sumar(a.moneda, delta(r.medio, -r.monto));
-    if (a.creditoCancelado > 0) sumar(a.moneda, { credito: -a.creditoCancelado });
+    for (const r of a.reembolsos) if (r.monto > 0) sumar(a.moneda, delta(r.medio, -r.monto), a.origen);
+    if (a.creditoCancelado > 0) sumar(a.moneda, { credito: -a.creditoCancelado }, a.origen);
   }
 
   const monedas = ordenarMonedas(Object.keys(acc), e.declaradas);
@@ -125,12 +129,14 @@ export function resumirPeriodoDoble(e: EntradaResumenPeriodoDoble): ResumenPerio
   for (const m of monedas) {
     const a = de(m);
     const x = t[m] ?? TOTALES_VACIOS;
+    const wa = w[m];
     porMoneda[m] = {
       vendido: { cantidad: a.cantidad, bruto: a.bruto, descuentos: { cantidad: a.conDescuento, monto: a.bruto - a.total }, total: a.total },
       anulado: { cantidad: a.anuladoN, monto: a.anuladoMonto },
       neto: a.total - a.anuladoMonto,
       luegoAnuladas: { cantidad: a.luegoN, monto: a.luegoMonto },
       cobradoPorMedio: { efectivo: x.efectivo, qr: x.qr, transferencia: x.transferencia, credito: x.credito },
+      ...(wa !== undefined ? { whatsapp: { efectivo: wa.efectivo, qr: wa.qr, transferencia: wa.transferencia } } : {}),
       cobrosCredito: { cantidad: a.cobrosN, monto: a.cobrosMonto },
       ingresos: { cantidad: a.ingN, monto: a.ingMonto, porTipo: a.ingTipos },
       egresos: { cantidad: a.egrN, monto: a.egrMonto, porTipo: a.egrTipos },

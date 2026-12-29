@@ -3,6 +3,7 @@ import {
   arreglo, cantidadPositiva, centavos, copiaCotizacionAbierta, crearValidador, entero, errorMonedaCotizacion, errorSeriesLineas,
   idMercado, medioPago, moneda, objeto, oNulo, opcional, texto, type Fixtures,
 } from './esquema.js';
+import { errorOrigenPedido, esquemaOrigenPedido, type OrigenPedidoVenta } from './origen-venta.js';
 import type { ClienteVenta, DescuentoVenta, LineaVentaConfirmada, MedioPagoVenta } from './venta-confirmada.v1.js';
 
 /**
@@ -21,7 +22,7 @@ export interface PagoVentaV2 {
   readonly referencia?: string;
 }
 
-export interface DatosVentaConfirmadaV2 {
+export interface DatosVentaConfirmadaV2 extends OrigenPedidoVenta {
   readonly ventaId: string;
   readonly turnoId: string;
   readonly cajaId: string;
@@ -82,8 +83,11 @@ export const validarVentaConfirmadaV2 = crearValidador<DatosVentaConfirmadaV2>(
       1,
     ),
     cliente: opcional(objeto({ nombre: texto, telefono: opcional(texto) })),
+    ...esquemaOrigenPedido,
   },
   (d) => {
+    const o = errorOrigenPedido(d);
+    if (o !== null) return o;
     const c = errorMonedaCotizacion(d);
     if (c !== null) return c;
     const s = errorSeriesLineas(d.lineas, 'datos.lineas');

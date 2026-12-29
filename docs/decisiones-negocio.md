@@ -9,6 +9,10 @@ Fuente única para los agentes. Lo que no está aquí ni en la propuesta comerci
 | Descuento del vendedor | Hasta 5 % sin permiso; por encima, aprobación de `sup`/`adm` con motivo. Configurable en el POS. |
 | Anulación de venta | La solicita el vendedor, la aprueba `sup`/`adm` con motivo. Reembolso por los medios con que se cobró. |
 | Pedido de WhatsApp | Al confirmarlo, descuenta stock en la plataforma, siempre del almacén `tienda`; serie más antigua. |
+| Recibo del pedido de WhatsApp (28/12/2026) | Cuenta como venta de WhatsApp: figura en ventas y reportes, no se suma a la caja de ningún vendedor y no exige turno abierto. |
+| Forma de pago del pedido (28/12/2026) | La elige quien confirma en NovuChat: QR, transferencia o efectivo. |
+| Pedido que ya se cobró en caja (28/12/2026) | Si hay una venta reciente con los mismos productos, NovuChat pregunta si es la misma compra; si lo es, el pedido se une a ese recibo. |
+| Precio del recibo del pedido (28/12/2026) | El del pedido; si difiere más de 20 % del de lista, una persona debe aceptarlo. |
 | Recibo | Lleva el nombre del producto. Envío por WhatsApp como enlace `wa.me` que la persona envía (sin costo); el automático se cotiza aparte. |
 | Redondeo | BOB: bolivianos enteros. ARS: múltiplo de 1.000. En ambos, la mitad hacia arriba (decisión del 25/11/2026; `decisiones.md`). |
 | Panel único | Una sola plataforma interna (POS, inventario, catálogo y sitio, recibos, usuarios), un inicio de sesión, menú por rol, separada de la consola de NovuChat. NovuChat solo lee por API. |

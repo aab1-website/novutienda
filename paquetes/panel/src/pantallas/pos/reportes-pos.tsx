@@ -10,6 +10,7 @@ import { Alerta, Boton, Cargando, ErrorCarga, fechaHora } from '../../ui/comun.j
 import { useApp } from '../../ui/contexto.js';
 import { useAccion, useCarga } from '../../ui/hooks.js';
 import { Tabla, type ColumnaTabla } from '../../ui/tabla.js';
+import { ORIGEN_WHATSAPP, TEXTO_WHATSAPP } from '../../util/acciones-auditoria.js';
 import { descargarTexto } from '../../util/csv.js';
 import { formatearMonto } from '../../util/dinero.js';
 
@@ -43,8 +44,8 @@ const AVISO_TRUNCADO = 'Hay más movimientos de los que se pueden mostrar: las c
 const DESTINO_CREDITOS = '#/venta/creditos';
 
 const veces = (n: number, uno: string, varias: string): string => `${n} ${n === 1 ? uno : varias}`;
-const claveDeCaja = (id: string): string => `Caja ${id}`;
-const claveDeTurno = (id: string): string => `Turno ${id.slice(0, 8)}`;
+const claveDeCaja = (id: string): string => (id === ORIGEN_WHATSAPP ? TEXTO_WHATSAPP : `Caja ${id}`);
+const claveDeTurno = (id: string): string => (id === ORIGEN_WHATSAPP ? TEXTO_WHATSAPP : `Turno ${id.slice(0, 8)}`);
 
 type Llamar = ReturnType<typeof useApp>['api']['llamar'];
 type EntradaCsv = Contrato['exportarReporteCsv']['entrada'];
@@ -53,7 +54,7 @@ type EntradaCsv = Contrato['exportarReporteCsv']['entrada'];
 function useNombres(activo: boolean): (uid: string) => string {
   const { api } = useApp();
   const usuarios = useCarga(() => (activo ? api.llamar('listarUsuarios', {}).catch((): readonly UsuarioVista[] => []) : Promise.resolve<readonly UsuarioVista[]>([])), [activo]);
-  return (uid) => usuarios.datos?.find((u) => u.uid === uid)?.correo || 'usuario no identificado';
+  return (uid) => (uid === ORIGEN_WHATSAPP ? TEXTO_WHATSAPP : usuarios.datos?.find((u) => u.uid === uid)?.correo || 'usuario no identificado');
 }
 
 interface PropsMarco<T> {
@@ -194,14 +195,21 @@ function TablaVentasClave({ r, agrupacion, nombreDe }: { r: ReporteVentasClaveVi
   );
 }
 
+/** Con ventas por WhatsApp, el total dice de dónde sale; si además suma crédito (que no se cobró todavía), no se llama «cobrado». */
+function tituloTotalMedios(filas: readonly FilaMedioVista[], moneda: string): string {
+  const propias = filas.filter((f) => f.moneda === moneda);
+  if (!propias.some((f) => f.origen !== undefined)) return 'Cobrado';
+  return propias.some((f) => f.clave === 'credito' && f.cobrado !== 0) ? 'Total en caja y por WhatsApp (incluye crédito)' : 'Cobrado en caja y por WhatsApp';
+}
+
 function TablaVentasMedio({ r }: { r: ReporteVentasMedioVista }): JSX.Element {
   const cols: ColumnaTabla<FilaMedioVista>[] = [
-    { id: 'medio', titulo: 'Medio de pago', valor: (f) => NOMBRE_MEDIO[f.clave], encabezadoFila: true, ordenable: true },
+    { id: 'medio', titulo: 'Medio de pago', valor: (f) => (f.origen === undefined ? NOMBRE_MEDIO[f.clave] : `${NOMBRE_MEDIO[f.clave]} (${TEXTO_WHATSAPP})`), encabezadoFila: true, ordenable: true },
     { id: 'cobrado', titulo: 'Cobrado', valor: (f) => f.cobrado, celda: (f) => con(f.cobrado, f.moneda), numerica: true, ordenable: true },
   ];
   return (
-    <PorMoneda titulo="Cobrado por medio de pago" monedas={monedasDe(r.totales)} filas={r.filas} clave={(f) => `${f.moneda}/${f.clave}`} columnas={cols}
-      totales={(m) => [{ titulo: 'Cobrado', valor: <strong>{con(r.totales[m]?.cobrado ?? 0, m)}</strong> }]} />
+    <PorMoneda titulo="Cobrado por medio de pago" monedas={monedasDe(r.totales)} filas={r.filas} clave={(f) => `${f.moneda}/${f.clave}/${f.origen ?? 'caja'}`} columnas={cols}
+      totales={(m) => [{ titulo: tituloTotalMedios(r.filas, m), valor: <strong>{con(r.totales[m]?.cobrado ?? 0, m)}</strong> }]} />
   );
 }
 
@@ -217,6 +225,9 @@ function TablaVentasProducto({ r, agrupacion }: { r: ReporteVentasProductoVista;
   );
 }
 
+const SUMAN_WHATSAPP: readonly AgrupacionReporteVista[] = ['moneda', 'producto', 'categoria', 'marca'];
+const INCLUYE_WHATSAPP = 'Incluye las ventas de caja y las de WhatsApp.';
+
 /** Ventas del período agrupadas por vendedor, caja, turno, moneda, medio de pago, producto, categoría o marca. */
 export function ReporteVentas({ periodo, agrupacion }: { periodo: Periodo; agrupacion: AgrupacionReporteVista }): JSX.Element | null {
   return (
@@ -226,7 +237,14 @@ export function ReporteVentas({ periodo, agrupacion }: { periodo: Periodo; agrup
       cargar={(llamar) => llamar('reporteVentas', { ...periodoDe(periodo), agrupacion })}
       csv={{ reporte: 'ventas', agrupacion, ...periodoDe(periodo) }}
       truncado={(d) => d.truncado}
-      nota={(d) => ('nota' in d && typeof d.nota === 'string' ? `Agrupado ${d.nota}: si cambió la categoría o la marca de un producto, sus ventas pasadas se cuentan con la actual.` : undefined)}
+      nota={(d) => {
+        const avisos = [
+          ...('nota' in d && typeof d.nota === 'string' ? [`Agrupado ${d.nota}: si cambió la categoría o la marca de un producto, sus ventas pasadas se cuentan con la actual.`] : []),
+          // Por vendedor, caja, turno o medio, WhatsApp tiene su propia fila; en estas agrupaciones va sumado.
+          ...(SUMAN_WHATSAPP.includes(agrupacion) && Object.values(d.resumen?.porMoneda ?? {}).some((m) => m.whatsapp !== undefined) ? [INCLUYE_WHATSAPP] : []),
+        ];
+        return avisos.length === 0 ? undefined : avisos.join(' ');
+      }}
     >
       {(d, nombreDe) =>
         agrupacion === 'medio' ? <TablaVentasMedio r={d as ReporteVentasMedioVista} />

@@ -1,4 +1,4 @@
-import type { CopiaCotizacion, EjecutorTransacciones, Rol, TransaccionAuditoria, TransaccionBandeja } from '@novutienda/nucleo';
+import type { CopiaCotizacion, EjecutorTransacciones, OrigenVenta, Rol, TransaccionAuditoria, TransaccionBandeja } from '@novutienda/nucleo';
 
 export type Datos = Readonly<Record<string, unknown>>;
 
@@ -94,6 +94,10 @@ export interface Recibo {
   readonly plantilla: PlantillaRecibo;
   readonly envioWhatsapp: { readonly estado: EstadoEnvio; readonly motivo?: string; readonly actualizadoEn?: string };
   readonly anulacion?: AnulacionRecibo;
+  /** Solo en ventas que no salieron de la caja; el comprobante lo muestra. Ausente en los recibos de caja. */
+  readonly origen?: OrigenVenta;
+  /** Pedido que originó la venta; va junto con `origen`. Dato interno: no se imprime en el comprobante. */
+  readonly pedidoId?: string;
 }
 
 export interface ActorAuditado {

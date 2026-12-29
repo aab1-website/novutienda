@@ -339,7 +339,9 @@ async function pedidosDelPeriodo(c: Contexto, p: { desdeMs: number; hastaMs: num
     if (op === undefined) return [];
     const origen = esAnulacionPedido(id) ? porId.get(`nc-${pedidoDeOperacion(id)}`) : op;
     const valor = origen?.['valorLista'];
-    return [{ id, fechaMs: msDe(op['fecha']), unidades: unidadesDeLineas(origen?.['resultado']), ...(valor !== undefined ? { valorLista: valor } : {}) }];
+    // Con recibo (venta propia o unida) no se suma «a precio de lista».
+    const conVenta = typeof origen?.['ventaId'] === 'string' || typeof origen?.['ventaUnidaId'] === 'string';
+    return [{ id, fechaMs: msDe(op['fecha']), unidades: unidadesDeLineas(origen?.['resultado']), ...(valor !== undefined ? { valorLista: valor } : {}), ...(conVenta ? { conVenta } : {}) }];
   });
   const rechazos = rech.docs.slice(0, TOPE_RESUMEN_PERIODO).map((x): RechazoPedido => {
     const d = datosDe(x);

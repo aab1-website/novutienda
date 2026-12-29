@@ -1,6 +1,10 @@
 // Nombre legible de cada acción de la auditoría, para el Registro del sistema (Central). Solo texto de presentación: el
 // código sigue siendo el dato. Lo que no esté aquí se muestra por su grupo («Inventario: …») o como «Otra acción».
 
+/** Valor con el que el servidor marca una venta por WhatsApp: origen, turno, caja, vendedor y autor de sus acciones. */
+export const ORIGEN_WHATSAPP = 'whatsapp';
+export const TEXTO_WHATSAPP = 'WhatsApp';
+
 const NOMBRES: Readonly<Record<string, string>> = {
   'panel.inicio-sesion': 'Inicio de sesión',
   'pos.turno.abrir': 'Apertura de caja',
@@ -17,6 +21,10 @@ const NOMBRES: Readonly<Record<string, string>> = {
   'pos.anulacion.solicitar': 'Pedido de anulación',
   'pos.anulacion.aprobar': 'Venta anulada',
   'pos.anulacion.rechazar': 'Pedido de anulación rechazado',
+  'pos.venta.whatsapp': 'Venta por WhatsApp',
+  'pos.venta.unir-pedido': 'Pedido de WhatsApp unido a una venta',
+  'pos.venta.desunir-pedido': 'Pedido de WhatsApp separado de una venta',
+  'pos.anulacion.whatsapp': 'Venta por WhatsApp anulada',
   'pos.credito.cobrar': 'Cobro de crédito',
   'pos.caja.ingreso': 'Ingreso de dinero a la caja',
   'pos.caja.egreso': 'Egreso de dinero de la caja',
@@ -122,6 +130,7 @@ export const ACCIONES_REGISTRO: readonly { codigo: string; nombre: string }[] = 
  */
 export const AUTORES_SISTEMA: Readonly<Record<string, string>> = {
   'sistema-pedidos': 'NovuChat (WhatsApp)',
+  [ORIGEN_WHATSAPP]: TEXTO_WHATSAPP,
 };
 
 /** Texto del autor cuando no es una persona del comercio: NovuChat o el operador de NovuTienda (`operador`, `operador:<cuenta>`). */

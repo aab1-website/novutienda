@@ -3,6 +3,7 @@ import {
   arreglo, cantidadPositiva, centavos, copiaCotizacion, crearValidador, entero, errorSeriesLineas, medioPago, monedaOperativa,
   objeto, oNulo, opcional, texto, type Fixtures,
 } from './esquema.js';
+import { errorOrigenPedido, esquemaOrigenPedido, type OrigenPedidoVenta } from './origen-venta.js';
 
 /**
  * CONTRATO CONGELADO al terminar la ola 1c: desde entonces cualquier cambio
@@ -50,7 +51,7 @@ export interface ClienteVenta {
   readonly telefono?: string;
 }
 
-export interface DatosVentaConfirmadaV1 {
+export interface DatosVentaConfirmadaV1 extends OrigenPedidoVenta {
   readonly ventaId: string;
   readonly turnoId: string;
   readonly cajaId: string;
@@ -106,8 +107,11 @@ export const validarVentaConfirmadaV1 = crearValidador<DatosVentaConfirmadaV1>(
       1,
     ),
     cliente: opcional(objeto({ nombre: texto, telefono: opcional(texto) })),
+    ...esquemaOrigenPedido,
   },
   (d) => {
+    const o = errorOrigenPedido(d);
+    if (o !== null) return o;
     if (d.moneda === 'USD') {
       if (d.cotizacion !== null) return 'datos.cotizacion debe ser null si la venta es toda en USD';
     } else {

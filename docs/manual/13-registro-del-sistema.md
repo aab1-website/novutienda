@@ -17,6 +17,8 @@ Tiene cuatro pestañas: «Acciones», «Inicios de sesión», «Alertas» y «¿
 4. La tabla «Registro de acciones» tiene «Fecha y hora», «Persona» (con su cargo), «Acción» y «Motivo». Pulse «Fecha y hora» para ordenar.
 5. Para guardar lo que ve como planilla, pulse «Descargar CSV» (una planilla simple que se abre con Excel) o «Descargar Excel».
 
+Cuando su comercio tiene encendida la venta por WhatsApp, verá además estas acciones: «Venta por WhatsApp», «Pedido de WhatsApp unido a una venta», «Pedido de WhatsApp separado de una venta» (cuando se anula en NovuChat un pedido que estaba unido) y «Venta por WhatsApp anulada». En «Persona» dice «WhatsApp», porque no las hizo nadie desde el panel. Por ejemplo, una fila «30/11/2026 11:05», «WhatsApp», «Venta por WhatsApp».
+
 ### Pestaña «Inicios de sesión»
 
 Muestra quién entró al panel y cuándo. Funciona igual: elija el período, y si quiere una «Persona». La tabla «Inicios de sesión» tiene «Fecha y hora» y «Persona». También se descarga con «Descargar CSV» y «Descargar Excel».

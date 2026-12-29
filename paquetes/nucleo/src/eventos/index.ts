@@ -6,6 +6,8 @@ export type { EjecutorTransacciones, TransaccionBandeja } from './bandeja.js';
 export { CONTRATOS_POR_VERSION, CONTRATOS_V1, CONTRATOS_V2, VERSIONES_POR_OMISION, VERSIONES_REGISTRADAS, validarEvento } from './contratos.js';
 export type { OpcionesValidarEvento } from './contratos.js';
 export type { Campo, Fixtures } from './esquema.js';
+export { ORIGENES_VENTA } from './origen-venta.js';
+export type { OrigenPedidoVenta, OrigenVenta } from './origen-venta.js';
 export * from './venta-confirmada.v1.js';
 export * from './venta-anulada.v1.js';
 export * from './turno-cerrado.v1.js';

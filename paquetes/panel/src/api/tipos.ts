@@ -80,6 +80,11 @@ export interface VentaPos {
   readonly total: number;
   readonly pagos: readonly PagoVentaPos[];
   readonly cliente?: { readonly nombre: string; readonly telefono?: string };
+  /** Venta nacida de un pedido de WhatsApp (van juntos): sin turno ni caja. */
+  readonly origen?: 'whatsapp';
+  readonly pedidoId?: string;
+  /** Venta de caja a la que se unió un pedido de WhatsApp. */
+  readonly pedidoUnido?: { readonly pedidoId: string; readonly enMs: number };
   readonly serie: string;
   readonly receiptNo: number;
   readonly creadoEnMs: number;
@@ -434,6 +439,8 @@ export interface ResumenInventarioVista {
     readonly unidadesNetas: number;
     /** «A precio de lista» (D1), por moneda: confirmados menos anulados del período. */
     readonly aPrecioLista: readonly { readonly moneda: string; readonly confirmadoCentavos: number; readonly anuladoCentavos: number; readonly netoCentavos: number }[];
+    /** Pedidos con recibo, fuera de `aPrecioLista`; ausente si no hay (o el servidor no lo informa). */
+    readonly conVenta?: number;
     readonly sinValor: number;
     readonly parciales: number;
   };
@@ -602,8 +609,11 @@ export interface ReportePedidosVista extends BaseReporteInventario {
     readonly montoCentavos: number | null;
     readonly moneda: string | null;
     readonly parcial: boolean;
+    /** 1 si el pedido tiene recibo: va sin monto. */
+    readonly conVenta?: number;
   }[];
-  readonly porEstado: readonly { readonly estado: EstadoPedidoVista; readonly pedidos: number; readonly unidades: number }[];
+  /** `conVenta`: cuántos pedidos del grupo tienen recibo. */
+  readonly porEstado: readonly { readonly estado: EstadoPedidoVista; readonly pedidos: number; readonly unidades: number; readonly conVenta?: number }[];
   readonly aPrecioLista: ResumenInventarioVista['pedidosWhatsapp']['aPrecioLista'];
   readonly sinValor: number;
   readonly parciales: number;
@@ -715,6 +725,9 @@ export interface Recibo {
   readonly plantilla: PlantillaRecibo;
   readonly envioWhatsapp: { readonly estado: EstadoEnvio; readonly actualizadoEn?: string };
   readonly anulacion?: { readonly motivo: string; readonly anuladaPor: string; readonly aprobadoPor: string; readonly anuladoEn: string };
+  /** Solo en ventas que no salieron de la caja. */
+  readonly origen?: 'whatsapp';
+  readonly pedidoId?: string;
 }
 
 export interface ConsultaArchivo {
@@ -1237,7 +1250,10 @@ export interface ResumenPeriodoMonedaVista {
   readonly neto: number;
   /** De lo vendido en el período, lo que hoy está anulado (informativo). */
   readonly luegoAnuladas: CantidadMontoVista;
+  /** Solo lo cobrado en caja. */
   readonly cobradoPorMedio: MontosPorMedioVista;
+  /** Lo cobrado por WhatsApp, neto de anulaciones; ausente si no hubo ninguno. */
+  readonly whatsapp?: { readonly efectivo: number; readonly qr: number; readonly transferencia: number };
   readonly cobrosCredito: CantidadMontoVista;
   readonly ingresos: CantidadMontoPorTipoVista;
   readonly egresos: CantidadMontoPorTipoVista;
@@ -1329,6 +1345,8 @@ export interface FilaMedioVista {
   readonly clave: MedioPago;
   readonly moneda: string;
   readonly cobrado: number;
+  /** Presente en las filas de ventas por WhatsApp; sin él, la fila es de caja. */
+  readonly origen?: 'whatsapp';
 }
 
 export interface FilaProductoVista {

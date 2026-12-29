@@ -37,7 +37,13 @@ export type { ResultadoOperacion } from './operacion.js';
 export {
   ACTOR_SISTEMA, anularPedido, anularPedidoFirmado, confirmarPedido, confirmarPedidoFirmado, consumirPedidoConfirmado, consumirVentaAnulada, ejecutorDesde, leerCuerpoAnulacion, leerCuerpoPedido, PedidoAnulado, VERSIONES_CONSUMO_INVENTARIOS,
 } from './pedido.js';
-export type { ItemPedido, RespuestaHttp, ResultadoAnulacion, ResultadoPedido, SolicitudConfirmarPedido, TransaccionInventario } from './pedido.js';
+export type { DependenciasFirmadas, ItemPedido, RespuestaHttp, ResultadoAnulacion, ResultadoPedido, SolicitudConfirmarPedido, TransaccionInventario, VentaCuerpo } from './pedido.js';
+export { MAX_NOMBRE_CLIENTE, MAX_PRECIO_PEDIDO_CENTAVOS, MAX_TOTAL_PEDIDO_CENTAVOS } from './pedido.js';
+
+// Recibo del pedido: puerto que implementa POS y une el coordinador.
+export type {
+  FormaPagoPedido, LineaPrecioFueraDeRango, MotivoPuertoNoDisponible, MotivoSinRecibo, MotivoVentaNoUnible, PuertoVentaPedido, ReciboDePedido, VentaParecida, VentaPedido,
+} from './venta-pedido.js';
 
 // Utilidades de dominio.
 export { esIdSegmento, esProductoId, identificadorParaAlta, esSerie, esSerieNueva, exigirSeriesNuevas, MENSAJE_SERIE_NUEVA, normalizarSerieBusqueda, esUbicacionId, UBICACIONES } from './ids.js';

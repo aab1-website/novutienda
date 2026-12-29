@@ -6,6 +6,7 @@ import { zonaPrincipal } from '@novutienda/nucleo';
 import { formatearNumeroRecibo } from './contexto.js';
 import { ordenarMonedas } from './lectura.js';
 import { NOMBRE_SIN_TIPO } from './tipos-caja.js';
+import { ORIGEN_WHATSAPP } from './tipos.js';
 
 /** Documentos que se leen como máximo por colección; el borde pide uno más para saber si había más. */
 export const MAX_DOCS_RESPALDO = 5_000;
@@ -93,6 +94,9 @@ const reciboDe = (v: DocRespaldo | undefined): string => {
 const monedasDe = (mapas: readonly (DocRespaldo | undefined)[], declaradas: readonly string[]): string[] =>
   ordenarMonedas(mapas.flatMap((m) => (m === undefined ? [] : Object.keys(m))), declaradas);
 
+/** Una venta de WhatsApp no tiene cajero, caja ni turno: se rotula así. */
+const rotulo = (x: string): string => (x === ORIGEN_WHATSAPP ? 'WhatsApp' : x);
+
 /** Arma las ocho hojas del respaldo del POS. */
 export function armarRespaldoPos(e: EntradaRespaldoPos): ResultadoRespaldo {
   const { zona, aclaracion } = zonaDeFechas(e.comercial);
@@ -108,14 +112,14 @@ export function armarRespaldoPos(e: EntradaRespaldoPos): ResultadoRespaldo {
   /** El turno se nombra por su apertura (así se reconoce en la hoja de turnos); si no está en el archivo, por su identificador. */
   const turnoDe = (id: string): string => {
     const turno = turnoPorId.get(id);
-    return turno === undefined ? id : fecha(num(turno, 'abiertoEnMs')) || id;
+    return turno === undefined ? rotulo(id) : fecha(num(turno, 'abiertoEnMs')) || id;
   };
 
   const ventas = v.filas.map((x) => {
     const desc = obj(x['descuento']);
     const cli = obj(x['cliente']);
     return [
-      reciboDe(x), fecha(num(x, 'creadoEnMs')), txt(x, 'cajeroUid'), txt(x, 'cajaId'), turnoDe(txt(x, 'turnoId')), txt(x, 'turnoId'), etiqueta(ESTADOS_VENTA, txt(x, 'estado')), txt(x, 'moneda'),
+      reciboDe(x), fecha(num(x, 'creadoEnMs')), rotulo(txt(x, 'cajeroUid')), rotulo(txt(x, 'cajaId')), turnoDe(txt(x, 'turnoId')), rotulo(txt(x, 'turnoId')), etiqueta(ESTADOS_VENTA, txt(x, 'estado')), txt(x, 'moneda'),
       monto(x, 'subtotal'), desc === undefined ? '' : monto(desc, 'monto'), desc === undefined ? '' : txt(desc, 'motivo'), desc === undefined ? '' : txt(desc, 'aprobadoPor'),
       monto(x, 'total'), cli === undefined ? '' : txt(cli, 'nombre'), cli === undefined ? '' : txt(cli, 'telefono'), fecha(num(x, 'anuladaEnMs')),
     ];
@@ -144,8 +148,8 @@ export function armarRespaldoPos(e: EntradaRespaldoPos): ResultadoRespaldo {
     const por = (medio: string): number => reembolsos.filter((r) => r['medio'] === medio).reduce((s, r) => s + (num(r, 'monto') ?? 0), 0);
     const totalDevuelto = reembolsos.reduce((s, r) => s + (num(r, 'monto') ?? 0), 0);
     return [
-      fecha(num(x, 'creadoEnMs')), reciboDeVenta(txt(x, 'ventaId')), txt(x, 'ventaId'), txt(x, 'moneda'), txt(x, 'motivo'), txt(x, 'motivoAprobador'), txt(x, 'solicitadoPor'), txt(x, 'aprobadoPor'),
-      turnoDe(txt(x, 'turnoId')), txt(x, 'turnoId'), turnoDe(txt(x, 'turnoIdReembolso')), txt(x, 'turnoIdReembolso'),
+      fecha(num(x, 'creadoEnMs')), reciboDeVenta(txt(x, 'ventaId')), txt(x, 'ventaId'), txt(x, 'moneda'), txt(x, 'motivo'), txt(x, 'motivoAprobador'), rotulo(txt(x, 'solicitadoPor')), rotulo(txt(x, 'aprobadoPor')),
+      turnoDe(txt(x, 'turnoId')), rotulo(txt(x, 'turnoId')), turnoDe(txt(x, 'turnoIdReembolso')), rotulo(txt(x, 'turnoIdReembolso')),
       unidades(por('efectivo')), unidades(por('qr')), unidades(por('transferencia')), monto(x, 'creditoCancelado'), unidades(totalDevuelto),
     ];
   });

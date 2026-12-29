@@ -46,3 +46,30 @@ describe('pedidosPorEstado', () => {
     expect(r.porEstado[1]?.unidades).toBe(resumen.unidadesAnuladas);
   });
 });
+
+describe('pedidos con recibo (`conVenta`)', () => {
+  const valorLista = { estado: 'completo', moneda: 'BOB', totalCentavos: 7000 };
+  const operaciones = [
+    { id: 'nc-recibo', fechaMs: 1, unidades: 2, conVenta: true, valorLista },
+    { id: 'nc-lista', fechaMs: 2, unidades: 1, valorLista },
+    { id: 'nc-sin', fechaMs: 3, unidades: 1 },
+  ];
+
+  it('cada grupo y cada pedido dicen cuántos tienen recibo, aparte de los que no tienen monto', () => {
+    const r = pedidosPorEstado({ operaciones, rechazos: [] });
+    expect(r.porEstado).toEqual([
+      { estado: 'confirmado', pedidos: 3, unidades: 4, conVenta: 1 },
+      { estado: 'anulado', pedidos: 0, unidades: 0 },
+      { estado: 'rechazado', pedidos: 0, unidades: 0 },
+    ]);
+    expect(r.filas.map((f) => [f.pedidoId, f.conVenta, f.montoCentavos])).toEqual([['recibo', 1, null], ['lista', undefined, 7000], ['sin', undefined, null]]);
+    expect(r.sinValor).toBe(1);
+  });
+  it('el resumen cuenta los que quedaron fuera de «A precio de lista»; sin ninguno, el campo no viaja', () => {
+    const de = (ops: typeof operaciones) => resumirPeriodoInventario({ movimientos: [], operacionesPedido: ops, rechazados: 0, alertas: null, conCostos: false, monedaCosto: '', truncado: false }).pedidosWhatsapp;
+    expect(de(operaciones).conVenta).toBe(1);
+    expect(de(operaciones.slice(1))).not.toHaveProperty('conVenta');
+    for (const x of pedidosPorEstado({ operaciones: operaciones.slice(1), rechazos: [] }).filas) expect(x).not.toHaveProperty('conVenta');
+    for (const x of pedidosPorEstado({ operaciones: operaciones.slice(1), rechazos: [] }).porEstado) expect(x).not.toHaveProperty('conVenta');
+  });
+});

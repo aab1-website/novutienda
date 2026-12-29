@@ -84,7 +84,7 @@ export const MAX_DIFERENCIAS = 100;
  * de datos de clientes en la función (las ventas no traen `cliente`).
  */
 const COLECCIONES_CONCILIACION: Readonly<Record<keyof DatosConciliacion, { readonly col: string; readonly campos: readonly string[] }>> = {
-  ventas: { col: 'ventas', campos: ['estado', 'lineas', 'turnoId', 'moneda', 'pagos'] },
+  ventas: { col: 'ventas', campos: ['estado', 'lineas', 'turnoId', 'moneda', 'pagos', 'origen', 'pedidoId'] },
   anulaciones: { col: 'anulaciones', campos: ['turnoIdReembolso', 'moneda', 'reembolsos', 'creditoCancelado'] },
   operaciones: { col: 'operaciones', campos: ['tipo'] },
   movimientos: { col: 'movimientos', campos: ['operacionId', 'productoId', 'ubicacionId', 'delta'] },

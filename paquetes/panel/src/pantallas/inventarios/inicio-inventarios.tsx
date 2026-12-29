@@ -91,6 +91,7 @@ function PedidosWhatsapp({ r, a, periodo }: { r: ResumenInventarioVista; a: Ante
       </ul>
       <p class="texto-suave">
         «A precio de lista» es el precio del catálogo el día del pedido; puede ser distinto de lo que se cobró si hubo descuento en el chat. A lo pedido se le resta lo anulado en estas fechas, aunque el pedido sea de antes.
+        {(w.conVenta ?? 0) > 0 && ` ${plural(w.conVenta ?? 0, 'pedido', 'pedidos')} con recibo: su monto está en los reportes de ventas y no entra en «A precio de lista».`}
         {w.sinValor > 0 && ` ${plural(w.sinValor, 'pedido no tiene', 'pedidos no tienen')} monto (pedidos registrados antes de que se guardara el precio de lista, o de un día sin tipo de cambio).`}
         {w.parciales > 0 && ` ${plural(w.parciales, 'pedido tiene', 'pedidos tienen')} algún producto sin precio, que no se suma.`}
       </p>

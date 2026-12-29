@@ -14,7 +14,7 @@ import { Tabla, type ColumnaTabla } from '../../ui/tabla.js';
 import { formatearMonto } from '../../util/dinero.js';
 import { fechaHoraLocal } from '../../util/rango.js';
 import { nombreAlmacen, nombreTipo, OPCIONES_ALMACEN } from './nombres.js';
-import { NOMBRE_ESTADO_PEDIDO, referenciaLegible, tablaReporteInventario, TEXTO_OCULTO, type TablaReporte } from './reportes-inventario-logica.js';
+import { CON_RECIBO, NOMBRE_ESTADO_PEDIDO, referenciaLegible, tablaReporteInventario, TEXTO_OCULTO, type TablaReporte } from './reportes-inventario-logica.js';
 import { useProductos } from './usar-productos.js';
 import type { ReporteDef } from '../reportes.js';
 
@@ -38,7 +38,7 @@ const con = (centavos: number | null | undefined, moneda: string | null | undefi
 const cantidad = (n: number | null): string => (n === null ? TEXTO_OCULTO : num(n));
 const fecha = (ms: number | null): string => (ms === null ? '—' : fechaHoraLocal(ms));
 
-const esCifra = (x: string | number | undefined): boolean => typeof x === 'number' || x === '' || x === TEXTO_OCULTO || /^Sin \w+$/.test(x ?? '') || /\d,\d{2}( \(parcial\))?$/.test(x ?? '');
+const esCifra = (x: string | number | undefined): boolean => typeof x === 'number' || x === '' || x === TEXTO_OCULTO || x === CON_RECIBO || /^Sin \w+$/.test(x ?? '') || /\d,\d{2}( \(parcial\))?$/.test(x ?? '');
 
 /** Todas las tablas de este módulo salen de aquí: columnas generales armadas desde las filas ya listas para la descarga. */
 function TablaDeReporte({ titulo, tabla, vacio = SIN_DATOS }: { titulo: string; tabla: TablaReporte; vacio?: string }): JSX.Element {
@@ -308,12 +308,14 @@ function ReporteOperaciones({ periodo, subtipo }: { periodo: Periodo; subtipo: S
 
 // ---- Pedidos de WhatsApp por estado ----
 
+const conRecibo = (v: ReportePedidosVista): number => v.porEstado.reduce((n, e) => n + (e.conVenta ?? 0), 0);
+
 function ReportePedidos({ periodo }: { periodo: Periodo }): JSX.Element {
   return (
     <Marco<ReportePedidosVista> periodo={periodo} archivo="pedidos-de-whatsapp" entrada={{ tipo: 'pedidos' }} nota={`Pedidos que llegaron por WhatsApp: confirmados, anulados y rechazados por falta de existencia. ${ACLARACION_LISTA}`}>
       {(v) => (
         <>
-          <Cifras items={v.porEstado.map((e) => ({ titulo: NOMBRE_ESTADO_PEDIDO[e.estado], valor: `${num(e.pedidos)} (${num(e.unidades)} unid.)` }))} />
+          <Cifras items={v.porEstado.map((e) => ({ titulo: NOMBRE_ESTADO_PEDIDO[e.estado], valor: `${num(e.pedidos)} (${num(e.unidades)} unid.)${(e.conVenta ?? 0) > 0 ? ` · ${num(e.conVenta ?? 0)} con recibo` : ''}` }))} />
           {v.aPrecioLista.map((m) => (
             <Cifras key={m.moneda} items={[
               { titulo: `Confirmado a precio de lista (${m.moneda})`, valor: con(m.confirmadoCentavos, m.moneda) },
@@ -321,6 +323,7 @@ function ReportePedidos({ periodo }: { periodo: Periodo }): JSX.Element {
               { titulo: 'Neto', valor: con(m.netoCentavos, m.moneda) },
             ]} />
           ))}
+          {conRecibo(v) > 0 && <Alerta tipo="info">{conRecibo(v) === 1 ? '1 pedido' : `${num(conRecibo(v))} pedidos`} con recibo: su monto está en los reportes de ventas y no entra en «A precio de lista».</Alerta>}
           {v.sinValor > 0 && <Alerta tipo="info">{v.sinValor === 1 ? '1 pedido no tiene monto' : `${v.sinValor} pedidos no tienen monto`}: no suma en los valores.</Alerta>}
           {v.parciales > 0 && <Alerta tipo="info">{v.parciales === 1 ? '1 pedido tiene un monto parcial' : `${v.parciales} pedidos tienen un monto parcial`}: no todos sus productos tenían precio.</Alerta>}
           <TablaDeReporte titulo="Pedidos de WhatsApp" tabla={tablaReporteInventario(v)} vacio="No llegaron pedidos de WhatsApp en este período." />

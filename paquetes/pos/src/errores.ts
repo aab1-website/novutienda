@@ -26,6 +26,7 @@ export type CodigoErrorPos =
   | 'egreso-excede-efectivo'
   | 'venta-inexistente'
   | 'venta-ya-anulada'
+  | 'anulacion-en-novuchat'
   | 'movimiento-inexistente'
   | 'movimiento-ya-anulado'
   | 'anulacion-sin-solicitud'
