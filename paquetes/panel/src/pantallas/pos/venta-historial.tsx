@@ -8,13 +8,17 @@ import { useApp } from '../../ui/contexto.js';
 import { Dialogo } from '../../ui/dialogo.js';
 import { useAccion, useCarga } from '../../ui/hooks.js';
 import { Tabla } from '../../ui/tabla.js';
+import { ORIGEN_WHATSAPP } from '../../util/acciones-auditoria.js';
 import { formatearMonto } from '../../util/dinero.js';
 import { ReciboVista } from '../recibos/recibo-vista.js';
 import { aliasRecibo, numeroDeRecibo } from './recibo-busqueda.js';
 
+export const TEXTO_UNIDA = 'Unida al pedido de WhatsApp';
 const numeroDe = (v: VentaPos): string => numeroDeRecibo(v.serie, v.receiptNo);
-const estadoDe = (v: VentaPos): string => (v.estado === 'anulada' ? 'Anulada' : v.solicitudAnulacion ? 'Anulación solicitada' : v.rechazoAnulacion ? 'Confirmada (anulación rechazada)' : 'Confirmada');
+const estadoBase = (v: VentaPos): string => (v.estado === 'anulada' ? 'Anulada' : v.solicitudAnulacion ? 'Anulación solicitada' : v.rechazoAnulacion ? 'Confirmada (anulación rechazada)' : 'Confirmada');
+const estadoDe = (v: VentaPos): string => (v.pedidoUnido ? `${estadoBase(v)} · ${TEXTO_UNIDA}` : estadoBase(v));
 const notaAnulacion = (v: VentaPos): string => {
+  if (v.origen === ORIGEN_WHATSAPP) return v.estado === 'anulada' ? 'Venta por WhatsApp.' : 'Venta por WhatsApp: se anula en NovuChat, anulando el pedido.';
   if (v.estado !== 'confirmada') return '';
   if (v.solicitudAnulacion) return `Motivo: ${v.solicitudAnulacion.motivo}`;
   return v.rechazoAnulacion ? `Rechazada: ${v.rechazoAnulacion.motivo}. Puede volver a solicitarla si corresponde.` : '';
@@ -113,7 +117,7 @@ export function VentaHistorial(): JSX.Element {
           acciones={(v) => (
             <div class="fila">
               <Boton chico variante="secundario" onClick={() => setVerRecibo(v)} etiqueta={`Ver recibo ${numeroDe(v)}`}>Ver recibo</Boton>
-              {v.estado === 'confirmada' && !v.solicitudAnulacion && (
+              {v.estado === 'confirmada' && !v.solicitudAnulacion && v.origen !== ORIGEN_WHATSAPP && (
                 <Boton chico variante="secundario" onClick={() => setAnular(v)} etiqueta={`Solicitar anulación de ${numeroDe(v)}`}>Solicitar anulación</Boton>
               )}
             </div>

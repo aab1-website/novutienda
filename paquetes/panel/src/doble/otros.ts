@@ -12,6 +12,23 @@ const FACTURA = /^[A-Za-z0-9][A-Za-z0-9 ._/-]{0,39}$/;
 const SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const FECHA = /^\d{4}-\d{2}-\d{2}$/;
 
+/** Número nacional argentino: la misma regla que `paquetes/recibos/src/envio.ts`. */
+const NACIONAL_AR = '(?:11\\d{8}|[23]\\d{9})';
+/** Celular completo del recibo de una venta por WhatsApp; `undefined` si no se puede completar sin adivinar (espejo del módulo). */
+function celularDePedido(telefono: string | undefined, moneda: string): string | undefined {
+  if (telefono === undefined) return undefined;
+  const d = telefono.replace(/\D/g, '').replace(/^00/, '');
+  const es = (prefijo: string): boolean => new RegExp(`^${prefijo}${NACIONAL_AR}$`).test(d);
+  if (/^591\d{8}$/.test(d) || es('549')) return d;
+  if (moneda === 'BOB') return /^\d{8}$/.test(d) ? `591${d}` : undefined;
+  if (moneda === 'ARS') {
+    if (es('')) return `549${d}`;
+    if (es('9')) return `54${d}`;
+    if (es('54')) return `549${d.slice(2)}`;
+  }
+  return undefined;
+}
+
 function recibo(c: Contexto, id: string): Recibo {
   const r = c.e.recibos.get(id);
   if (r === undefined) throw fallo('recibo-no-encontrado', 'Comprobante inexistente');
@@ -141,7 +158,10 @@ export const handlersOtros: {
     const r = recibo(c, e.reciboId);
     if (r.estado === 'ANULADO') throw fallo('accion-no-permitida', 'No se envía un comprobante anulado');
     if (e.telefono !== undefined && !/^\+?[\d\s\-()]+$/u.test(e.telefono)) throw fallo('entrada-invalida', 'telefono inválido');
-    const tel = r.cliente?.telefono ?? (e.telefono !== undefined && e.telefono.trim() !== '' ? e.telefono : undefined);
+    const escrito = e.telefono !== undefined && e.telefono.trim() !== '' ? e.telefono : undefined;
+    const tel = r.origen === 'whatsapp'
+      ? celularDePedido(r.cliente?.telefono, r.moneda) ?? celularDePedido(escrito, r.moneda)
+      : r.cliente?.telefono ?? escrito;
     let res: Salida<'enviarRecibo'>;
     if (tel === undefined) res = { estado: 'sin_telefono' };
     else {

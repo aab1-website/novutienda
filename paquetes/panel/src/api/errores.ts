@@ -69,6 +69,7 @@ const POR_CODIGO_MODULO: Readonly<Record<string, string>> = {
   'egreso-excede-efectivo': 'El egreso es mayor que el efectivo disponible en esa moneda.',
   'venta-inexistente': 'La venta no existe.',
   'venta-ya-anulada': 'La venta ya está anulada.',
+  'anulacion-en-novuchat': 'Esta venta es de un pedido de WhatsApp: para anularla, anule el pedido en NovuChat.',
   'movimiento-inexistente': 'El depósito no existe.',
   'movimiento-ya-anulado': 'Ese depósito ya está anulado.',
   'multa-inexistente': 'La multa no existe.',

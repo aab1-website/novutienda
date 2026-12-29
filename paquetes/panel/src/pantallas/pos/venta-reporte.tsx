@@ -6,6 +6,7 @@ import { Tabla } from '../../ui/tabla.js';
 import { useApp } from '../../ui/contexto.js';
 import { useCarga } from '../../ui/hooks.js';
 import { formatearMonto } from '../../util/dinero.js';
+import { TEXTO_UNIDA } from './venta-historial.js';
 import { usePaginado } from './paginado.js';
 import type { CursorTurno, CursorVenta, FilaTurnoVista, MontosPorMedioVista, ResumenMonedaVista, ResumenTurnoVista } from '../../api/tipos.js';
 
@@ -160,7 +161,7 @@ function VentasDelTurno({ turnoId }: { turnoId: string }): JSX.Element {
             { id: 'recibo', titulo: 'Recibo', valor: (v) => numeroDe(v), encabezadoFila: true },
             { id: 'hora', titulo: 'Hora', valor: (v) => v.creadoEnMs, celda: (v) => fechaHora(v.creadoEnMs) },
             { id: 'total', titulo: 'Total', valor: (v) => v.total, celda: (v) => formatearMonto(v.total, v.moneda), numerica: true },
-            { id: 'estado', titulo: 'Estado', valor: (v) => (v.estado === 'anulada' ? 'Anulada' : 'Confirmada') },
+            { id: 'estado', titulo: 'Estado', valor: (v) => `${v.estado === 'anulada' ? 'Anulada' : 'Confirmada'}${v.pedidoUnido ? ` · ${TEXTO_UNIDA}` : ''}` },
           ]}
         />
       )}

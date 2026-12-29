@@ -614,6 +614,7 @@ export const handlersPos: {
   solicitarAnulacion(c, e) {
     const v = c.e.ventas.get(exigirUuid(e.ventaId, 'ventaId'));
     if (v === undefined) throw fallo('venta-inexistente');
+    if (v.origen === 'whatsapp') throw fallo('anulacion-en-novuchat');
     if (v.estado === 'anulada') throw fallo('venta-ya-anulada');
     if (c.rol === 'caj' && v.cajeroUid !== c.uid) throw fallo('no-autorizado');
     if (v.solicitudAnulacion !== undefined) return v;
@@ -628,6 +629,7 @@ export const handlersPos: {
   aprobarAnulacion(c, e) {
     const v = c.e.ventas.get(exigirUuid(e.ventaId, 'ventaId'));
     if (v === undefined) throw fallo('venta-inexistente');
+    if (v.origen === 'whatsapp') throw fallo('anulacion-en-novuchat');
     if (v.estado === 'anulada') throw fallo('venta-ya-anulada');
     if (v.solicitudAnulacion === undefined) throw fallo('anulacion-sin-solicitud');
     exigirTexto(e.motivo, 'motivo');

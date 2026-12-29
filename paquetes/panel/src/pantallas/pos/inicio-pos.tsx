@@ -6,6 +6,7 @@ import { Comparativo } from '../../ui/comparativo.js';
 import { useApp } from '../../ui/contexto.js';
 import { useCarga } from '../../ui/hooks.js';
 import { useIdUnico } from '../../ui/ids.js';
+import { ORIGEN_WHATSAPP, TEXTO_WHATSAPP } from '../../util/acciones-auditoria.js';
 import { formatearMonto } from '../../util/dinero.js';
 
 // Tarjetas de ventas y caja del Inicio para el supervisor y el administrador. Todo sale de `resumenPeriodo` (por moneda, sin
@@ -67,6 +68,7 @@ function Vendido({ r, m, antes, periodo }: { r: ResumenPeriodoMonedaVista; m: st
     </dl>
     {/* Cada moneda se compara con su propio período anterior, en centavos y sin convertir. */}
     <Comparativo actual={r.neto} anterior={antes?.neto ?? null} periodo={periodo} />
+    {r.whatsapp !== undefined && <p class="texto-suave">El total vendido incluye las ventas de caja y las de WhatsApp.</p>}
     {r.luegoAnuladas.cantidad > 0 && <p class="texto-suave">De estas ventas, {veces(r.luegoAnuladas.cantidad, 'ya está anulada', 'ya están anuladas')}.</p>}
     </>
   );
@@ -80,6 +82,7 @@ function Contenido({ datos, anterior, periodo, nombreDe }: { datos: ResumenPerio
   const { resumen, turnoAbierto } = datos;
   const monedas = resumen.monedas;
   const sinMovimientos = monedas.length === 0;
+  const hayWhatsapp = monedas.some((m) => resumen.porMoneda[m]?.whatsapp !== undefined);
   const topCajeros = (m: string): [string, { ventas: number; neto: number }][] =>
     Object.entries(resumen.porCajero)
       .flatMap(([uid, pm]) => (pm[m] === undefined ? [] : [[uid, pm[m]] as [string, { ventas: number; neto: number }]]))
@@ -94,21 +97,36 @@ function Contenido({ datos, anterior, periodo, nombreDe }: { datos: ResumenPerio
     <>
       {resumen.truncado && <Alerta tipo="info">Hay más movimientos de los que se pueden sumar aquí: las cifras son parciales; acorte el período.</Alerta>}
       <div class="inicio-rejilla">
-        <Tarjeta titulo="Vendido en caja" enlaces={[{ href: DESTINO_VENTAS, texto: 'Ver ventas' }]}>
+        <Tarjeta titulo={hayWhatsapp ? 'Vendido' : 'Vendido en caja'} enlaces={[{ href: DESTINO_VENTAS, texto: 'Ver ventas' }]}>
           {sinMovimientos ? vacio : <PorMoneda monedas={monedas}>{(m) => <Vendido r={resumen.porMoneda[m] as ResumenPeriodoMonedaVista} m={m} antes={anterior?.resumen.porMoneda[m] ?? null} periodo={periodo} />}</PorMoneda>}
         </Tarjeta>
         <Tarjeta titulo="Cobrado por medio de pago" enlaces={[{ href: DESTINO_VENTAS, texto: 'Ver ventas' }]}>
           {sinMovimientos ? vacio : (
             <PorMoneda monedas={monedas}>
               {(m) => {
-                const c = (resumen.porMoneda[m] as ResumenPeriodoMonedaVista).cobradoPorMedio;
-                return (
+                const { cobradoPorMedio: c, whatsapp: w } = resumen.porMoneda[m] as ResumenPeriodoMonedaVista;
+                const caja = (
                   <dl class="datos">
                     <Dato etiqueta="En efectivo">{formatearMonto(c.efectivo, m)}</Dato>
                     <Dato etiqueta="Con QR">{formatearMonto(c.qr, m)}</Dato>
                     <Dato etiqueta="Por transferencia">{formatearMonto(c.transferencia, m)}</Dato>
                     <Dato etiqueta="A crédito">{formatearMonto(c.credito, m)}</Dato>
                   </dl>
+                );
+                if (w === undefined) return caja;
+                const total = c.efectivo + c.qr + c.transferencia + w.efectivo + w.qr + w.transferencia;
+                return (
+                  <>
+                    <p><strong>En caja</strong></p>
+                    {caja}
+                    <p><strong>Por WhatsApp</strong></p>
+                    <dl class="datos">
+                      <Dato etiqueta="En efectivo">{formatearMonto(w.efectivo, m)}</Dato>
+                      <Dato etiqueta="Con QR">{formatearMonto(w.qr, m)}</Dato>
+                      <Dato etiqueta="Por transferencia">{formatearMonto(w.transferencia, m)}</Dato>
+                    </dl>
+                    <p>Cobrado en total (caja y WhatsApp): <strong>{formatearMonto(total, m)}</strong></p>
+                  </>
                 );
               }}
             </PorMoneda>
@@ -156,7 +174,7 @@ function Contenido({ datos, anterior, periodo, nombreDe }: { datos: ResumenPerio
                 <ul class="lista-simple">
                   {cajas(m).map(([id, x]) => (
                     <li key={id}>
-                      Caja {id}: {formatearMonto(x.neto, m)} ({ventas(x.ventas)})
+                      {id === ORIGEN_WHATSAPP ? TEXTO_WHATSAPP : `Caja ${id}`}: {formatearMonto(x.neto, m)} ({ventas(x.ventas)})
                     </li>
                   ))}
                 </ul>
@@ -226,7 +244,7 @@ export function InicioPos({ periodo }: { periodo: Periodo }): JSX.Element | null
   const usuarios = useCarga(() => (veTodo ? api.llamar('listarUsuarios', {}).catch((): readonly UsuarioVista[] => []) : Promise.resolve<readonly UsuarioVista[]>([])), [veTodo]);
   if (!veTodo) return null;
   // Igual que en el resto de pantallas del POS: el nombre visible de una persona es su correo; si no se conoce, no se inventa.
-  const nombreDe = (uid: string): string => usuarios.datos?.find((u) => u.uid === uid)?.correo || 'usuario no identificado';
+  const nombreDe = (uid: string): string => (uid === ORIGEN_WHATSAPP ? TEXTO_WHATSAPP : usuarios.datos?.find((u) => u.uid === uid)?.correo || 'usuario no identificado');
   if (carga.error) return <ErrorCarga error={carga.error} reintentar={carga.recargar} />;
   if (carga.cargando || carga.datos === undefined || carga.datos === null) return <Cargando />;
   const anterior = !previo.cargando && previo.datos !== undefined && previo.datos !== null && !previo.datos.resumen.truncado && !carga.datos.resumen.truncado ? previo.datos : null;

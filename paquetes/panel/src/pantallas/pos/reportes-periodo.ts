@@ -115,13 +115,20 @@ export function reporteMediosDoble(entrada: EntradaResumenPeriodoDoble): Reporte
       filas.push({ clave: medio, moneda: m, cobrado });
       suma += cobrado;
     }
+    const w = resumen.porMoneda[m]?.whatsapp;
+    if (w !== undefined) {
+      for (const medio of ['efectivo', 'qr', 'transferencia'] as const) {
+        filas.push({ clave: medio, moneda: m, cobrado: w[medio], origen: 'whatsapp' });
+        suma += w[medio];
+      }
+    }
     totales[m] = { cobrado: suma };
   }
   return { agrupacion: 'medio', monedas: resumen.monedas, filas, totales };
 }
 
 export function csvReporteMediosDoble(r: ReporteMediosDoble): string {
-  return aCsv(['Medio de pago', 'Moneda', 'Cobrado'], r.filas.map((f) => [f.clave, f.moneda, monto(f.cobrado)]));
+  return aCsv(['Medio de pago', 'Moneda', 'Cobrado'], r.filas.map((f) => [f.origen === undefined ? f.clave : `${f.clave} (WhatsApp)`, f.moneda, monto(f.cobrado)]));
 }
 
 // ---- Productos, categorías y marcas ----

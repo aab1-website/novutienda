@@ -7,6 +7,7 @@ import { useApp } from '../../ui/contexto.js';
 import { useAccion, useCarga } from '../../ui/hooks.js';
 import { Tabla } from '../../ui/tabla.js';
 import { monedasDelTurno, proyectarTurno } from './arqueo.js';
+import { ORIGEN_WHATSAPP, TEXTO_WHATSAPP } from '../../util/acciones-auditoria.js';
 import { nombreDeAccion, ACCIONES_AUDITORIA } from './nombres-auditoria.js';
 import { CancelarConMotivo } from './venta-carritos.js';
 import { DepositosDelPeriodo } from './depositos.js';
@@ -182,7 +183,7 @@ function Auditoria(): JSX.Element {
   const [filtro, setFiltro] = useState({});
   const lista = useCarga(() => api.llamar('listarAuditoria', { ...filtro, limite: TOPE_AUDITORIA }), [filtro]);
   const usuarios = useCarga(() => api.llamar('listarUsuarios', {}), []);
-  const correoDe = (uid: string): string => usuarios.datos?.find((u) => u.uid === uid)?.correo || 'usuario no identificado';
+  const correoDe = (uid: string): string => (uid === ORIGEN_WHATSAPP ? TEXTO_WHATSAPP : usuarios.datos?.find((u) => u.uid === uid)?.correo || 'usuario no identificado');
   const exportar = (): void => {
     const filas = (lista.datos ?? []).map((a) => [a.fecha, a.uid, a.rol, a.accion, a.ruta, a.motivo]);
     descargarTexto('auditoria.csv', aCsv(['fecha', 'usuario', 'rol', 'accion', 'ruta', 'motivo'], filas));
@@ -214,7 +215,7 @@ function Auditoria(): JSX.Element {
           cortada={registros.length >= TOPE_AUDITORIA ? { mostradas: registros.length, mensaje: `Se muestran los ${registros.length} registros más recientes y puede haber más. Acote las fechas o elija una acción.` } : undefined}
           columnas={[
             { id: 'fecha', titulo: 'Fecha', valor: (a) => a.fecha, celda: (a) => fechaHora(a.fecha), ordenable: true },
-            { id: 'usuario', titulo: 'Usuario', valor: (a) => correoDe(a.uid), celda: (a) => (a.rol === 'propietario' ? 'Operador de NovuTienda' : `${correoDe(a.uid)} (${ROL_TEXTO[a.rol] ?? a.rol})`) },
+            { id: 'usuario', titulo: 'Usuario', valor: (a) => correoDe(a.uid), celda: (a) => (a.uid === ORIGEN_WHATSAPP ? TEXTO_WHATSAPP : a.rol === 'propietario' ? 'Operador de NovuTienda' : `${correoDe(a.uid)} (${ROL_TEXTO[a.rol] ?? a.rol})`) },
             { id: 'accion', titulo: 'Acción', valor: (a) => nombreDeAccion(a.accion) },
             { id: 'motivo', titulo: 'Motivo', valor: (a) => a.motivo ?? '' },
           ]}

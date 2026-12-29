@@ -10,6 +10,14 @@ import { MENSAJE_TELEFONO_ENVIO, telefonoEnvioValido } from './telefono-envio.js
 import { textoFalloEnvio } from './motivos-envio.js';
 
 export const AVISO_SIN_TELEFONO = 'La venta no tiene teléfono del cliente. Escríbalo arriba y pulse «Preparar WhatsApp».';
+export const ROTULO_WHATSAPP = 'Venta por WhatsApp';
+export const AVISO_CELULAR_PEDIDO = 'No hay un celular válido del cliente. Escríbalo arriba y pulse «Preparar WhatsApp».';
+const AYUDA_TELEFONO = 'Escriba los 8 dígitos de Bolivia o el número con código de país.';
+/** El celular de una venta por WhatsApp no se completa adivinando: se piden las formas que el servidor reconoce. */
+const AYUDA_CELULAR_PEDIDO: Readonly<Record<string, string>> = {
+  BOB: 'Escriba los 8 dígitos del celular de Bolivia o el número completo con código de país (591 Bolivia, 549 Argentina).',
+  ARS: 'Escriba el código de área y el número (10 dígitos, sin el 0 ni el 15) o el número completo con 549 adelante.',
+};
 export const AVISO_ANULADO = 'No se envía: el recibo está anulado.';
 
 const MEDIO_TEXTO: Record<string, string> = { efectivo: 'Efectivo', qr: 'QR', transferencia: 'Transferencia', credito: 'Crédito' };
@@ -31,6 +39,7 @@ export function ReciboVista({ recibo, registradoPor }: { recibo: Recibo; registr
         Recibo N.º <strong>{recibo.numero}</strong> · {fechaHora(recibo.emitidoEn)}
       </p>
       <p class="texto-suave">Comprobante no fiscal.{recibo.facturaSuma ? ` Factura SUMA N.º ${recibo.facturaSuma}.` : ''}</p>
+      {recibo.origen === 'whatsapp' && <p>{ROTULO_WHATSAPP}</p>}
       {recibo.cliente && <p>Cliente: {recibo.cliente.nombre}</p>}
       <div class="tabla-contenedor" role="region" aria-label="Detalle del recibo" tabIndex={0}>
       <table class="tabla">
@@ -64,7 +73,7 @@ export function ReciboVista({ recibo, registradoPor }: { recibo: Recibo; registr
       <ul class="lista-simple">
         {recibo.pagos.map((p, i) => (
           <li key={i}>
-            {p.medio === 'qr' ? `QR registrado por ${registradoPor?.['qr'] ?? 'el vendedor'}` : (MEDIO_TEXTO[p.medio] ?? p.medio)}: {formatearMonto(p.monto, p.moneda)}
+            {p.medio === 'qr' && recibo.origen !== 'whatsapp' ? `QR registrado por ${registradoPor?.['qr'] ?? 'el vendedor'}` : (MEDIO_TEXTO[p.medio] ?? p.medio)}: {formatearMonto(p.monto, p.moneda)}
             {p.cambio !== undefined && p.cambio > 0 && <div>Cambio: {formatearMonto(p.cambio, p.moneda)}</div>}
           </li>
         ))}
@@ -92,8 +101,12 @@ export function AccionesRecibo({ recibo, alCambiar }: { recibo: Recibo; alCambia
   const [telefono, setTelefono] = useState('');
   const [faltaTelefono, setFaltaTelefono] = useState(false);
   const anulado = recibo.estado === 'ANULADO';
-  // Sin teléfono en la venta se pide aquí; no se guarda en el recibo, solo se usa para armar este enlace.
-  const pideTelefono = recibo.cliente?.telefono === undefined && !anulado;
+  // Sin teléfono en la venta se pide aquí; no se guarda en el recibo, solo se usa para armar este enlace. En una venta por
+  // WhatsApp también se pide si el celular del pedido no sirve (el servidor responde `sin_telefono`).
+  const deWhatsapp = recibo.origen === 'whatsapp';
+  const [celularNoSirve, setCelularNoSirve] = useState(false);
+  const pideTelefono = !anulado && (recibo.cliente?.telefono === undefined || (deWhatsapp && (celularNoSirve || recibo.envioWhatsapp.estado === 'sin_telefono')));
+  const avisoSinTelefono = deWhatsapp ? AVISO_CELULAR_PEDIDO : AVISO_SIN_TELEFONO;
   const errorTelefono = pideTelefono && !telefonoEnvioValido(telefono) ? MENSAJE_TELEFONO_ENVIO : undefined;
   const [factura, setFactura] = useState(recibo.facturaSuma ?? '');
 
@@ -108,7 +121,8 @@ export function AccionesRecibo({ recibo, alCambiar }: { recibo: Recibo; alCambia
       const r = await api.llamar('enviarRecibo', { reciboId: recibo.reciboId, ...(pideTelefono && tel !== '' ? { telefono: tel } : {}) });
       setEnlace(r.enlace ?? null);
       setFaltaTelefono(r.estado === 'sin_telefono');
-      if (r.estado === 'sin_telefono') avisos.info(AVISO_SIN_TELEFONO);
+      if (deWhatsapp && r.estado === 'sin_telefono') setCelularNoSirve(true);
+      if (r.estado === 'sin_telefono') avisos.info(avisoSinTelefono);
       else if (r.estado === 'fallido') avisos.error(textoFalloEnvio(r));
       else avisos.ok('Enlace de WhatsApp preparado.');
       alCambiar();
@@ -139,9 +153,9 @@ export function AccionesRecibo({ recibo, alCambiar }: { recibo: Recibo; alCambia
         )}
       </div>
       {pideTelefono && (
-        <Campo etiqueta="Teléfono del cliente" valor={telefono} onInput={(v) => { setTelefono(v); }} inputMode="numeric" maxLength={30} error={errorTelefono} ayuda="Escriba los 8 dígitos de Bolivia o el número con código de país." />
+        <Campo etiqueta="Teléfono del cliente" valor={telefono} onInput={(v) => { setTelefono(v); }} inputMode="numeric" maxLength={30} error={errorTelefono} ayuda={(deWhatsapp ? AYUDA_CELULAR_PEDIDO[recibo.moneda] : undefined) ?? AYUDA_TELEFONO} />
       )}
-      {faltaTelefono && pideTelefono && <p class="texto-suave">{AVISO_SIN_TELEFONO}</p>}
+      {faltaTelefono && pideTelefono && <p class="texto-suave">{avisoSinTelefono}</p>}
       {anulado && <p class="texto-suave">{AVISO_ANULADO}</p>}
       {wa.error && <Alerta>{wa.error}</Alerta>}
       {usuario.rol !== 'caj' && recibo.estado !== 'ANULADO' && (

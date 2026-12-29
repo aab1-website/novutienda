@@ -34,7 +34,10 @@ export function textoEnvio(estado: EstadoEnvio): string {
 
 /** Estado de WhatsApp de un recibo: en uno anulado no hay envío, y se dice la causa en vez de un estado viejo. */
 export function textoEnvioRecibo(r: Recibo): string {
-  return r.estado === 'ANULADO' ? 'No se envía: el recibo está anulado' : textoEnvio(r.envioWhatsapp.estado);
+  if (r.estado === 'ANULADO') return 'No se envía: el recibo está anulado';
+  // En una venta por WhatsApp, `sin_telefono` incluye un celular que no se pudo usar.
+  if (r.origen === 'whatsapp' && r.envioWhatsapp.estado === 'sin_telefono') return 'Falta un celular válido';
+  return textoEnvio(r.envioWhatsapp.estado);
 }
 
 function textoEstado(r: Recibo): string {

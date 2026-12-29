@@ -10,6 +10,7 @@ import { Alerta, Boton, Cargando, ErrorCarga, fechaHora } from '../../ui/comun.j
 import { useApp } from '../../ui/contexto.js';
 import { useAccion, useCarga } from '../../ui/hooks.js';
 import { Tabla, type ColumnaTabla } from '../../ui/tabla.js';
+import { ORIGEN_WHATSAPP, TEXTO_WHATSAPP } from '../../util/acciones-auditoria.js';
 import { descargarTexto } from '../../util/csv.js';
 import { formatearMonto } from '../../util/dinero.js';
 
@@ -43,8 +44,8 @@ const AVISO_TRUNCADO = 'Hay más movimientos de los que se pueden mostrar: las c
 const DESTINO_CREDITOS = '#/venta/creditos';
 
 const veces = (n: number, uno: string, varias: string): string => `${n} ${n === 1 ? uno : varias}`;
-const claveDeCaja = (id: string): string => `Caja ${id}`;
-const claveDeTurno = (id: string): string => `Turno ${id.slice(0, 8)}`;
+const claveDeCaja = (id: string): string => (id === ORIGEN_WHATSAPP ? TEXTO_WHATSAPP : `Caja ${id}`);
+const claveDeTurno = (id: string): string => (id === ORIGEN_WHATSAPP ? TEXTO_WHATSAPP : `Turno ${id.slice(0, 8)}`);
 
 type Llamar = ReturnType<typeof useApp>['api']['llamar'];
 type EntradaCsv = Contrato['exportarReporteCsv']['entrada'];
@@ -53,7 +54,7 @@ type EntradaCsv = Contrato['exportarReporteCsv']['entrada'];
 function useNombres(activo: boolean): (uid: string) => string {
   const { api } = useApp();
   const usuarios = useCarga(() => (activo ? api.llamar('listarUsuarios', {}).catch((): readonly UsuarioVista[] => []) : Promise.resolve<readonly UsuarioVista[]>([])), [activo]);
-  return (uid) => usuarios.datos?.find((u) => u.uid === uid)?.correo || 'usuario no identificado';
+  return (uid) => (uid === ORIGEN_WHATSAPP ? TEXTO_WHATSAPP : usuarios.datos?.find((u) => u.uid === uid)?.correo || 'usuario no identificado');
 }
 
 interface PropsMarco<T> {
@@ -196,12 +197,12 @@ function TablaVentasClave({ r, agrupacion, nombreDe }: { r: ReporteVentasClaveVi
 
 function TablaVentasMedio({ r }: { r: ReporteVentasMedioVista }): JSX.Element {
   const cols: ColumnaTabla<FilaMedioVista>[] = [
-    { id: 'medio', titulo: 'Medio de pago', valor: (f) => NOMBRE_MEDIO[f.clave], encabezadoFila: true, ordenable: true },
+    { id: 'medio', titulo: 'Medio de pago', valor: (f) => (f.origen === undefined ? NOMBRE_MEDIO[f.clave] : `${NOMBRE_MEDIO[f.clave]} (${TEXTO_WHATSAPP})`), encabezadoFila: true, ordenable: true },
     { id: 'cobrado', titulo: 'Cobrado', valor: (f) => f.cobrado, celda: (f) => con(f.cobrado, f.moneda), numerica: true, ordenable: true },
   ];
   return (
-    <PorMoneda titulo="Cobrado por medio de pago" monedas={monedasDe(r.totales)} filas={r.filas} clave={(f) => `${f.moneda}/${f.clave}`} columnas={cols}
-      totales={(m) => [{ titulo: 'Cobrado', valor: <strong>{con(r.totales[m]?.cobrado ?? 0, m)}</strong> }]} />
+    <PorMoneda titulo="Cobrado por medio de pago" monedas={monedasDe(r.totales)} filas={r.filas} clave={(f) => `${f.moneda}/${f.clave}/${f.origen ?? 'caja'}`} columnas={cols}
+      totales={(m) => [{ titulo: r.filas.some((f) => f.moneda === m && f.origen !== undefined) ? 'Cobrado en caja y por WhatsApp' : 'Cobrado', valor: <strong>{con(r.totales[m]?.cobrado ?? 0, m)}</strong> }]} />
   );
 }
 
