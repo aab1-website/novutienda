@@ -276,6 +276,12 @@ describe('unión con una venta de caja', () => {
   it('«ninguna» crea el recibo propio si no hubo ventas posteriores a las vistas', async () => {
     await venderEnCaja(CAJA_1, [{ productoId: 'lapiz', cantidad: 1 }], LAPIZ_BOB);
     e.reloj.ahora += 1_000;
+    // Una venta de hace menos de 60 s se vuelve a ofrecer: podría haber otra en curso, aún sin guardar.
+    const reciente = await confirmar('pd-n', [{ productoId: 'lapiz', cantidad: 1 }]);
+    const otra = await confirmar('pd-n', [{ productoId: 'lapiz', cantidad: 1 }], { parecidas: { ninguna: true, vistasHasta: reciente.cuerpo['vistasHasta'] as string } });
+    expect(otra.cuerpo).toMatchObject({ ok: false, error: 'venta-parecida' });
+    expect(stock('lapiz')).toBe(9);
+    e.reloj.ahora += 60_000;
     const q = await confirmar('pd-n', [{ productoId: 'lapiz', cantidad: 1 }]);
     const r = await confirmar('pd-n', [{ productoId: 'lapiz', cantidad: 1 }], { parecidas: { ninguna: true, vistasHasta: q.cuerpo['vistasHasta'] as string } });
     expect(reciboDe(r)).toMatchObject({ unido: false, numero: 'A-000002' });
