@@ -14,7 +14,7 @@ import { crearLectorDominios, type LectorDominios } from '../../coordinador/domi
 import { crearLectoresModulos, type LectorEstadoModulos, type LectorModulos } from '../../coordinador/modulos-activos.js';
 import { crearLectorComercial, type LectorComercial } from '../../coordinador/comercial.js';
 import { crearLectorHojas } from '../../coordinador/lector-hojas.js';
-import { crearCatalogoConsola, crearLogoDelNegocio, crearNombreDelNegocio, crearRutaLogoDelNegocio, catalogoParaProformas, negocioParaProformas, crearPuertoReportesPos, almacenCotizacionesDesde, catalogoParaPos, inventariosParaPos, type FirestoreReportes, type LogoDelNegocio, type NombreDelNegocio, type PuertoReportesPos } from '../../coordinador/index.js';
+import { crearCatalogoConsola, crearLogoDelNegocio, crearNombreDelNegocio, crearRutaLogoDelNegocio, catalogoParaProformas, negocioParaProformas, crearPuertoReportesPos, almacenCotizacionesDesde, catalogoParaPos, inventariosParaPos, crearLectorVentasRecientes, crearVentaPedido, type FirestoreReportes, type FirestoreVentas, type LogoDelNegocio, type NombreDelNegocio, type PuertoReportesPos } from '../../coordinador/index.js';
 import {
   appCheckReal, appCheckSimulado, crearAlmacenMedios, crearColaSitio, crearConstructorSitio, crearConsultaBuild, crearLectorSitios, esEntornoDePruebas, crearAuthMin, crearBaseDatos, crearConsultaSubidas, crearEjecutorRecibos, crearAlmacenVistas, crearGuardarContacto, crearIndiceInvitaciones, crearLimiteTasa,
   crearLecturaProformas, crearLecturaRecibos, crearLectorDisponibilidad, crearLectorLogoPdf, crearProcesadorMedios, recaptchaEnterprise, recaptchaSimulado,
@@ -22,7 +22,7 @@ import {
 } from '../../conectores/firebase/index.js';
 import { diaLaPaz, LIMITES_CONSOLA, type AlmacenMedios, type ConsultaSubidas } from '@novutienda/consola';
 import { monedaCostoDe, type AlmacenCotizaciones, type AuthMin, type IndiceInvitaciones, type LimiteTasa } from '@novutienda/nucleo';
-import type { LectorHojas } from '@novutienda/inventarios';
+import type { LectorHojas, PuertoVentaPedido } from '@novutienda/inventarios';
 import type { DepsPos } from '@novutienda/pos';
 import type { DepsProformas, LecturaProformas, LogoPdf } from '@novutienda/proformas';
 import type { EjecutorRecibos, LecturaRecibos } from '@novutienda/recibos';
@@ -101,6 +101,8 @@ export interface Entorno {
   readonly redondeoDelTenant: LectorRedondeo;
   /** `DepsPos` del tenant, con la política de redondeo de su configuración. */
   depsPos(tenantId: string): Promise<DepsPos>;
+  /** Recibo de un pedido de WhatsApp confirmado: el puerto de Inventarios, implementado con el POS. */
+  readonly ventaPedido: PuertoVentaPedido;
   /** Dependencias de Cotizaciones (`proformas`): catálogo y datos del negocio de solo lectura. */
   depsProformas(tenantId: string): Promise<DepsProformas>;
   readonly lecturaProformas: LecturaProformas;
@@ -146,6 +148,9 @@ export function crearEntorno(o: OpcionesEntorno): Entorno {
   const rutaLogo = crearRutaLogoDelNegocio({ db, modulosDelTenant: lectoresModulos.modulos, avisar: (m, d) => logger.warn(m, d) });
   const leerLogoPdf = crearLectorLogoPdf(o.bucketPublico ?? o.bucket);
   const disparadorBase = crearDisparadorSitio(o.firestore, ahora, o.colaSitio);
+  const depsPos = async (tenantId: string): Promise<DepsPos> => ({
+    db, inventarios: inventariosParaPos, catalogo: catalogoParaPos, comercial: await comercialDelTenant(tenantId), redondeo: await redondeoDelTenant(tenantId), ahora,
+  });
   return {
     firestore: o.firestore,
     auth: o.auth,
@@ -189,8 +194,9 @@ export function crearEntorno(o: OpcionesEntorno): Entorno {
     nombreDelNegocio: crearNombreDelNegocio({ db, modulosDelTenant: lectoresModulos.modulos, comercialDelTenant, avisar: (m, d) => logger.warn(m, d) }),
     redondeoDelTenant,
     reportesPos: crearPuertoReportesPos(o.firestore as unknown as FirestoreReportes, async (t) => monedaCostoDe(await comercialDelTenant(t))),
-    depsPos: async (tenantId) => ({
-      db, inventarios: inventariosParaPos, catalogo: catalogoParaPos, comercial: await comercialDelTenant(tenantId), redondeo: await redondeoDelTenant(tenantId), ahora,
+    depsPos,
+    ventaPedido: crearVentaPedido({
+      modulosDelTenant: lectoresModulos.modulos, depsPos, ventasRecientes: crearLectorVentasRecientes(o.firestore as unknown as FirestoreVentas), ahora,
     }),
     depsProformas: async (tenantId) => ({
       db, catalogo: catalogoParaProformas, negocio: negocioParaProformas, comercial: await comercialDelTenant(tenantId), redondeo: await redondeoDelTenant(tenantId), ahora,

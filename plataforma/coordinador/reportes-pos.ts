@@ -3,7 +3,8 @@
 //  - `datosReporteProductos`: categoría y marca VIGENTES de cada producto (la línea de venta no las guarda: H5 del plan;
 //    el reporte lo rotula «categoría vigente»).
 //  - `costoDeOperaciones`: costo de lo vendido de cada venta = Σ |delta| × costoUSDUnit de los movimientos de su operación
-//    `venta-{id}` (el costo del momento de la venta, en la moneda de costo del comercio: H4, I7). Las unidades de un
+//    `venta-{id}`, o `nc-{pedidoId}` si la venta es de un pedido de WhatsApp (se lee de la venta solo cuando `venta-{id}`
+//    no tiene movimientos) (el costo del momento de la venta, en la moneda de costo del comercio: H4, I7). Las unidades de un
 //    movimiento sin costo cargado se cuentan aparte (`sinCosto`), para avisar «margen incompleto».
 
 /** Lo mínimo de Firestore que usan (Admin SDK o un doble). */
@@ -70,20 +71,38 @@ export function crearPuertoReportesPos(db: FirestoreReportes, monedaCostoDe: (te
       const ids = unicos(ventaIds);
       const monedaCosto = await monedaCostoDe(tenantId);
       const salida: Record<string, CostoOperacion> = Object.fromEntries(ids.map((id) => [id, { monedaCosto, costo: 0, sinCosto: 0 }]));
-      for (const tanda of partir(ids, TANDA_IN)) {
-        const snap = await db.collection(`tenants/${tenantId}/movimientos`).where('operacionId', 'in', tanda.map((id) => `venta-${id}`)).get();
-        for (const m of snap.docs) {
-          const d = m.data();
-          const ventaId = String(d['operacionId']).slice('venta-'.length);
-          const previo = salida[ventaId];
-          if (previo === undefined) continue;
-          const unidades = Math.abs(typeof d['delta'] === 'number' ? d['delta'] : 0);
-          const unit = d['costoUSDUnit'];
-          salida[ventaId] = typeof unit === 'number' && Number.isFinite(unit)
-            ? { ...previo, costo: previo.costo + unidades * unit }
-            : { ...previo, sinCosto: previo.sinCosto + unidades };
+      /** Suma los movimientos de las operaciones pedidas (`operacionId` → venta); devuelve las ventas que tenían movimientos. */
+      const sumar = async (ventaDe: ReadonlyMap<string, string>): Promise<Set<string>> => {
+        const con = new Set<string>();
+        for (const tanda of partir([...ventaDe.keys()], TANDA_IN)) {
+          const snap = await db.collection(`tenants/${tenantId}/movimientos`).where('operacionId', 'in', tanda).get();
+          for (const m of snap.docs) {
+            const d = m.data();
+            const ventaId = ventaDe.get(String(d['operacionId']));
+            const previo = ventaId === undefined ? undefined : salida[ventaId];
+            if (ventaId === undefined || previo === undefined) continue;
+            con.add(ventaId);
+            const unidades = Math.abs(typeof d['delta'] === 'number' ? d['delta'] : 0);
+            const unit = d['costoUSDUnit'];
+            salida[ventaId] = typeof unit === 'number' && Number.isFinite(unit)
+              ? { ...previo, costo: previo.costo + unidades * unit }
+              : { ...previo, sinCosto: previo.sinCosto + unidades };
+          }
         }
+        return con;
+      };
+      const conMovimientos = await sumar(new Map(ids.map((id) => [`venta-${id}`, id])));
+      // La venta de un pedido de WhatsApp no tiene `venta-{id}`: su salida es la del pedido, que dice la propia venta.
+      const dePedidos = new Map<string, string>();
+      for (const tanda of partir(ids.filter((id) => !conMovimientos.has(id)), TANDA_DOCS)) {
+        const snaps = await Promise.all(tanda.map((id) => db.doc(`tenants/${tenantId}/ventas/${id}`).get()));
+        snaps.forEach((s, i) => {
+          const d = s.exists ? s.data() : undefined;
+          const pedidoId = d?.['origen'] === 'whatsapp' ? texto(d['pedidoId']) : null;
+          if (pedidoId !== null) dePedidos.set(`nc-${pedidoId}`, tanda[i] as string);
+        });
       }
+      await sumar(dePedidos);
       return salida;
     },
   };

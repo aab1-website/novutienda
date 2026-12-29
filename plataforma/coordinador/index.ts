@@ -18,3 +18,5 @@ export { crearLogoDelNegocio, crearRutaLogoDelNegocio } from './logo-negocio.js'
 export type { DepsLogoNegocio, DepsRutaLogo, LogoDelNegocio, RutaLogoDelNegocio } from './logo-negocio.js';
 export { crearPuertoReportesPos, MAX_IDS_REPORTE } from './reportes-pos.js';
 export type { CostoOperacion, DatosProductoReporte, FirestoreReportes, PuertoReportesPos } from './reportes-pos.js';
+export { crearLectorVentasRecientes, crearVentaPedido, idVentaDePedido } from './venta-pedido.js';
+export type { DepsVentaPedido, FirestoreVentas } from './venta-pedido.js';
