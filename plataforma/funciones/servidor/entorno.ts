@@ -196,6 +196,7 @@ export function crearEntorno(o: OpcionesEntorno): Entorno {
     reportesPos: crearPuertoReportesPos(o.firestore as unknown as FirestoreReportes, async (t) => monedaCostoDe(await comercialDelTenant(t))),
     depsPos,
     ventaPedido: crearVentaPedido({
+      avisar: (m, d) => logger.warn(m, d),
       modulosDelTenant: lectoresModulos.modulos, depsPos, ventasRecientes: crearLectorVentasRecientes(o.firestore as unknown as FirestoreVentas), ahora,
     }),
     depsProformas: async (tenantId) => ({

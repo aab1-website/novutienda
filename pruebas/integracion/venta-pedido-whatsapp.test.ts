@@ -344,3 +344,16 @@ describe('costo de lo vendido y conciliación', () => {
     expect(conciliacion().find((d) => d.invariante === 'I1')?.objeto).toBe(`venta ${idVentaDePedido(T, 'pd-m')}`);
   });
 });
+
+describe('avisos de la búsqueda de ventas parecidas', () => {
+  it('una venta dañada no frena la búsqueda y queda registrada solo con su id', async () => {
+    const avisos: unknown[] = [];
+    const puerto = crearVentaPedido({
+      modulosDelTenant: async () => ['pos'], depsPos: async () => e.deps, ahora: () => e.reloj.ahora,
+      ventasRecientes: async () => [{ ventaId: CAJA_1, cliente: { nombre: 'Persona de prueba' } }],
+      avisar: (mensaje, detalle) => void avisos.push([mensaje, detalle]),
+    });
+    expect(await puerto.buscarParecidas(T, { items: [{ productoId: 'lapiz', cantidad: 1 }] })).toMatchObject({ total: 0, parecidas: [] });
+    expect(avisos).toEqual([['pedido de WhatsApp: búsqueda de ventas parecidas incompleta', { codigo: 'venta-invalida', tenantId: T, ventaId: CAJA_1 }]]);
+  });
+});

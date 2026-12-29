@@ -6,7 +6,7 @@ import { EntradaInvalida, ProductoInactivo, type PuertoVentaPedido } from '@novu
 import type { IdModulo } from '@novutienda/nucleo';
 import {
   aplicarAnulacionPedido, aplicarUnionPedido, aplicarVentaPedido, buscarVentasParecidas, configuracionSoportaVentaPedido, ErrorPos, leerReciboPedido,
-  prepararAnulacionPedido, prepararUnionPedido, prepararVentaPedido, type DepsPos, type LectorVentasRecientes, type PuertoCatalogo,
+  prepararAnulacionPedido, prepararUnionPedido, prepararVentaPedido, type AvisoParecidas, type DepsPos, type LectorVentasRecientes, type PuertoCatalogo,
 } from '@novutienda/pos';
 
 /**
@@ -44,6 +44,8 @@ export interface DepsVentaPedido {
   readonly depsPos: (tenantId: string) => Promise<DepsPos>;
   readonly ventasRecientes: LectorVentasRecientes;
   readonly ahora: () => number;
+  /** Registro de ventas dañadas o de búsquedas recortadas; el aviso no lleva datos del cliente. */
+  readonly avisar?: (mensaje: string, detalle: AvisoParecidas) => void;
 }
 
 /** Un producto que no existe responde igual con recibo que sin él (lo diría Inventarios, pero el POS lo lee primero). */
@@ -65,7 +67,9 @@ export function crearVentaPedido(d: DepsVentaPedido): PuertoVentaPedido {
       if ((await d.modulosDelTenant(tenantId))?.includes('pos') !== true) return { ok: false, motivo: 'modulo-apagado' };
       return configuracionSoportaVentaPedido(await d.depsPos(tenantId)) ? { ok: true } : { ok: false, motivo: 'configuracion-no-soportada' };
     },
-    buscarParecidas: (tenantId, consulta) => buscarVentasParecidas({ ahora: d.ahora }, d.ventasRecientes, tenantId, consulta),
+    buscarParecidas: (tenantId, consulta) => buscarVentasParecidas(
+      { ahora: d.ahora, avisar: (aviso) => d.avisar?.('pedido de WhatsApp: búsqueda de ventas parecidas incompleta', aviso) }, d.ventasRecientes, tenantId, consulta,
+    ),
     async prepararVenta(tx, tenantId, venta) {
       const deps = await d.depsPos(tenantId);
       try {
