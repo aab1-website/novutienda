@@ -211,3 +211,12 @@ interface PuertoVentaPedido {
 - En las funciones de POS, donde el puerto recibe solo `pedidoId`, se agrega el `ventaId` ya calculado.
 - `aplicarVenta` recibe las series que asignó Inventarios (la más antigua) para que salgan en el recibo.
 - Un pedido unido no cambia `pedidoId`/`origen` de la venta de caja: solo le agrega `pedidoUnido`.
+
+## H. Hallazgos para el paso 8 (panel)
+
+- El doble (`paquetes/panel/src/doble/otros.ts:151`) debe reflejar la regla de celular de `paquetes/recibos/src/envio.ts` cuando el recibo tiene `origen: 'whatsapp'`; los de caja no cambian. El tipo `Recibo` del panel necesita `origen`.
+- `recibo-vista.tsx`: mostrar «Venta por WhatsApp»; no decir «registrado por el vendedor» en estos recibos; mostrar el campo de teléfono también cuando la respuesta es `sin_telefono`, aunque la venta traiga un celular guardado.
+- `AVISO_SIN_TELEFONO` y la ayuda del campo hablan solo de ventas sin teléfono y de 8 dígitos de Bolivia: necesitan un texto que sirva para Argentina.
+- `plataforma/conectores/firebase/errores.ts:28` (paso 6): falta el código `anulacion-en-novuchat`.
+- El PR debe declarar que los eventos v1 de venta se ampliaron con claves opcionales, no con una versión nueva.
+- Límite anterior, fuera de este PR: en recibos de caja, un celular argentino sin código de país genera un enlace equivocado.
