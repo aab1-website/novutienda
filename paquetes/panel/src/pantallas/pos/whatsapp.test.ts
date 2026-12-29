@@ -4,7 +4,7 @@
 import { h } from 'preact';
 import { cleanup, render, screen, waitFor, within } from '@testing-library/preact';
 import { userEvent } from '@testing-library/user-event';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { resolverPeriodo, type Periodo } from '@novutienda/nucleo';
 import { AHORA, crearEntorno, uuid, type Entorno } from '../../ayuda-pruebas.js';
 import type { Recibo, VentaPos } from '../../api/tipos.js';
@@ -19,7 +19,10 @@ import { VentaHistorial } from './venta-historial.js';
 import { AccionesRecibo, ReciboVista } from '../recibos/recibo-vista.js';
 import { textoEnvioRecibo } from '../recibos/recibos.js';
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+});
 
 const periodo = ((): Periodo => {
   const r = resolverPeriodo({ tipo: 'hoy', ahoraMs: AHORA, zona: 'America/La_Paz' });
@@ -184,5 +187,39 @@ describe('recibo de una venta por WhatsApp', () => {
     expect(campo()).not.toBeNull();
     expect(textoEnvioRecibo(marcado)).toBe('Falta un celular válido');
     expect(textoEnvioRecibo({ ...marcado, origen: undefined } as unknown as Recibo)).toBe('Sin teléfono del cliente');
+  });
+});
+
+describe('ventas que suman caja y WhatsApp', () => {
+  const NOTA = 'Incluye las ventas de caja y las de WhatsApp.';
+  const AGRUPACIONES = ['moneda', 'producto', 'categoria', 'marca'] as const;
+  const ver = async (e: Entorno, agrupacion: 'vendedor' | (typeof AGRUPACIONES)[number]): Promise<void> => {
+    render(e.envolver(h(ReporteVentas, { periodo, agrupacion })));
+    await screen.findByRole('button', { name: 'Descargar CSV' });
+  };
+  it.each(AGRUPACIONES)('por %s lo dice si el período tiene ventas por WhatsApp', async (agrupacion) => {
+    const { e } = await conVentas();
+    await ver(e, agrupacion);
+    expect(document.body.textContent).toContain(NOTA);
+  });
+  it.each(AGRUPACIONES)('por %s, sin ventas por WhatsApp no dice nada', async (agrupacion) => {
+    const { e } = await conVentas({ whatsapp: false });
+    await ver(e, agrupacion);
+    expect(document.body.textContent).not.toContain('WhatsApp');
+  });
+  it('por vendedor no hace falta: WhatsApp tiene su fila', async () => {
+    const { e } = await conVentas();
+    await ver(e, 'vendedor');
+    expect(document.body.textContent).not.toContain(NOTA);
+  });
+  it('con un servidor anterior, sin el resumen de WhatsApp, queda como estaba', async () => {
+    const { e } = await conVentas();
+    const original = e.api.llamar.bind(e.api);
+    vi.spyOn(e.api, 'llamar').mockImplementation((async (n: string, en: never) => {
+      const r: unknown = await original(n as never, en);
+      return n === 'reporteVentas' ? { ...(r as object), resumen: undefined } : r;
+    }) as never);
+    await ver(e, 'moneda');
+    expect(document.body.textContent).not.toContain('WhatsApp');
   });
 });

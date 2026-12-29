@@ -218,6 +218,9 @@ function TablaVentasProducto({ r, agrupacion }: { r: ReporteVentasProductoVista;
   );
 }
 
+const SUMAN_WHATSAPP: readonly AgrupacionReporteVista[] = ['moneda', 'producto', 'categoria', 'marca'];
+const INCLUYE_WHATSAPP = 'Incluye las ventas de caja y las de WhatsApp.';
+
 /** Ventas del período agrupadas por vendedor, caja, turno, moneda, medio de pago, producto, categoría o marca. */
 export function ReporteVentas({ periodo, agrupacion }: { periodo: Periodo; agrupacion: AgrupacionReporteVista }): JSX.Element | null {
   return (
@@ -227,7 +230,14 @@ export function ReporteVentas({ periodo, agrupacion }: { periodo: Periodo; agrup
       cargar={(llamar) => llamar('reporteVentas', { ...periodoDe(periodo), agrupacion })}
       csv={{ reporte: 'ventas', agrupacion, ...periodoDe(periodo) }}
       truncado={(d) => d.truncado}
-      nota={(d) => ('nota' in d && typeof d.nota === 'string' ? `Agrupado ${d.nota}: si cambió la categoría o la marca de un producto, sus ventas pasadas se cuentan con la actual.` : undefined)}
+      nota={(d) => {
+        const avisos = [
+          ...('nota' in d && typeof d.nota === 'string' ? [`Agrupado ${d.nota}: si cambió la categoría o la marca de un producto, sus ventas pasadas se cuentan con la actual.`] : []),
+          // Por vendedor, caja, turno o medio, WhatsApp tiene su propia fila; en estas agrupaciones va sumado.
+          ...(SUMAN_WHATSAPP.includes(agrupacion) && Object.values(d.resumen?.porMoneda ?? {}).some((m) => m.whatsapp !== undefined) ? [INCLUYE_WHATSAPP] : []),
+        ];
+        return avisos.length === 0 ? undefined : avisos.join(' ');
+      }}
     >
       {(d, nombreDe) =>
         agrupacion === 'medio' ? <TablaVentasMedio r={d as ReporteVentasMedioVista} />
