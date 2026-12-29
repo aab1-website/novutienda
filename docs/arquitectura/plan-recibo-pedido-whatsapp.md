@@ -171,3 +171,43 @@ Un PR en NovuTienda, con commits por zona y en este orden.
 - Durante el despliegue, una función vieja descartaría un evento con claves nuevas. Por eso la bandera se enciende al final.
 
 **Supuesto sin verificar:** que NovuChat pueda mostrar los avisos en su pantalla actual; no revisé su interfaz web.
+
+## G. Interfaz entre Inventarios y POS (la fija la sesión principal)
+
+Inventarios define y exporta `PuertoVentaPedido`; POS exporta funciones con las mismas formas y tipos propios, sin importar Inventarios; el coordinador las une y calcula el `ventaId` (UUID determinista derivado de `pedidoId`).
+
+```ts
+type FormaPagoPedido = 'qr' | 'transferencia' | 'efectivo';
+interface ReciboDePedido { numero: string; ventaId: string; unido: boolean; formaPago: FormaPagoPedido | 'credito' | 'mixto'; moneda: string; totalCentavos: number }
+interface VentaPedido {
+  pedidoId: string; items: readonly { productoId: string; cantidad: number }[];
+  formaPago: FormaPagoPedido; moneda: string;
+  precios: readonly { productoId: string; precioCentavos: number }[]; totalCentavos: number;
+  cliente?: { nombre?: string; celular?: string }; preciosAceptados: boolean;
+}
+interface VentaParecida { ventaId: string; numero: string; fecha: string; moneda: string; totalCentavos: number; exacta: boolean; mismoTelefono: boolean;
+  items: readonly { productoId: string; nombre: string; cantidad: number }[]; totalItems: number }
+interface PuertoVentaPedido {
+  // Fuera de la transacción
+  disponible(tenantId): Promise<{ ok: true } | { ok: false; motivo: 'modulo-apagado' | 'configuracion-no-soportada' }>;
+  buscarParecidas(tenantId, { items, celular?, despuesDe? /* ISO: solo ventas posteriores */ }): Promise<{ vistasHasta: string; total: number; parecidas: readonly VentaParecida[] }>;
+  // Dentro de la transacción: preparar* solo lee, aplicar* solo escribe; `plan` es opaco
+  prepararVenta(tx, tenantId, VentaPedido): Promise<
+    | { ok: true; plan: unknown; recibo: ReciboDePedido }
+    | { ok: false; error: 'precio-fuera-de-rango'; lineas: readonly { productoId: string; enviadoCentavos: number; listaCentavos: number | null }[] }
+    | { ok: false; error: 'sin_cotizacion' | 'moneda-no-admitida' }>;
+  aplicarVenta(tx, plan, lineas: readonly { productoId: string; almacenId: string; cantidad: number; series: readonly string[] }[]): void;
+  prepararUnion(tx, tenantId, { pedidoId, ventaId, items }): Promise<
+    | { ok: true; plan: unknown; recibo: ReciboDePedido }
+    | { ok: false; error: 'venta-no-unible'; motivo: 'inexistente' | 'anulada' | 'ya-unida' | 'no-coincide' }>;
+  aplicarUnion(tx, plan): void;
+  leerRecibo(tx, tenantId, { pedidoId, ventaUnidaId? }): Promise<ReciboDePedido | null>;   // para `repetida`
+  prepararAnulacion(tx, tenantId, { pedidoId, ventaUnidaId? }): Promise<{ plan: unknown; recibo: { numero: string; unido: boolean } } | null>;  // null = pedido sin recibo
+  aplicarAnulacion(tx, plan): void;
+}
+```
+
+- La transacción la abre Inventarios. La operación `nc-<pedidoId>` de un pedido unido guarda `ventaUnidaId`.
+- En las funciones de POS, donde el puerto recibe solo `pedidoId`, se agrega el `ventaId` ya calculado.
+- `aplicarVenta` recibe las series que asignó Inventarios (la más antigua) para que salgan en el recibo.
+- Un pedido unido no cambia `pedidoId`/`origen` de la venta de caja: solo le agrega `pedidoUnido`.
