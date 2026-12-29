@@ -12,6 +12,7 @@ import { auditar, exigirRol, fallo, type Contexto, type EstadoDoble } from '../e
 const MAX_LINEAS = 50;
 const MAX_CANTIDAD = 100_000;
 const MAX_CUENTAS = 20;
+const IMPORTE_MAXIMO = 100_000_000_000;
 const MAX_VALIDEZ_DIAS = 365;
 const LIMITE_LISTA = 50;
 
@@ -101,6 +102,7 @@ function calcular(c: Contexto, p: PedidoCalculo): CalculoProforma {
     if (precioUnitario === null) throw fallo('sin-precio', `El producto «${prod.nombre}» no tiene precio en ${mercado.nombre}`);
     const total = precioUnitario * l.cantidad;
     subtotal += total;
+    if (subtotal > IMPORTE_MAXIMO) throw invalida('El importe de la cotización es demasiado grande');
     return { productoId: l.productoId, codigo: prod.sku, nombre: prod.nombre, unidad, cantidad: l.cantidad, precioUnitario, ...(precioUnitario !== lista ? { precioLista: lista } : {}), total };
   });
   const descuento = descuentoDe(subtotal, p, tope(c));

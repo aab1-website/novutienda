@@ -24,4 +24,4 @@ export const textoCuenta = (c: CuentaCobro): string => `${c.titular} · ${c.banc
 export const porcentajeDe = (bp: number): string => String(bp / 100).replace('.', ',');
 
 /** Aviso interno de que el administrador cambió el precio; el PDF no lo lleva. */
-export const textoPrecioLista = (lista: number | null, moneda: MonedaProforma): string => `Precio cambiado · ${lista === null ? 'sin precio de lista' : `Lista: ${formatearMonto(lista, moneda)}`}`;
+export const textoPrecioLista = (lista: number | null, moneda: MonedaProforma): string => `Precio cambiado por el administrador · ${lista === null ? 'sin precio de lista' : `Lista: ${formatearMonto(lista, moneda)}`}`;

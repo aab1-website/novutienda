@@ -22,7 +22,7 @@ Tiene dos pestañas: «Nueva cotización» e «Histórico».
 2. En «Buscar producto para agregar» escriba parte del nombre y elija el producto. Repita con cada uno, hasta 50.
 3. Revise la cantidad y la unidad de cada producto. La unidad dice «Unidad»; puede escribir otra, por ejemplo «Caja».
    - **Solo el administrador** ve además el cuadro «Otro precio». Si lo deja vacío, vale el precio de siempre. Si escribe un monto, más alto o más bajo, ese es el precio de cada unidad en esta cotización. El precio del producto en «Inventario» no cambia.
-   - El cliente ve en el PDF solo el precio nuevo. En el panel, la cotización dice «Precio cambiado» y muestra el de lista.
+   - El cliente ve en el PDF solo el precio nuevo. En el panel, la cotización dice «Precio cambiado por el administrador» y muestra el de lista.
 4. En «Descuento» elija «Sin descuento», «Porcentaje» o «Monto». Debajo ve el máximo para su cargo, que define el administrador en «Configuración». El descuento se aplica a los productos, no al envío.
 5. Si cobra el envío, escriba el monto. Si no, deje el cuadro vacío.
 6. Mire los «Importes»: el panel calcula solo el subtotal, el descuento, el envío y el total.

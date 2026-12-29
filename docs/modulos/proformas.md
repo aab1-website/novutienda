@@ -5,7 +5,7 @@ Dueño de: cotizaciones emitidas a clientes, su correlativo y las cuentas de cob
 **Nombre.** En el código se llama `proformas` porque «cotización» ya nombra el tipo de cambio (colección `cotizaciones`, función `cotizacion`). La persona usuaria siempre lee «Cotizaciones».
 
 ## Qué hace
-Un supervisor o administrador elige moneda (BOB o ARS, las que el comercio venda, o USD de un mercado), productos y cantidades, un descuento sobre la suma de productos (porcentaje o monto), envío opcional, validez en días y una cuenta de cobro. El servidor calcula con el precio, el tipo de cambio y el redondeo vigentes, numera (1, 2, 3…) y guarda una copia congelada. El PDF se arma en cada descarga desde esa copia.
+Un supervisor o administrador elige moneda (BOB o ARS, las que el comercio venda, o USD de un mercado), productos y cantidades, un descuento sobre la suma de productos (porcentaje o monto), envío opcional, validez en días y una cuenta de cobro. El servidor calcula con el precio, el tipo de cambio y el redondeo vigentes (en USD, el precio base tal cual), numera (1, 2, 3…) y guarda una copia congelada. El PDF se arma en cada descarga desde esa copia.
 
 **No afecta al inventario, a las ventas ni a la caja.** No reserva ni descuenta existencias y no emite eventos. Emitir escribe solo tres documentos: `proformas/{id}`, `proformas_config/contador` y la auditoría. Lo comprueba `pruebas/integracion/proformas-sin-efectos.test.ts` comparando la base completa.
 

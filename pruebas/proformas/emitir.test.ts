@@ -114,6 +114,20 @@ describe('precio cambiado por el administrador', () => {
     const aud = x.e.db.coleccion(`tenants/${T}/auditoria`).filter((a) => a.datos['accion'] === 'proformas.emitir');
     expect(aud[0]?.datos).toMatchObject({ uid: 'u-adm', resumenDespues: { preciosCambiados: [{ productoId: 'lapiz', lista: 7000, cotizado: 6000 }] } });
   });
+  it('un reintento idéntico devuelve la misma; con otro precio se rechaza', async () => {
+    const a = await emitirProforma(x.deps, T, adm, pedido(1, { lineas }));
+    expect(await emitirProforma(x.deps, T, adm, pedido(1, { lineas }))).toEqual({ proforma: a.proforma, repetida: true });
+    const otro = [{ productoId: 'lapiz', cantidad: 2, precioUnitario: 6001 }, { productoId: 'celular', cantidad: 1 }];
+    await expect(emitirProforma(x.deps, T, adm, pedido(1, { lineas: otro }))).rejects.toMatchObject({ codigo: 'request-en-uso' });
+  });
+  it('si cambia el precio de lista entre calcular y emitir, vale el escrito y se guarda la lista vigente', async () => {
+    const solo = [{ productoId: 'lapiz', cantidad: 2, precioUnitario: 6000 }];
+    const { total } = await calcular(x.deps, T, adm, { moneda: 'BOB', lineas: solo });
+    const ruta = `tenants/${T}/productos/lapiz`;
+    x.e.db.poner(ruta, { ...(x.e.db.dato(ruta) as object), precioUSD: { bo: 2000, ar: 2000 } });
+    const { proforma } = await emitirProforma(x.deps, T, adm, pedido(1, { lineas: solo, totalVisto: total }));
+    expect(proforma).toMatchObject({ total: 12_000, lineas: [{ precioUnitario: 6000, precioLista: 14_000 }] });
+  });
   it('el supervisor no puede emitirla y no gasta número', async () => {
     await expect(emitirProforma(x.deps, T, sup, pedido(1, { lineas }))).rejects.toMatchObject({ codigo: 'no-autorizado' });
     expect((await emitirProforma(x.deps, T, sup, pedido(2))).proforma.numero).toBe(1);

@@ -304,7 +304,7 @@ describe('dólares y precio del administrador', () => {
     await u.clear(precio);
     await u.type(precio, '40,5');
     expect(await screen.findByText('Total: Bs 40,50')).toBeTruthy();
-    expect(screen.getByText(/Precio cambiado · Lista: Bs 55,68/)).toBeTruthy();
+    expect(screen.getByText(/Precio cambiado por el administrador · Lista: Bs 55,68/)).toBeTruthy();
     await u.clear(precio);
     expect(await screen.findByText('Total: Bs 55,68')).toBeTruthy();
     await u.type(precio, '60');
@@ -313,7 +313,7 @@ describe('dólares y precio del administrador', () => {
     await u.click(boton());
     await screen.findByRole('heading', { name: 'Cotización N.º 1' });
     expect(emisiones(llamadas)[0]?.lineas).toEqual([{ productoId: 'cable-hdmi', cantidad: 1, unidad: 'Unidad', precioUnitario: 6000 }]);
-    expect(screen.getByText('Precio cambiado · Lista: Bs 55,68')).toBeTruthy();
+    expect(screen.getByText('Precio cambiado por el administrador · Lista: Bs 55,68')).toBeTruthy();
   });
 
   it('al cambiar de moneda se borra el precio escrito', async () => {
