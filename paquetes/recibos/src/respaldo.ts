@@ -3,6 +3,7 @@
 // Recibos. Las celdas van SIN neutralizar: el escritor del .xlsx neutraliza todo texto que empiece con = + - @.
 import { zonaPrincipal } from '@novutienda/nucleo';
 import type { EstadoEnvio, Recibo } from './tipos.js';
+import { ROTULO_ORIGEN } from './vista.js';
 
 /** Comprobantes que entran al archivo; el borde pide uno más para saber si había más. */
 export const MAX_RECIBOS_RESPALDO = 5_000;
@@ -51,9 +52,13 @@ export function armarRespaldoRecibos(e: { readonly comercial: { readonly mercado
   const zona = z ?? 'UTC';
   const aclaracion = z === undefined ? 'hora UTC, el negocio no tiene zona horaria' : `hora de ${z}`;
   const recortado = e.recibos.length > MAX_RECIBOS_RESPALDO;
-  const filas = e.recibos.slice(0, MAX_RECIBOS_RESPALDO).map((r) => [
+  const incluidos = e.recibos.slice(0, MAX_RECIBOS_RESPALDO);
+  // La columna «Origen» existe solo si hay alguna venta que no salió de la caja; las filas de caja no cambian.
+  const conOrigen = incluidos.some((r) => r.origen !== undefined);
+  const filas = incluidos.map((r) => [
     r.numero, fechaHoraRecibo(r.emitidoEn, zona), r.cliente?.nombre ?? '', r.moneda, typeof r.total === 'number' ? r.total / 100 : '',
     r.estado === 'ANULADO' ? 'Anulado' : 'Emitido', r.facturaSuma ?? '', TEXTO_ENVIO[r.envioWhatsapp?.estado] ?? 'Estado desconocido',
+    ...(r.origen !== undefined ? [ROTULO_ORIGEN[r.origen]] : []),
   ]);
-  return { hojas: [{ nombre: HOJA_RESPALDO_RECIBOS, filas: [['Número', `Fecha (${aclaracion})`, 'Cliente', 'Moneda', 'Total', 'Estado', 'Factura SUMA', 'WhatsApp'], ...filas] }], recortado };
+  return { hojas: [{ nombre: HOJA_RESPALDO_RECIBOS, filas: [['Número', `Fecha (${aclaracion})`, 'Cliente', 'Moneda', 'Total', 'Estado', 'Factura SUMA', 'WhatsApp', ...(conOrigen ? ['Origen'] : [])], ...filas] }], recortado };
 }

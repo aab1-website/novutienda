@@ -15,6 +15,9 @@ export function formatearMonto(centavos: number, moneda: string): string {
 
 const MEDIOS: Readonly<Record<string, string>> = { efectivo: 'Efectivo', qr: 'QR', transferencia: 'Transferencia', credito: 'Crédito' };
 
+/** Rótulo del origen; una venta de caja no lleva ninguno. */
+export const ROTULO_ORIGEN: Readonly<Record<NonNullable<Recibo['origen']>, string>> = { whatsapp: 'Venta por WhatsApp' };
+
 /** Líneas de texto plano del comprobante; base común de la vista HTML y del PDF. */
 export function lineasDeTexto(r: Recibo): string[] {
   const t: string[] = [];
@@ -26,6 +29,7 @@ export function lineasDeTexto(r: Recibo): string[] {
   t.push('', `RECIBO NO FISCAL ${r.numero}`);
   if (r.estado === 'ANULADO') t.push('*** ANULADO ***');
   t.push(`Fecha: ${r.fecha}`);
+  if (r.origen !== undefined) t.push(ROTULO_ORIGEN[r.origen]);
   if (r.cliente !== undefined) t.push(`Cliente: ${r.cliente.nombre}`);
   if (r.facturaSuma !== undefined) t.push(`Factura SUMA (referencia): ${r.facturaSuma}`);
   t.push('');
@@ -79,6 +83,8 @@ export function renderizarReciboHtml(r: Recibo): string {
     `<h2>Recibo no fiscal ${e(r.numero)}</h2>`,
     r.estado === 'ANULADO' ? '<h2 style="color:#b00">ANULADO</h2>' : '',
     `<p>Fecha: ${e(r.fecha)}</p>`,
+    // Con «spread»: una cadena vacía agregaría una línea en blanco a los recibos de caja.
+    ...(r.origen !== undefined ? [`<p>${e(ROTULO_ORIGEN[r.origen])}</p>`] : []),
     r.cliente !== undefined ? `<p>Cliente: ${e(r.cliente.nombre)}</p>` : '',
     r.facturaSuma !== undefined ? `<p>Factura SUMA (referencia): ${e(r.facturaSuma)}</p>` : '',
     `<table border="1" cellspacing="0" cellpadding="4" style="width:100%"><tr><th>Producto</th><th>Cant.</th><th>Precio</th><th>Subtotal</th></tr>${filas}</table>`,
