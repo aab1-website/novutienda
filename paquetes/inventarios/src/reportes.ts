@@ -24,6 +24,8 @@ export interface OperacionPedidoReporte {
   readonly fechaMs: number;
   /** `valorLista` de la confirmación (D1). En una anulación, el de la confirmación original. Ausente en pedidos anteriores a D1. */
   readonly valorLista?: unknown;
+  /** El pedido tiene recibo (propio o unido): cuenta en cantidades, no «a precio de lista» (su importe está en la venta). */
+  readonly conVenta?: boolean;
 }
 
 /** Alertas de inventario del momento (no dependen del período). `null` = ocultas por un conteo abierto (rol distinto de `adm`). */
@@ -144,6 +146,7 @@ export function resumirPeriodoInventario(e: EntradaResumenInventario): ResumenIn
     if (!anula && !esConfirmacionPedido(op.id)) continue;
     if (anula) anulados += 1;
     else confirmados += 1;
+    if (op.conVenta === true) continue;
     const v = leerValorLista(op.valorLista);
     if (v === 'sin-valor') {
       sinValor += 1;
@@ -672,7 +675,7 @@ export function pedidosPorEstado(e: { readonly operaciones: readonly OperacionPe
   const ops = e.operaciones.filter((o) => esAnulacionPedido(o.id) || esConfirmacionPedido(o.id));
   const resumen = resumirPeriodoInventario({ movimientos: [], operacionesPedido: ops, rechazados: 0, alertas: null, conCostos: false, monedaCosto: '', truncado: false }).pedidosWhatsapp;
   const filas: FilaPedido[] = ops.map((o) => {
-    const v = leerValorLista(o.valorLista);
+    const v = leerValorLista(o.conVenta === true ? undefined : o.valorLista);
     return {
       pedidoId: pedidoDeOperacion(o.id), fechaMs: o.fechaMs, estado: esAnulacionPedido(o.id) ? 'anulado' : 'confirmado', unidades: o.unidades,
       montoCentavos: v === 'sin-valor' ? null : v.totalCentavos, moneda: v === 'sin-valor' ? null : v.moneda, parcial: v !== 'sin-valor' && v.parcial,

@@ -227,6 +227,8 @@ export function aplicarSalida(
   por: Autor,
   nota?: string,
   valorLista?: Datos,
+  /** Solo pedidos: huella de TODAS las líneas pedidas (no solo las que controlan stock) y campos propios de la operación. */
+  pedido: { readonly hashCarga?: string; readonly extra?: Datos } = {},
 ): void {
   exigirReferencia(ref);
   const autor = exigirAutor(por);
@@ -238,10 +240,11 @@ export function aplicarSalida(
     referencia: { tipo: ref.tipo, id: ref.id },
     tipoMovimiento: ref.tipo,
     por: autor,
-    hashCarga: hashSalida(plan.lineas),
+    hashCarga: pedido.hashCarga ?? hashSalida(plan.lineas),
     resultado: { lineas },
     ...(nota !== undefined ? { nota } : {}),
     ...(valorLista !== undefined ? { valorLista } : {}),
+    ...(pedido.extra !== undefined ? { extra: pedido.extra } : {}),
     resumen: { referencia: `${ref.tipo}:${ref.id}`, lineas: lineas.length },
   });
 }
@@ -303,7 +306,7 @@ export async function prepararReversion(
 }
 
 /** SOLO ESCRITURAS. Operación `venta-anula-{id}` / `nc-anula-{id}`. No hace nada si el plan es `repetida`. */
-export function aplicarReversion(tx: TransaccionIdentidad, plan: PlanReversion, ref: ReferenciaSalida, por: Autor): void {
+export function aplicarReversion(tx: TransaccionIdentidad, plan: PlanReversion, ref: ReferenciaSalida, por: Autor, extra?: Datos): void {
   exigirReferencia(ref);
   const autor = exigirAutor(por);
   if (plan.repetida) return;
@@ -317,6 +320,7 @@ export function aplicarReversion(tx: TransaccionIdentidad, plan: PlanReversion, 
     por: autor,
     hashCarga: hashCarga('reversion', lineas),
     resultado: { lineas },
+    ...(extra !== undefined ? { extra } : {}),
     resumen: { referencia: `${ref.tipo}:${ref.id}`, lineas: lineas.length },
   });
 }

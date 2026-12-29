@@ -32,6 +32,8 @@ export interface Contexto {
   readonly nota?: string;
   /** Valor a precio de lista del pedido (solo `nc-{id}`, D1): se guarda en la operación, nunca en los movimientos. */
   readonly valorLista?: Datos;
+  /** Campos propios de `operaciones/{id}` (recibo de un pedido de WhatsApp): sin datos personales. */
+  readonly extra?: Datos;
   readonly resumen?: Resumen;
   /** Cambios de catálogo de la operación: publican `producto.cambiado` en la misma transacción. */
   readonly cambiosProducto?: readonly { readonly productoId: string; readonly cambio: CambioProductoCambiado }[];
@@ -161,6 +163,7 @@ export function aplicarPlan(tx: TransaccionIdentidad, plan: PlanStock, ctx: Cont
     resultado: ctx.resultado,
     ...(ctx.nota !== undefined ? { nota: ctx.nota } : {}),
     ...(ctx.valorLista !== undefined ? { valorLista: ctx.valorLista } : {}),
+    ...(ctx.extra ?? {}),
     por: ctx.por.uid,
     rol: ctx.por.rol,
     fecha: tx.marcaTiempoServidor(),
