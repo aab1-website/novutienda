@@ -133,6 +133,8 @@ Es el historial de todo lo que movió mercadería: ingresos, traspasos, ajustes,
 2. La tabla muestra «Fecha», «Tipo», «Producto», «SKU», «Almacén», «Cantidad» (con + o -), «Series», «Usuario» y «Nota escrita por el cliente» (cuando el cliente dejó una nota en su pedido de WhatsApp).
 3. Pulse «Exportar CSV» para bajar lo que ve como una planilla que se abre con Excel. Si hay más movimientos que los que caben, el panel avisa «Se muestran los primeros … movimientos; hay más. Afine los filtros (fechas, tipo o producto) para ver el resto.» y el archivo también lo dice.
 
+**Pedidos de WhatsApp.** La mercadería de un pedido confirmado sale de la «Tienda» y en «Usuario» dice «NovuChat (WhatsApp)». Si el pedido se anula en NovuChat, vuelve a la «Tienda». Esto vale también cuando el pedido tiene recibo. Cuando su comercio tiene encendida la venta por WhatsApp y el pedido se une a una compra ya cobrada en la caja, no aparece un movimiento del pedido: la mercadería ya salió con la venta de la caja. Por ejemplo, si Ana vendió un parlante en la caja y ese mismo parlante se había pedido por WhatsApp, se ve una sola salida.
+
 ### Pestaña «Importar y exportar»
 
 Sirve para cargar muchos productos a la vez desde una planilla de Excel, y para bajarlos.

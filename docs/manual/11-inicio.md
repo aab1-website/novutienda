@@ -20,7 +20,7 @@ Algunas tarjetas aparecen solo si su comercio tiene contratado el punto de venta
 
 Salen si su comercio tiene el punto de venta. Si hay más de una moneda, cada tarjeta muestra un bloque por moneda (Bolivianos, Dólares, Pesos argentinos): nunca se suman monedas distintas.
 
-- **«Vendido en caja»**: «Ventas realizadas», «Vendido», «Anulado en el período» y «Neto». Enlace: «Ver ventas».
+- **«Vendido en caja»**: «Ventas realizadas», «Vendido», «Anulado en el período» y «Neto». Enlace: «Ver ventas». Si en el período hubo ventas por WhatsApp, se llama «Vendido» (vea más abajo).
 - **«Cobrado por medio de pago»**: lo cobrado «En efectivo», «Con QR», «Por transferencia» y «A crédito». Enlace: «Ver ventas».
 - **«Anulaciones»**: cuántas ventas se anularon y por cuánto. Enlace: «Ver anulaciones».
 - **«Descuentos»**: cuántas ventas llevaron descuento y por cuánto. Enlace: «Ver ventas».
@@ -31,12 +31,23 @@ Salen si su comercio tiene el punto de venta. Si hay más de una moneda, cada ta
 
 Si en el período no pasó nada, la tarjeta dice «No hubo movimientos en este período.»
 
+#### Ventas por WhatsApp en estas tarjetas
+
+Esto rige cuando su comercio tiene encendida la venta por WhatsApp. Si en el período hubo alguna:
+
+- La primera tarjeta se llama «Vendido» y dice «El total vendido incluye las ventas de caja y las de WhatsApp.»
+- «Cobrado por medio de pago» separa «En caja» de «Por WhatsApp», y al final dice «Cobrado en total (caja y WhatsApp):» con la suma.
+- En «Por cajero» y «Por caja», lo de WhatsApp aparece en una línea aparte llamada «WhatsApp».
+- Ese dinero no entra en la caja de nadie: no forma parte del efectivo del «Turno abierto».
+
+Por ejemplo, si ayer se cobraron Bs 6.000,00 en caja y Bs 500,00 por WhatsApp, el total cobrado es Bs 6.500,00, pero en la caja solo debe buscar lo de caja.
+
 ### Tarjetas de inventario
 
 Salen si su comercio tiene el inventario.
 
 - **«Alertas de stock»**: «Productos bajo el mínimo» y «Productos agotados», y debajo «Los que menos quedan» con cuántas unidades quedan y cuál es el mínimo. Pulse una cifra o «Ver productos bajo el mínimo» para abrir el inventario ya filtrado. Mientras hay un conteo abierto, el supervisor no ve cifras en esta tarjeta: dice que las existencias solo las ve el administrador, y el enlace pasa a ser «Ver el conteo abierto». El administrador sí las ve.
-- **«Pedidos de WhatsApp»**: «Pedidos confirmados», «Pedidos anulados» y «Unidades descontadas por pedidos». Debajo se ve también el monto «A precio de lista»: es el precio del catálogo el día del pedido, que puede ser distinto de lo que se cobró. Enlace: «Ver el registro de acciones».
+- **«Pedidos de WhatsApp»**: «Pedidos confirmados», «Pedidos anulados» y «Unidades descontadas por pedidos». Debajo se ve también el monto «A precio de lista»: es el precio del catálogo el día del pedido, que puede ser distinto de lo que se cobró. Enlace: «Ver el registro de acciones». Cuando su comercio tiene encendida la venta por WhatsApp, los pedidos que ya tienen recibo no suman en ese monto (su importe está en las ventas), y los pedidos unidos a una compra de la caja no se cuentan en esta tarjeta.
 - **«Movimientos de inventario»**: cuántas unidades se movieron por ventas, pedidos, ingresos, traspasos, ajustes, mermas, conteos y devoluciones. Enlace: «Ver el registro de acciones».
 - **«Ingresos de mercadería»**: «Ingresos» y «Unidades que entraron». El administrador ve también el «Valor a costo vigente». El supervisor no ve costos. Enlace: «Registrar o ver ingresos».
 

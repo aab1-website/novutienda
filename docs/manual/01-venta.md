@@ -111,6 +111,23 @@ El historial de ventas. Para quien vende se llama «Mis ventas»; el supervisor 
 4. Para anular una venta, pulse «Solicitar anulación». Escriba el «Motivo de la anulación» y pulse «Enviar solicitud». La venta queda como «Anulación solicitada» hasta que otra persona la apruebe (supervisor o administrador, vea [05-aprobaciones.md](05-aprobaciones.md)). Quien vendió no puede aprobar su propia anulación.
 5. «Cargar más» muestra ventas más antiguas.
 
+### Ventas por WhatsApp
+
+Esto rige cuando su comercio tiene encendida la venta por WhatsApp. Si no la tiene, no verá nada de lo siguiente.
+
+**Qué es.** Cuando se confirma en NovuChat un pedido que un cliente hizo por WhatsApp, el panel registra la venta y prepara su recibo, con el mismo tipo de número que los de la caja. Quien confirma elige allí cómo se pagó: QR, transferencia o efectivo.
+
+- **No entra en la caja de nadie.** No hace falta tener el turno abierto, y ese dinero no se suma al efectivo que usted cuenta al cerrar.
+- **El precio es el del pedido.** Si es muy distinto del precio de su lista (más de 20 %), una persona tiene que aceptarlo en NovuChat.
+- **El envío no figura en el recibo:** el recibo trae solo los productos.
+- **Quién las ve.** El supervisor y el administrador, en la pestaña «Ventas y anulaciones» y en «Archivo de recibos». Quien vende no las ve.
+- **Se anulan en NovuChat**, anulando el pedido. En la lista no aparece «Solicitar anulación» y en la columna «Anulación» dice «Venta por WhatsApp: se anula en NovuChat, anulando el pedido.» Ya anulada, dice «Venta por WhatsApp.»
+
+**Si la compra ya está en la caja.** A veces el cliente pide por WhatsApp y además paga en el mostrador. En ese caso NovuChat pregunta si es la misma compra. Si responde que sí, el pedido **se une** a ese recibo: no se confirma como otra venta, no se descuenta la mercadería dos veces y el recibo de la caja queda igual. En la lista, el «Estado» de esa venta agrega «Unida al pedido de WhatsApp».
+
+- Si después se anula en NovuChat un pedido unido, la venta de la caja sigue como estaba.
+- Si hay que devolver la compra, anule la venta en la caja como siempre, y anule también el pedido en NovuChat.
+
 ### Pestaña «Cierre de turno»
 
 Al terminar el día se cuenta el efectivo y se cierra la caja.
@@ -191,8 +208,11 @@ Es martes, 9 de la mañana. Ana es vendedora en una tienda de electrodomésticos
 8. Al mediodía hay mucho efectivo en la caja. Ana va a «Ing. y Egr. Excepcionales», elige «Egreso (sale dinero)», el tipo de depósito en banco, escribe 500 en «Monto», «Banco Ejemplo» en «Banco» y el número de su boleta en «N.º de comprobante». Pulsa «Registrar» y ve «Depósito registrado.»
 9. A las 7 de la noche, Ana va a «Cierre de turno». Ya no tiene carritos abiertos. El panel dice «Efectivo esperado: Bs 300,00» (150 de apertura más 650 cobrados, menos 500 depositados). Cuenta la caja: hay 300. Escribe 300 en «Efectivo contado en BOB»; dice «Diferencia: Bs 0,00 (cuadra)». Pulsa «Cerrar turno» y «Sí, cerrar turno».
 
+Si su comercio vende por WhatsApp, un ejemplo más. Una clienta pide por WhatsApp un parlante y pasa a pagarlo en la tienda. Ana lo cobra en «Terminal». Cuando Luis confirma el pedido en NovuChat, se le pregunta si es la misma compra y responde que sí: queda un solo recibo, el de Ana, que en la lista dice «Confirmada · Unida al pedido de WhatsApp».
+
 ## Si algo falla
 
+- **«Esta venta es de un pedido de WhatsApp: para anularla, anule el pedido en NovuChat.»** → Haga la anulación en NovuChat; desde el panel no se puede.
 - **«No hay un turno abierto. Abra el turno para vender.»** → Abra la caja con «Abrir turno».
 - **«Ya hay un turno abierto en la caja.»** → Ya tiene uno; recargue la página y siga vendiendo.
 - **«El comercio no tiene monedas de caja declaradas.»** o **«El comercio no tiene mercados declarados.»** → La tienda no está configurada del todo. Avise al administrador.
