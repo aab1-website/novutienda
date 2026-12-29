@@ -117,6 +117,20 @@ describe('reportes', () => {
     const csv = await e.api.llamar('exportarReporteCsv', { reporte: 'ventas', agrupacion: 'medio', desde: periodo.desde, hasta: periodo.hasta, zona: periodo.zona });
     expect(csv.csv).toContain('qr (WhatsApp)');
   });
+  it('con ventas a crédito, el total del reporte no se llama «cobrado» y el de Inicio no las suma', async () => {
+    const { e, caja } = await conVentas();
+    const deWhatsapp = [...e.api.estado.ventas.values()].find((v) => v.origen === 'whatsapp') as VentaPos;
+    // Bs 100 en efectivo y Bs 50 a crédito en caja; Bs 20 por WhatsApp.
+    e.api.estado.ventas.set(caja.ventaId, { ...caja, subtotal: 15000, total: 15000, pagos: [{ medio: 'efectivo', moneda: 'BOB', monto: 10000 }, { medio: 'credito', moneda: 'BOB', monto: 5000 }] });
+    e.api.estado.ventas.set(deWhatsapp.ventaId, { ...deWhatsapp, subtotal: 2000, total: 2000, pagos: [{ medio: 'qr', moneda: 'BOB', monto: 2000 }] });
+    ver(e, 'medio');
+    const titulo = await screen.findByRole('columnheader', { name: 'Total en caja y por WhatsApp (incluye crédito)' });
+    expect(titulo.closest('table')?.querySelector('tbody td')?.textContent).toBe(formatearMonto(17000, 'BOB'));
+    expect(screen.queryByRole('columnheader', { name: 'Cobrado en caja y por WhatsApp' })).toBeNull();
+    cleanup();
+    render(e.envolver(h(InicioPos, { periodo })));
+    expect((await tarjeta('Cobrado por medio de pago')).textContent).toContain(`Cobrado en total (caja y WhatsApp): ${formatearMonto(12000, 'BOB')}`);
+  });
   it('sin ventas por WhatsApp no aparece', async () => {
     const { e } = await conVentas({ whatsapp: false });
     ver(e, 'medio');

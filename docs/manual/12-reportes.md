@@ -25,7 +25,7 @@ Es el índice de todos los reportes de su negocio, ordenados por tema. Cada repo
 Esto rige cuando su comercio tiene encendida la venta por WhatsApp.
 
 - En las ventas por vendedor, por caja y por turno, las de WhatsApp van juntas en una fila llamada «WhatsApp».
-- En «Cobrado por medio de pago» tienen filas propias, por ejemplo «QR (WhatsApp)», y el total dice «Cobrado en caja y por WhatsApp».
+- En «Cobrado por medio de pago» tienen filas propias, por ejemplo «QR (WhatsApp)», y el total dice «Cobrado en caja y por WhatsApp». Si en el período también hubo ventas a crédito, dice «Total en caja y por WhatsApp (incluye crédito)».
 - En las ventas por moneda, producto, categoría y marca van sumadas con las de caja, y si en el período hubo alguna, el reporte dice «Incluye las ventas de caja y las de WhatsApp.»
 - Ese dinero no entra en la caja de nadie.
 - Un pedido unido a una compra de la caja cuenta una sola vez, como venta de caja.

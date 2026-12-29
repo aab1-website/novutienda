@@ -195,6 +195,13 @@ function TablaVentasClave({ r, agrupacion, nombreDe }: { r: ReporteVentasClaveVi
   );
 }
 
+/** Con ventas por WhatsApp, el total dice de dónde sale; si además suma crédito (que no se cobró todavía), no se llama «cobrado». */
+function tituloTotalMedios(filas: readonly FilaMedioVista[], moneda: string): string {
+  const propias = filas.filter((f) => f.moneda === moneda);
+  if (!propias.some((f) => f.origen !== undefined)) return 'Cobrado';
+  return propias.some((f) => f.clave === 'credito' && f.cobrado !== 0) ? 'Total en caja y por WhatsApp (incluye crédito)' : 'Cobrado en caja y por WhatsApp';
+}
+
 function TablaVentasMedio({ r }: { r: ReporteVentasMedioVista }): JSX.Element {
   const cols: ColumnaTabla<FilaMedioVista>[] = [
     { id: 'medio', titulo: 'Medio de pago', valor: (f) => (f.origen === undefined ? NOMBRE_MEDIO[f.clave] : `${NOMBRE_MEDIO[f.clave]} (${TEXTO_WHATSAPP})`), encabezadoFila: true, ordenable: true },
@@ -202,7 +209,7 @@ function TablaVentasMedio({ r }: { r: ReporteVentasMedioVista }): JSX.Element {
   ];
   return (
     <PorMoneda titulo="Cobrado por medio de pago" monedas={monedasDe(r.totales)} filas={r.filas} clave={(f) => `${f.moneda}/${f.clave}/${f.origen ?? 'caja'}`} columnas={cols}
-      totales={(m) => [{ titulo: r.filas.some((f) => f.moneda === m && f.origen !== undefined) ? 'Cobrado en caja y por WhatsApp' : 'Cobrado', valor: <strong>{con(r.totales[m]?.cobrado ?? 0, m)}</strong> }]} />
+      totales={(m) => [{ titulo: tituloTotalMedios(r.filas, m), valor: <strong>{con(r.totales[m]?.cobrado ?? 0, m)}</strong> }]} />
   );
 }
 
