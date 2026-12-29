@@ -43,6 +43,9 @@ export function textoMensaje(s: SolicitudEnvio): string {
   return `Su recibo${negocio} N.º ${s.numero} por ${s.total}: ${s.enlacePdf}`;
 }
 
+/** Número nacional argentino: 10 dígitos con código de área existente (11, 2… o 3…); así no pasan el 0 inicial ni el 15. */
+const NACIONAL_AR = '(?:11\\d{8}|[23]\\d{9})';
+
 /**
  * Celular completo (con código de país) para el recibo de un pedido de WhatsApp, cuyo número llega de fuera con o sin código.
  * La moneda de la venta indica cómo leer un número local. Solo se admiten formas conocidas: `undefined` para cualquier otra,
@@ -52,13 +55,14 @@ function celularDePedido(telefono: string | undefined, moneda: string): string |
   if (telefono === undefined) return undefined;
   const d = telefono.replace(/\D/g, '').replace(/^00/, '');
   // Con código de país: celular boliviano o argentino completo; vale en cualquier moneda.
-  if (/^591\d{8}$/.test(d) || /^549\d{10}$/.test(d)) return d;
+  const es = (prefijo: string): boolean => new RegExp(`^${prefijo}${NACIONAL_AR}$`).test(d);
+  if (/^591\d{8}$/.test(d) || es('549')) return d;
   if (moneda === 'BOB') return /^\d{8}$/.test(d) ? `591${d}` : undefined;
   if (moneda === 'ARS') {
-    if (/^\d{10}$/.test(d)) return `549${d}`;
-    if (/^9\d{10}$/.test(d)) return `54${d}`;
+    if (es('')) return `549${d}`;
+    if (es('9')) return `54${d}`;
     // Con código de país pero sin el 9 de los celulares.
-    if (/^54(?!9)\d{10}$/.test(d)) return `549${d.slice(2)}`;
+    if (es('54')) return `549${d.slice(2)}`;
   }
   return undefined;
 }

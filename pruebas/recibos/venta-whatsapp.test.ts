@@ -159,6 +159,10 @@ describe('celular del recibo de un pedido de WhatsApp', () => {
     ['BOB', '5491100000000', '5491100000000'],
     ['USD', '59170000000', '59170000000'],
     ['USD', '5491100000000', '5491100000000'],
+    ['ARS', '2210000000', '5492210000000'],
+    ['ARS', '93510000000', '5493510000000'],
+    ['ARS', '542210000000', '5492210000000'],
+    ['BOB', '5493510000000', '5493510000000'],
   ])('%s con %s abre %s, venga de la venta o escrito a mano', async (moneda, telefono, numero) => {
     expect(await preparar({ moneda, venta: telefono })).toBe(numero);
     expect(await preparar({ moneda, escrito: telefono })).toBe(numero);
@@ -177,6 +181,18 @@ describe('celular del recibo de un pedido de WhatsApp', () => {
     ['ARS', '54911000000000'],
     ['USD', '70000000'],
     ['USD', '1100000000'],
+    ['ARS', '0111234567'],
+    ['ARS', '1512345678'],
+    ['ARS', '1012345678'],
+    ['ARS', '4112345678'],
+    ['ARS', '90111234567'],
+    ['ARS', '91512345678'],
+    ['ARS', '540111234567'],
+    ['ARS', '541512345678'],
+    ['ARS', '5490111234567'],
+    ['ARS', '5491512345678'],
+    ['BOB', '5491512345678'],
+    ['USD', '5490111234567'],
   ])('%s con %s no genera enlace: queda sin_telefono', async (moneda, telefono) => {
     expect(await preparar({ moneda, venta: telefono })).toBe('sin_telefono');
     expect(await preparar({ moneda, escrito: telefono })).toBe('sin_telefono');
