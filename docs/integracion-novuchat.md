@@ -75,6 +75,8 @@ Límite conocido: una venta con anulación solicitada no se ofrece; si luego se 
 | Resto | 400, 401, `stock-insuficiente` y `pedido-anulado`, como sin `venta` |
 
 - `recibo` y `motivoSinRecibo` solo existen si llegó `venta`. `recibo` trae lo **registrado**, también con `repetida: true` y en pedidos unidos; en un recibo de caja, `formaPago` puede ser además `credito` o `mixto`.
+- `ventaId` es siempre un UUID en minúsculas (`8-4-4-4-12` hexadecimal). El de un recibo creado desde un pedido es **versión 8**; el de una venta de caja (el que llega en `parecidas` y se devuelve en `unirA`) puede ser de cualquier otra. Quien valide no debe exigir una versión concreta.
+- `numero` es texto: serie de 1 a 6 letras mayúsculas o dígitos, guion y correlativo con ceros a la izquierda hasta 6 cifras, que crece si hace falta (`A-000123`, `A-1000000`). Conviene admitir hasta 30 caracteres y no interpretarlo.
 - `motivoSinRecibo` (con `recibo: null`): `modulo-apagado` (POS apagado), `configuracion-no-soportada` (comercio que exige eventos v2) o `confirmado-sin-venta` (ya estaba confirmado sin `venta`).
 - En `parecidas` viajan hasta 3 candidatas (`totalParecidas` cuenta todas), hasta 10 ítems por candidata (`totalItems` cuenta todos) y nombres de hasta 80 caracteres: NovuChat lee solo 16 KB de un 409. Nunca viajan nombre ni teléfono del cliente.
 
