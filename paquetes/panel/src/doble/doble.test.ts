@@ -805,6 +805,8 @@ describe('doble: recibos', () => {
     ['0059170000000', '59170000000'],
     ['7000000', '5917000000'],
     ['70000000', '59170000000'],
+    ['+354 600 0000', '3546000000'],
+    ['003546000000', '003546000000'],
   ])('recibo de caja en ARS: %s abre %s, venga de la venta o escrito a mano', async (telefono, numero) => {
     const { e } = await conTurno();
     await e.api.llamar('cerrarTurno', { turnoId: (await e.api.llamar('turnoActual', {}))?.turnoId ?? '', contado: { BOB: 10000 } });

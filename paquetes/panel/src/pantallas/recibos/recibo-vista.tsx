@@ -18,9 +18,11 @@ const AYUDA_CELULAR_PEDIDO: Readonly<Record<string, string>> = {
   BOB: 'Escriba los 8 dígitos del celular de Bolivia o el número completo con código de país (591 Bolivia, 549 Argentina).',
   ARS: 'Escriba el código de área y el número (10 dígitos, sin el 0 ni el 15) o el número completo con 549 adelante.',
 };
-/** En ARS la caja también completa el número local argentino, así que la ayuda es la misma que en WhatsApp. */
+const AYUDA_CAJA_ARS = 'Escriba el código de área y el número de Argentina (10 dígitos, sin el 0 ni el 15), los 8 dígitos de Bolivia u otro número con «+» y su código de país.';
+/** La caja admite más formas que un pedido de WhatsApp; en ARS, además, el número local argentino. */
 export function ayudaTelefono(deWhatsapp: boolean, moneda: string): string {
-  return (deWhatsapp || moneda === 'ARS' ? AYUDA_CELULAR_PEDIDO[moneda] : undefined) ?? AYUDA_TELEFONO;
+  if (deWhatsapp) return AYUDA_CELULAR_PEDIDO[moneda] ?? AYUDA_TELEFONO;
+  return moneda === 'ARS' ? AYUDA_CAJA_ARS : AYUDA_TELEFONO;
 }
 export const AVISO_ANULADO = 'No se envía: el recibo está anulado.';
 

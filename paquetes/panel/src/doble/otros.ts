@@ -22,8 +22,9 @@ function celularDePedido(telefono: string | undefined, moneda: string): string |
   if (/^591\d{8}$/.test(d) || es('549')) return d;
   if (moneda === 'BOB') return /^\d{8}$/.test(d) ? `591${d}` : undefined;
   if (moneda === 'ARS') {
-    if (es('')) return `549${d}`;
-    if (es('9')) return `54${d}`;
+    const conCodigo = /^\s*(?:\+|00)/.test(telefono);
+    if (!conCodigo && es('')) return `549${d}`;
+    if (!conCodigo && es('9')) return `54${d}`;
     if (es('54')) return `549${d.slice(2)}`;
   }
   return undefined;

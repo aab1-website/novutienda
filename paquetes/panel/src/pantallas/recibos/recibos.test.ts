@@ -35,9 +35,9 @@ function lista(e: Entorno, filas: readonly Recibo[]): void {
 }
 
 describe('ayudaTelefono', () => {
-  it('en caja ARS pide el número argentino; en BOB y USD conserva la ayuda de Bolivia', () => {
-    expect(ayudaTelefono(false, 'ARS')).toBe(ayudaTelefono(true, 'ARS'));
-    expect(ayudaTelefono(false, 'ARS')).toContain('código de área');
+  it('en caja ARS nombra las tres formas que admite; en BOB y USD conserva la ayuda de Bolivia', () => {
+    for (const forma of ['código de área', '8 dígitos de Bolivia', 'código de país']) expect(ayudaTelefono(false, 'ARS')).toContain(forma);
+    expect(ayudaTelefono(true, 'ARS')).toContain('549');
     expect(ayudaTelefono(false, 'BOB')).toContain('8 dígitos de Bolivia');
     expect(ayudaTelefono(false, 'USD')).toBe(ayudaTelefono(false, 'BOB'));
   });
