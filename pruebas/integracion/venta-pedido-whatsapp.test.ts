@@ -26,6 +26,17 @@ let apagados: Set<IdModulo>;
 let desfaseBaseMs = 0;
 const marca = (ms: number) => ({ seconds: Math.floor(ms / 1000), nanoseconds: (ms % 1000) * 1_000_000 });
 
+/** `createTime` que difiere de `creadoEn`, por id de venta (confirmada después de atender la petición). */
+let creadas: Map<string, number>;
+
+/** La base fija `createTime` al confirmar; si la prueba no dice otra cosa, coincide con `creadoEn`. */
+const createTimeDe = (id: string, datos: Record<string, unknown>) => {
+  const deLaPrueba = creadas.get(id);
+  if (deLaPrueba !== undefined) return marca(deLaPrueba);
+  const creadoEn = datos['creadoEn'];
+  return typeof creadoEn === 'object' && creadoEn !== null ? (creadoEn as ReturnType<typeof marca>) : marca(datos['creadoEnMs'] as number);
+};
+
 /** Lo mínimo de Firestore que usa el lector real de ventas recientes, sobre el doble de base. */
 const firestoreVentas = (): FirestoreVentas => ({
   collection: (ruta) => ({
@@ -38,7 +49,7 @@ const firestoreVentas = (): FirestoreVentas => ({
               .filter((x) => (x.datos[campo] as number) >= desde)
               .sort((a, b) => (b.datos[campo] as number) - (a.datos[campo] as number))
               .slice(0, max)
-              .map((x) => ({ data: () => ({ ...x.datos }) })),
+              .map((x) => ({ createTime: createTimeDe(x.id, x.datos), data: () => ({ ...x.datos }) })),
           }),
         }),
       }),
@@ -126,6 +137,7 @@ beforeEach(async () => {
   e = await entornoListo();
   apagados = new Set();
   desfaseBaseMs = 0;
+  creadas = new Map();
 });
 
 describe('identificador de la venta del pedido', () => {
@@ -305,6 +317,21 @@ describe('unión con una venta de caja', () => {
     const otra = await confirmar('pd-n', uno, ninguna(q));
     expect(otra.cuerpo).toMatchObject({ error: 'venta-parecida', totalParecidas: 1, parecidas: [{ ventaId: UUID(2) }] });
     expect(reciboDe(await confirmar('pd-n', uno, ninguna(otra)))).toMatchObject({ unido: false, numero: 'A-000003' });
+  });
+
+  it('una venta con `creadoEn` anterior a la búsqueda y confirmada después sí se ofrece', async () => {
+    await venderEnCaja(CAJA_1, uno, LAPIZ_BOB);
+    e.reloj.ahora += 10_000;
+    const q = await confirmar('pd-n', uno);
+    const leido = e.reloj.ahora;
+    e.reloj.ahora = leido - 50;
+    await venderEnCaja(UUID(2), uno, LAPIZ_BOB);
+    const ruta = `tenants/${T}/ventas/${UUID(2)}`;
+    e.db.poner(ruta, { ...e.db.dato(ruta), creadoEn: marca(leido - 50) });
+    creadas.set(UUID(2), leido + 30);
+    e.reloj.ahora = leido + 20_000;
+    const otra = await confirmar('pd-n', uno, ninguna(q));
+    expect(otra.cuerpo).toMatchObject({ error: 'venta-parecida', totalParecidas: 1, parecidas: [{ ventaId: UUID(2) }] });
   });
 
   it('con el reloj de la base adelantado, el `vistasHasta` propio se acepta; más de 60 s, 400', async () => {
