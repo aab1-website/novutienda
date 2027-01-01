@@ -58,6 +58,7 @@ describe('puerto logoDelNegocio', () => {
     });
     expect(await roto(T)).toBeNull();
     expect(avisos).toHaveLength(1);
+    expect(JSON.stringify(avisos)).not.toContain('recibo'); // el aviso sirve también a la pantalla de ingreso
     const falla = crearLogoDelNegocio({ db: db({}), baseMedios: 'https://m.test', modulosDelTenant: async () => { throw new Error('x'); } });
     expect(await falla(T)).toBeNull();
   });
