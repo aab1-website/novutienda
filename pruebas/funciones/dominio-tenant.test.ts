@@ -1,7 +1,8 @@
 // Mapeo host -> tenant (`plataforma/operador/dominio.ts`) y guardia de tokens (`plataforma/operador/token.ts`) con dobles en memoria.
 import { spawn, spawnSync } from 'node:child_process';
-import { describe, expect, it } from 'vitest';
-import { hayEmulador, herramientas, unico } from './ayudas.js';
+import type { DocumentData } from 'firebase-admin/firestore';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { PROYECTO, hayEmulador, herramientas, unico } from './ayudas.js';
 import type { EstadoTenant, TransaccionIdentidad } from '@novutienda/nucleo';
 import { construirDominio, esHostValido, gestionarDominio, RechazoDominio, type BaseDatosDominio } from '../../plataforma/operador/dominio.js';
 import { exigirTenantOperativo } from '../../plataforma/operador/token.js';
@@ -202,7 +203,43 @@ describe('scripts/dominio-tenant.mjs: guardias previas a tocar la nube', () => {
   });
 });
 
+/**
+ * La compuerta de la firma heredada mira toda la colección `dominios`: los hosts que dejan otras suites se apartan (borran) antes
+ * y se reponen al final. Solo actúa contra un emulador local con proyecto `demo-*`. Antes de apartar siembra un host heredado con
+ * inventarios, para que el caso quede cubierto en cualquier orden de ejecución.
+ */
+function apartarHosts(): void {
+  const tenant = unico('aparte').toLowerCase();
+  const host = `${unico('aparte-h').toLowerCase()}.ejemplo.test`;
+  let apartados: { id: string; datos: DocumentData }[] = [];
+  let sembrado = false;
+  const emulador = () => {
+    const local = /^(127\.0\.0\.1|localhost|\[::1\]):\d+$/.test(process.env['FIRESTORE_EMULATOR_HOST'] ?? '');
+    const h = herramientas();
+    if (!local || !PROYECTO.startsWith('demo-') || h.app.options.projectId !== PROYECTO) throw new Error('apartarHosts: solo contra el emulador local');
+    return h.firestore;
+  };
+  beforeAll(async () => {
+    const db = emulador();
+    sembrado = true;
+    await db.doc(`tenants/${tenant}`).set({ estado: 'activo', modulos: { inventarios: { version: '1', submodulos: [] } } });
+    await db.doc(`dominios/${host}`).set({ tenantId: tenant });
+    const { docs } = await db.collection('dominios').get();
+    apartados = docs.map((d) => ({ id: d.id, datos: d.data() }));
+    for (const d of docs) await d.ref.delete();
+  });
+  afterAll(async () => {
+    if (!sembrado) return;
+    const db = emulador();
+    for (const { id, datos } of apartados) await db.doc(`dominios/${id}`).set(datos);
+    await db.doc(`dominios/${host}`).delete();
+    await db.doc(`tenants/${tenant}`).delete();
+  });
+}
+
 describe.skipIf(!hayEmulador)('scripts/dominio-tenant.mjs contra el emulador', () => {
+  apartarHosts();
+
   const correr = (args: string[]) =>
     spawnSync('node', ['scripts/dominio-tenant.mjs', ...args, '--proyecto', 'demo-pruebas'], {
       encoding: 'utf8',
@@ -236,6 +273,8 @@ describe.skipIf(!hayEmulador)('scripts/dominio-tenant.mjs contra el emulador', (
 });
 
 describe.skipIf(!hayEmulador)('compuerta de la firma heredada: dos asignaciones en paralelo (emulador)', () => {
+  apartarHosts();
+
   const lanzar = (host: string, tenant: string) =>
     new Promise<number | null>((fin) => {
       const p = spawn('node', ['scripts/dominio-tenant.mjs', '--host', host, '--tenant', tenant, '--proyecto', 'demo-pruebas', '--aplicar'], {
