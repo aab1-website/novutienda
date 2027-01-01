@@ -52,8 +52,7 @@ export async function buscarComprobantes(lectura: LecturaRecibos, tenantId: stri
     if (interpretado === null) return normalizar(n).includes(numero);
     // Forma de número de recibo (A6, A-6, a-6, 6, A-000006): se compara por la forma canónica.
     if (canonico !== undefined) return n.toUpperCase() === canonico;
-    const m = /^[A-Za-z]+-(\d+)$/.exec(n);
-    return m !== null && Number(m[1]) === interpretado.numero;
+    return interpretarNumeroRecibo(n)?.numero === interpretado.numero;
   };
   const cliente = consulta.cliente === undefined ? undefined : normalizar(consulta.cliente);
   const filtro: FiltroLectura = {

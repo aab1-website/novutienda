@@ -1,6 +1,6 @@
 import type { JSX } from 'preact';
 import { useState } from 'preact/hooks';
-import { aliasRecibo } from '@novutienda/nucleo';
+import { aliasRecibo, interpretarNumeroRecibo } from '@novutienda/nucleo';
 import type { ConsultaArchivo, EstadoEnvio, Recibo } from '../../api/tipos.js';
 import { Boton, Campo, ConCarga, Seccion, fechaHora } from '../../ui/comun.js';
 import { Dialogo } from '../../ui/dialogo.js';
@@ -15,8 +15,8 @@ export const TOPE_LISTA = 50;
 
 /** Formas cortas de un número impreso («A-000006»: A6, A-6, 6). */
 function aliasDe(numero: string): string[] {
-  const m = /^([A-Za-z]+)-(\d+)$/.exec(numero);
-  return m?.[1] !== undefined && m[2] !== undefined ? aliasRecibo(m[1], Number(m[2])) : [];
+  const r = interpretarNumeroRecibo(numero);
+  return r?.serie !== undefined ? aliasRecibo(r.serie, r.numero) : [];
 }
 
 const TEXTO_ENVIO: Record<EstadoEnvio, string> = {
