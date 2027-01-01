@@ -49,7 +49,8 @@ const NACIONAL_AR = '(?:11\\d{8}|[23]\\d{9})';
 /**
  * Celular completo (con código de país) para el recibo de un pedido de WhatsApp, cuyo número llega de fuera con o sin código.
  * La moneda de la venta indica cómo leer un número local. Solo se admiten formas conocidas: `undefined` para cualquier otra,
- * porque adivinar abriría el chat de otra persona. No rige para los recibos de caja.
+ * porque adivinar abriría el chat de otra persona. En los recibos de caja solo se usa con ventas en ARS y, si no reconoce la
+ * forma, el teléfono queda como estaba.
  */
 function celularDePedido(telefono: string | undefined, moneda: string): string | undefined {
   if (telefono === undefined) return undefined;
@@ -120,9 +121,11 @@ export async function enviarRecibo(
   // El teléfono de la venta manda; si no hay, se usa el que la persona escribió al preparar el mensaje (no se guarda).
   const escrito = p.telefono !== undefined && p.telefono.trim() !== '' ? p.telefono : undefined;
   // En un pedido de WhatsApp, un celular de la venta que no se puede completar tampoco vale y se usa el escrito.
+  const deCaja = r.cliente?.telefono ?? escrito;
+  // En caja solo se completa el celular en ARS: un número argentino sin código de país abriría el chat de otro país.
   const telefono = r.origen === 'whatsapp'
     ? celularDePedido(r.cliente?.telefono, r.moneda) ?? celularDePedido(escrito, r.moneda)
-    : r.cliente?.telefono ?? escrito;
+    : r.moneda === 'ARS' ? celularDePedido(deCaja, r.moneda) ?? deCaja : deCaja;
   if (telefono === undefined) {
     resultado = { estado: 'sin_telefono' };
   } else if (p.fallaPrevia !== undefined || p.enlacePdf === undefined) {

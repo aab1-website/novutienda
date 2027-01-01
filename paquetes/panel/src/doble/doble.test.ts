@@ -799,6 +799,25 @@ describe('doble: recibos', () => {
     expect((await e.api.llamar('enviarRecibo', { reciboId, codigoPais: '54' })).enlace).toMatch(/^https:\/\/wa\.me\/\d+\?text=/);
     await falla(e.api.llamar('enviarRecibo', { reciboId: 'no-existe' }));
   });
+  it.each([
+    ['1100000000', '5491100000000'],
+    ['91100000000', '5491100000000'],
+    ['0059170000000', '59170000000'],
+    ['7000000', '5917000000'],
+    ['70000000', '59170000000'],
+  ])('recibo de caja en ARS: %s abre %s, venga de la venta o escrito a mano', async (telefono, numero) => {
+    const { e } = await conTurno();
+    await e.api.llamar('cerrarTurno', { turnoId: (await e.api.llamar('turnoActual', {}))?.turnoId ?? '', contado: { BOB: 10000 } });
+    await e.api.llamar('abrirTurno', { turnoId: uuid(), apertura: { ARS: 0 } });
+    for (const deLaVenta of [true, false]) {
+      const ventaId = uuid();
+      const cliente = { nombre: 'Ana', ...(deLaVenta && { telefono }) };
+      await e.api.llamar('confirmarVenta', { requestId: ventaId, carrito: { mercado: 'AR', moneda: 'ARS', lineas: [{ productoId: 'cable-hdmi', cantidad: 1 }], cliente }, pagos: [{ medio: 'efectivo', moneda: 'ARS', monto: 900000 }] });
+      const reciboId = (await e.api.llamar('obtenerRecibo', { ventaId }))?.reciboId ?? '';
+      const r = await e.api.llamar('enviarRecibo', { reciboId, ...(!deLaVenta && { telefono }) });
+      expect(r.enlace?.split('?')[0]).toBe(`https://wa.me/${numero}`);
+    }
+  });
   it('referencia de factura SUMA solo para sup/adm, con formato válido', async () => {
     const { e, reciboId } = await conVenta();
     expect((await falla(e.api.llamar('referenciarFacturaSuma', { reciboId, facturaSuma: '123' }))).codigoHttps).toBe('permission-denied');

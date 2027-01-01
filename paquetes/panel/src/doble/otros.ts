@@ -14,7 +14,7 @@ const FECHA = /^\d{4}-\d{2}-\d{2}$/;
 
 /** Número nacional argentino: la misma regla que `paquetes/recibos/src/envio.ts`. */
 const NACIONAL_AR = '(?:11\\d{8}|[23]\\d{9})';
-/** Celular completo del recibo de una venta por WhatsApp; `undefined` si no se puede completar sin adivinar (espejo del módulo). */
+/** Celular completo (recibos de WhatsApp y de caja en ARS); `undefined` si no se puede completar sin adivinar (espejo del módulo). */
 function celularDePedido(telefono: string | undefined, moneda: string): string | undefined {
   if (telefono === undefined) return undefined;
   const d = telefono.replace(/\D/g, '').replace(/^00/, '');
@@ -159,9 +159,10 @@ export const handlersOtros: {
     if (r.estado === 'ANULADO') throw fallo('accion-no-permitida', 'No se envía un comprobante anulado');
     if (e.telefono !== undefined && !/^\+?[\d\s\-()]+$/u.test(e.telefono)) throw fallo('entrada-invalida', 'telefono inválido');
     const escrito = e.telefono !== undefined && e.telefono.trim() !== '' ? e.telefono : undefined;
+    const deCaja = r.cliente?.telefono ?? escrito;
     const tel = r.origen === 'whatsapp'
       ? celularDePedido(r.cliente?.telefono, r.moneda) ?? celularDePedido(escrito, r.moneda)
-      : r.cliente?.telefono ?? escrito;
+      : r.moneda === 'ARS' ? celularDePedido(deCaja, r.moneda) ?? deCaja : deCaja;
     let res: Salida<'enviarRecibo'>;
     if (tel === undefined) res = { estado: 'sin_telefono' };
     else {
