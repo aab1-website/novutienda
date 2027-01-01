@@ -5,7 +5,7 @@ import { userEvent } from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { AHORA, crearEntorno, uuid, type Entorno } from '../../ayuda-pruebas.js';
 import type { EstadoEnvio, Recibo } from '../../api/tipos.js';
-import { ReciboVista } from './recibo-vista.js';
+import { ReciboVista, ayudaTelefono } from './recibo-vista.js';
 import { textoFalloEnvio } from './motivos-envio.js';
 import { PantallaRecibos, TOPE_LISTA, textoEnvio } from './recibos.js';
 
@@ -33,6 +33,15 @@ function lista(e: Entorno, filas: readonly Recibo[]): void {
   const original = e.api.llamar.bind(e.api);
   vi.spyOn(e.api, 'llamar').mockImplementation((async (n: string, en: never) => (n === 'buscarComprobantes' ? filas : original(n as never, en))) as never);
 }
+
+describe('ayudaTelefono', () => {
+  it('en caja ARS nombra las tres formas que admite; en BOB y USD conserva la ayuda de Bolivia', () => {
+    for (const forma of ['código de área', '8 dígitos de Bolivia', 'código de país']) expect(ayudaTelefono(false, 'ARS')).toContain(forma);
+    expect(ayudaTelefono(true, 'ARS')).toContain('549');
+    expect(ayudaTelefono(false, 'BOB')).toContain('8 dígitos de Bolivia');
+    expect(ayudaTelefono(false, 'USD')).toBe(ayudaTelefono(false, 'BOB'));
+  });
+});
 
 describe('textoEnvio', () => {
   const estados: EstadoEnvio[] = ['no_enviado', 'sin_telefono', 'enlace_generado', 'enviado', 'fallido'];
@@ -89,6 +98,16 @@ describe('Archivo de recibos', () => {
     expect(screen.getByRole('searchbox', { name: 'Buscar en esta lista' })).toBeTruthy();
   });
 
+  it('«Buscar en esta lista» encuentra por la forma corta una serie con dígitos', async () => {
+    const { e, base } = await conRecibo();
+    lista(e, [{ ...base, reciboId: 'r1', numero: 'B2-000006' }, { ...base, reciboId: 'r2', numero: 'A-000001' }]);
+    const u = userEvent.setup();
+    render(e.envolver(h(PantallaRecibos, {})));
+    await u.type(await screen.findByRole('searchbox', { name: 'Buscar en esta lista' }), 'B2-6');
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Ver recibo A-000001' })).toBeNull());
+    expect(screen.getByRole('button', { name: 'Ver recibo B2-000006' })).toBeTruthy();
+  });
+
   it('no avisa de corte con una lista corta', async () => {
     const { e, base } = await conRecibo();
     lista(e, [base]);
@@ -125,8 +144,8 @@ describe('Archivo de recibos', () => {
 
 describe('Preparar WhatsApp fallido: mensajes explícitos', () => {
   const casos: ReadonlyArray<[string, { motivo?: 'enlace_invalido' | 'telefono_corto' | 'telefono_largo' | 'pdf_no_generado' | 'firma_enlace' | 'error_envio'; digitos?: number }, RegExp]> = [
-    ['telefono_corto', { motivo: 'telefono_corto', digitos: 4 }, /tiene solo 4 dígitos.*Corrija el teléfono y vuelva a pulsar/],
-    ['telefono_largo', { motivo: 'telefono_largo', digitos: 16 }, /tiene 16 dígitos.*Corrija el teléfono/],
+    ['telefono_corto', { motivo: 'telefono_corto', digitos: 4 }, /tiene solo 4 dígitos.*Si lo escribió aquí, corríjalo y vuelva a pulsar «Preparar WhatsApp»\. Si quedó guardado con la venta, no se puede cambiar: imprima el recibo\./],
+    ['telefono_largo', { motivo: 'telefono_largo', digitos: 16 }, /tiene 16 dígitos.*Si lo escribió aquí, corríjalo y vuelva a pulsar «Preparar WhatsApp»\. Si quedó guardado con la venta, no se puede cambiar: imprima el recibo\./],
     ['pdf_no_generado', { motivo: 'pdf_no_generado' }, /No se pudo generar el PDF.*Imprima el recibo.*avisó al administrador/],
     ['firma_enlace', { motivo: 'firma_enlace' }, /no se pudo guardar o su enlace seguro no se pudo firmar/],
     ['enlace_invalido', { motivo: 'enlace_invalido' }, /formato que WhatsApp no admite/],

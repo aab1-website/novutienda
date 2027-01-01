@@ -25,7 +25,11 @@ export interface MarcaFirestore {
   readonly nanoseconds: number;
 }
 
-/** `creadoEn` de la venta, redondeado hacia arriba: en la duda dentro del mismo milisegundo se vuelve a preguntar, no se pierde. */
+/**
+ * Cuándo quedó guardada la venta: el `createTime` del documento, no `creadoEn` (hora en que el servidor atendió la petición,
+ * anterior a la confirmación), que solo sirve de respaldo. Redondea hacia arriba: en la duda dentro del mismo milisegundo se
+ * vuelve a preguntar, no se pierde.
+ */
 function guardadoEnMs(marca: unknown): number | undefined {
   const m = marca as Partial<MarcaFirestore> | null | undefined;
   return typeof m?.seconds === 'number' && typeof m.nanoseconds === 'number' ? m.seconds * 1000 + Math.ceil(m.nanoseconds / 1e6) : undefined;
@@ -36,7 +40,10 @@ export interface FirestoreVentas {
   collection(ruta: string): {
     where(campo: string, op: '>=', valor: number): {
       orderBy(campo: string, sentido: 'desc'): {
-        limit(maximo: number): { get(): Promise<{ readonly docs: readonly { data(): Record<string, unknown> }[]; readonly readTime: MarcaFirestore }> };
+        limit(maximo: number): { get(): Promise<{
+          readonly docs: readonly { data(): Record<string, unknown>; readonly createTime?: MarcaFirestore }[];
+          readonly readTime: MarcaFirestore;
+        }> };
       };
     };
   };
@@ -51,7 +58,7 @@ export function crearLectorVentasRecientes(db: FirestoreVentas): LectorVentasRec
       leidoEnMs: snap.readTime.seconds * 1000 + Math.floor(snap.readTime.nanoseconds / 1e6),
       ventas: snap.docs.map((d) => {
         const datos = d.data();
-        const guardado = guardadoEnMs(datos['creadoEn']);
+        const guardado = guardadoEnMs(d.createTime) ?? guardadoEnMs(datos['creadoEn']);
         return { datos, ...(guardado !== undefined ? { guardadoEnMs: guardado } : {}) };
       }),
     };

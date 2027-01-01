@@ -18,6 +18,12 @@ const AYUDA_CELULAR_PEDIDO: Readonly<Record<string, string>> = {
   BOB: 'Escriba los 8 dígitos del celular de Bolivia o el número completo con código de país (591 Bolivia, 549 Argentina).',
   ARS: 'Escriba el código de área y el número (10 dígitos, sin el 0 ni el 15) o el número completo con 549 adelante.',
 };
+const AYUDA_CAJA_ARS = 'Escriba el código de área y el número de Argentina (10 dígitos, sin el 0 ni el 15), los 8 dígitos de Bolivia u otro número con «+» y su código de país.';
+/** La caja admite más formas que un pedido de WhatsApp; en ARS, además, el número local argentino. */
+export function ayudaTelefono(deWhatsapp: boolean, moneda: string): string {
+  if (deWhatsapp) return AYUDA_CELULAR_PEDIDO[moneda] ?? AYUDA_TELEFONO;
+  return moneda === 'ARS' ? AYUDA_CAJA_ARS : AYUDA_TELEFONO;
+}
 export const AVISO_ANULADO = 'No se envía: el recibo está anulado.';
 
 const MEDIO_TEXTO: Record<string, string> = { efectivo: 'Efectivo', qr: 'QR', transferencia: 'Transferencia', credito: 'Crédito' };
@@ -153,7 +159,7 @@ export function AccionesRecibo({ recibo, alCambiar }: { recibo: Recibo; alCambia
         )}
       </div>
       {pideTelefono && (
-        <Campo etiqueta="Teléfono del cliente" valor={telefono} onInput={(v) => { setTelefono(v); }} inputMode="numeric" maxLength={30} error={errorTelefono} ayuda={(deWhatsapp ? AYUDA_CELULAR_PEDIDO[recibo.moneda] : undefined) ?? AYUDA_TELEFONO} />
+        <Campo etiqueta="Teléfono del cliente" valor={telefono} onInput={(v) => { setTelefono(v); }} inputMode="numeric" maxLength={30} error={errorTelefono} ayuda={ayudaTelefono(deWhatsapp, recibo.moneda)} />
       )}
       {faltaTelefono && pideTelefono && <p class="texto-suave">{avisoSinTelefono}</p>}
       {anulado && <p class="texto-suave">{AVISO_ANULADO}</p>}

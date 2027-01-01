@@ -1,6 +1,6 @@
-// Puerto «logo del negocio» para Recibos: entrega la URL pública del logo que el comercio subió como archivo (módulo consola,
-// documento `sitio/logo`). Recibos lo recibe como dependencia opcional (`OpcionesEmision.logoDelNegocio`) y, si devuelve `null`,
-// usa la dirección escrita en su plantilla. El coordinador es quien conecta los dos módulos: ninguno importa al otro.
+// Puerto «logo del negocio»: entrega la URL pública del logo que el comercio subió como archivo (módulo consola, documento
+// `sitio/logo`). Lo usan Recibos, como dependencia opcional (`OpcionesEmision.logoDelNegocio`; con `null` usa la dirección escrita
+// en su plantilla), y la pantalla de ingreso del panel. El coordinador es quien conecta los módulos: ninguno importa al otro.
 // Lee por la API exportada de consola (`leerLogo`), con un actor de servicio interno (nunca llega de la red), y solo si consola
 // está encendido para el tenant (falla cerrado: sin lector de módulos o con módulo apagado, `null`).
 import { construirClaim, esTenantIdValido, type BaseDatosIdentidad } from '@novutienda/nucleo';
@@ -44,8 +44,8 @@ async function leerRuta(deps: DepsRutaLogo, tenantId: string, uid: string): Prom
 }
 
 /**
- * El logo es decorativo: ante cualquier fallo de lectura devuelve `null` (el recibo usa la dirección de su plantilla) y avisa;
- * nunca frena la emisión.
+ * El logo es decorativo: ante cualquier fallo de lectura devuelve `null` (quien lo pide sigue sin el logo subido) y avisa;
+ * nunca frena la emisión del recibo ni la pantalla de ingreso.
  */
 export function crearLogoDelNegocio(deps: DepsLogoNegocio): LogoDelNegocio {
   const base = deps.baseMedios.trim().replace(/\/+$/, '');
@@ -55,7 +55,7 @@ export function crearLogoDelNegocio(deps: DepsLogoNegocio): LogoDelNegocio {
       const ruta = await leerRuta(deps, tenantId, ACTOR_SERVICIO);
       return ruta === null ? null : `${base}/${ruta}`;
     } catch (err) {
-      deps.avisar?.('logo del negocio: no se pudo leer; el recibo usa la dirección de la plantilla', { tenantId, error: err instanceof Error ? err.name : 'desconocido' });
+      deps.avisar?.('logo del negocio: no se pudo leer; se sigue sin el logo subido', { tenantId, error: err instanceof Error ? err.name : 'desconocido' });
       return null;
     }
   };

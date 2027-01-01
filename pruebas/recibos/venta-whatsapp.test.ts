@@ -175,6 +175,7 @@ describe('celular del recibo de un pedido de WhatsApp', () => {
     ['BOB', '7000000'],
     ['BOB', '700000000'],
     ['ARS', '70000000'],
+    ['ARS', '+354 600 0000'],
     ['ARS', '110000000'],
     ['ARS', '81100000000'],
     ['ARS', '549110000000'],
@@ -204,13 +205,23 @@ describe('celular del recibo de un pedido de WhatsApp', () => {
   });
 
   it.each([
-    ['1100000000', '1100000000'],
-    ['91100000000', '91100000000'],
-    ['0059170000000', '0059170000000'],
-    ['7000000', '5917000000'],
-    ['70000000', '59170000000'],
-  ])('el recibo de caja conserva la regla anterior: %s abre %s', async (telefono, numero) => {
-    expect(await preparar({ caja: true, moneda: 'ARS', venta: telefono, escrito: '70000001' })).toBe(numero);
-    expect(await preparar({ caja: true, moneda: 'ARS', escrito: telefono })).toBe(numero);
+    ['ARS', '1100000000', '5491100000000'],
+    ['ARS', '91100000000', '5491100000000'],
+    ['ARS', '0059170000000', '59170000000'],
+    // Lo que no se puede completar sin adivinar queda como antes.
+    ['ARS', '7000000', '5917000000'],
+    ['ARS', '70000000', '59170000000'],
+    // Con «+» o «00» ya trae código de país: no se toma por argentino.
+    ['ARS', '+354 600 0000', '3546000000'],
+    ['ARS', '003546000000', '003546000000'],
+    // Solo cambia ARS: BOB y USD quedan como antes.
+    ['BOB', '1100000000', '1100000000'],
+    ['BOB', '91100000000', '91100000000'],
+    ['BOB', '0059170000000', '0059170000000'],
+    ['BOB', '70000000', '59170000000'],
+    ['USD', '1100000000', '1100000000'],
+  ])('recibo de caja en %s: %s abre %s, venga de la venta o escrito a mano', async (moneda, telefono, numero) => {
+    expect(await preparar({ caja: true, moneda, venta: telefono, escrito: '70000001' })).toBe(numero);
+    expect(await preparar({ caja: true, moneda, escrito: telefono })).toBe(numero);
   });
 });
