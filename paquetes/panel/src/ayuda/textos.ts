@@ -80,8 +80,8 @@ export const TEXTOS_AYUDA: Readonly<Record<string, TextoAyuda>> = {
       'Un cliente perdió su recibo de dos parlantes de 350 Bs. Ana escribe «Pérez» en «Cliente» y pulsa «Buscar». Aparece el recibo A-000012, «Bs 650,00», «Emitido». Pulsa «Ver», comprueba los productos y, como el cliente dejó su teléfono, pulsa «Preparar WhatsApp» y «Abrir WhatsApp (se envía desde su teléfono)». Revisa el mensaje y lo envía.',
     siFalla: [
       { problema: '«No hay recibos que coincidan»', solucion: 'Revise lo escrito en la búsqueda o amplíe las fechas.' },
-      { problema: '«La venta no tiene teléfono del cliente.»', solucion: 'No se puede agregar el teléfono después; imprima el recibo.' },
-      { problema: '«El teléfono del cliente tiene solo N dígitos…» o «…más de los que admite WhatsApp»', solucion: 'Corrija el teléfono en la venta y vuelva a pulsar «Preparar WhatsApp», o imprima el recibo.' },
+      { problema: '«La venta no tiene teléfono del cliente.»', solucion: 'Pida el número al cliente, escríbalo en «Teléfono del cliente» y pulse de nuevo «Preparar WhatsApp». No queda guardado en la venta.' },
+      { problema: '«El teléfono del cliente tiene solo N dígitos…» o «…más de los que admite WhatsApp»', solucion: 'Si lo escribió en «Teléfono del cliente», corríjalo y vuelva a pulsar «Preparar WhatsApp». Si quedó guardado con la venta, no se puede cambiar: imprima el recibo.' },
       { problema: '«No se pudo generar el PDF del recibo…», «El PDF del recibo no se pudo guardar o su enlace seguro no se pudo firmar…» o «El enlace al PDF del recibo salió en un formato que WhatsApp no admite…»', solucion: 'Es un error del sistema: imprima el recibo. Ya se avisó al administrador; si era un fallo pasajero, «Preparar WhatsApp» de nuevo puede funcionar.' },
       { problema: '«Falló la preparación del mensaje de WhatsApp por un error inesperado.»', solucion: 'Pulse «Preparar WhatsApp» de nuevo. Si sigue igual, imprima el recibo y avise al administrador.' },
       { problema: '«Esta venta todavía no tiene recibo emitido. Pruebe de nuevo en unos instantes.»', solucion: 'Espere unos segundos y ábralo otra vez.' },

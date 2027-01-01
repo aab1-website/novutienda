@@ -52,6 +52,12 @@ describe('textos de ayuda', () => {
     }
   });
 
+  it('recibos: ante un problema de teléfono solo pide acciones que existen', () => {
+    const soluciones = (TEXTOS_AYUDA['recibos']?.siFalla ?? []).map((f) => f.solucion);
+    expect(soluciones).toContain('Pida el número al cliente, escríbalo en «Teléfono del cliente» y pulse de nuevo «Preparar WhatsApp». No queda guardado en la venta.');
+    expect(soluciones).toContain('Si lo escribió en «Teléfono del cliente», corríjalo y vuelva a pulsar «Preparar WhatsApp». Si quedó guardado con la venta, no se puede cambiar: imprima el recibo.');
+  });
+
   it('textoAyuda devuelve undefined para un id desconocido', () => {
     expect(textoAyuda('no-existe')).toBeUndefined();
     expect(textoAyuda('toString')).toBeUndefined();

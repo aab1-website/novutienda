@@ -5,9 +5,9 @@ export function textoFalloEnvio(r: Pick<ResultadoEnvio, 'motivo' | 'digitos'>): 
   const d = r.digitos ?? 0;
   switch (r.motivo) {
     case 'telefono_corto':
-      return `El teléfono del cliente tiene solo ${d} dígitos y es demasiado corto para WhatsApp. Corrija el teléfono y vuelva a pulsar «Preparar WhatsApp», o imprima el recibo.`;
+      return `El teléfono del cliente tiene solo ${d} dígitos y es demasiado corto para WhatsApp. Si lo escribió aquí, corríjalo y vuelva a pulsar «Preparar WhatsApp». Si quedó guardado con la venta, no se puede cambiar: imprima el recibo.`;
     case 'telefono_largo':
-      return `El teléfono del cliente tiene ${d} dígitos, más de los que admite WhatsApp (15). Corrija el teléfono y vuelva a pulsar «Preparar WhatsApp», o imprima el recibo.`;
+      return `El teléfono del cliente tiene ${d} dígitos, más de los que admite WhatsApp (15). Si lo escribió aquí, corríjalo y vuelva a pulsar «Preparar WhatsApp». Si quedó guardado con la venta, no se puede cambiar: imprima el recibo.`;
     case 'pdf_no_generado':
       return 'No se pudo generar el PDF del recibo (error del servidor). Imprima el recibo; ya se avisó al administrador.';
     case 'firma_enlace':
